@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Apply database, state, and file-storage placement plus the file-storage capacity limit.
 # File: admin-storage-apply.sh
 # Logic: Reads APP_NEW_DATA_PATH, APP_NEW_FS_DATA_PATH, and APP_NEW_FS_VOLUME_MAX_GB.
@@ -11,6 +11,9 @@
 #        When a volume moves, it checks free space, stops services, copies data with
 #        podman unshare, rewrites the env file, restarts, and deletes the old external
 #        directory only after every container is active.
+#
+# Changes in v0.28.12:
+# - get_dir_bytes() retries with podman unshare when du exits non-zero, including when stdout is 0 because a container subuid directory is unreadable.
 #
 # Changes in v0.28.11:
 # - live_mountpoint() prefers Options.device when present so bind-mounted volumes resolve to their external host directory even when containers are stopped.
@@ -76,17 +79,27 @@ norm_path() {
 }
 
 get_dir_bytes() {
-  local path="$1" bytes="" kb=""
+  local path="$1" bytes="" kb="" du_out="" du_rc=0
   if [[ -z "${path}" || ! -e "${path}" ]]; then
     printf '0'
     return 0
   fi
-  bytes=$(du -sb "${path}" 2>/dev/null | head -1 | cut -f1 || true)
-  if [[ ! "${bytes}" =~ ^[0-9]+$ ]] && command -v podman >/dev/null 2>&1; then
-    bytes=$(podman unshare du -sb "${path}" 2>/dev/null | head -1 | cut -f1 || true)
+  du_out="$(du -sb "${path}" 2>/dev/null)" || du_rc=$?
+  if [[ "${du_rc}" -eq 0 ]]; then
+    bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+  fi
+  if [[ "${du_rc}" -ne 0 || ! "${bytes}" =~ ^[0-9]+$ ]]; then
+    bytes=""
+    if command -v podman >/dev/null 2>&1; then
+      du_rc=0
+      du_out="$(podman unshare du -sb "${path}" 2>/dev/null)" || du_rc=$?
+      if [[ "${du_rc}" -eq 0 ]]; then
+        bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+      fi
+    fi
   fi
   if [[ ! "${bytes}" =~ ^[0-9]+$ ]]; then
-    kb=$(du -sk "${path}" 2>/dev/null | head -1 | awk '{print $1}' || true)
+    kb="$(du -sk "${path}" 2>/dev/null | head -1 | awk '{print $1}' || true)"
     if [[ "${kb}" =~ ^[0-9]+$ ]]; then
       bytes=$((kb * 1024))
     else

@@ -1,10 +1,14 @@
-/* Version: 0.28.11
+/* Version: 0.28.12
  * Purpose: Pure health-status helpers for the Cockpit App Status panel.
  * Normalizes container, UFW, fail2ban, and host-check snapshots, merges a
  * privileged host overlay, derives the summary banner, and maps the
  * Passwords & Secrets catalog. No host calls.
  * Classic browser script; Node tests read it through module.exports.
  * File: helper.health.status.js
+ *
+ * Changes in v0.28.12:
+ * - A stopped optional container (pgAdmin left off on purpose) is level stopped, not critical, and does not request a stack restart.
+ * - Each container carries cpu_percent, disk_usage_bytes, disk_source, and runtime_badge.
  *
  * Changes in v0.28.11:
  * - CONTAINER_HEALTH_CATALOG lists the eight stack containers in display order. pgAdmin is optional.
@@ -111,6 +115,12 @@ function clampPercent(value) {
   return n;
 }
 
+function toNonNegNumber(value) {
+  var n = Number(value);
+  if (typeof n !== 'number' || !isFinite(n) || n < 0) return 0;
+  return n;
+}
+
 function triBool(value) {
   if (value === true) return true;
   if (value === false) return false;
@@ -172,7 +182,27 @@ function formatProbeList(probes) {
   return parts.join('; ');
 }
 
+function optionalStopped(container) {
+  return container.optional === true &&
+    container.systemd_state === 'inactive' &&
+    container.container_state !== 'running';
+}
+
+function runtimeBadge(container) {
+  var systemd = container.systemd_state;
+  var run = container.container_state;
+  if (run === 'running') return { state: 'running', label: 'Running' };
+  if (systemd === 'activating' || run === 'created' || run === 'starting') {
+    return { state: 'starting', label: 'Starting' };
+  }
+  if (systemd === 'failed') return { state: 'failed', label: 'Failed' };
+  if (systemd === 'inactive' && run !== 'running') return { state: 'stopped', label: 'Stopped' };
+  if (systemd !== 'active' || run !== 'running') return { state: 'failed', label: 'Failed' };
+  return { state: 'running', label: 'Running' };
+}
+
 function containerLevel(container) {
+  if (optionalStopped(container)) return 'stopped';
   if (container.systemd_state !== 'active' ||
       container.container_state !== 'running' ||
       container.health_status === 'unhealthy' ||
@@ -191,6 +221,7 @@ function containerLevel(container) {
 function badgeForLevel(level) {
   if (level === 'critical') return 'Critical';
   if (level === 'warning') return 'Warning';
+  if (level === 'stopped') return 'Stopped (on-demand)';
   return 'Healthy';
 }
 
@@ -198,7 +229,7 @@ function containerDiagnosis(container) {
   var failed;
   var warnings;
   var parts;
-  if (container.level === 'ok') return '';
+  if (container.level === 'ok' || container.level === 'stopped') return '';
   failed = probesWithStatus(container.probes, 'fail');
   if (container.quadlet_drift === true && container.last_output.indexOf(QUADLET_QUOTE_MARK) !== -1) {
     if (failed.length > 0) {
@@ -269,10 +300,14 @@ function normalizeContainer(raw) {
     mem_usage_bytes: toNonNegInt(source.mem_usage_bytes),
     mem_limit_bytes: toNonNegInt(source.mem_limit_bytes),
     mem_percent: clampPercent(source.mem_percent),
+    cpu_percent: toNonNegNumber(source.cpu_percent),
+    disk_usage_bytes: toNonNegInt(source.disk_usage_bytes),
+    disk_source: asString(source.disk_source).trim(),
     probes: normalizeProbes(source.probes)
   };
   container.level = containerLevel(container);
   container.badge_label = badgeForLevel(container.level);
+  container.runtime_badge = runtimeBadge(container);
   container.diagnosis = containerDiagnosis(container);
   return container;
 }
@@ -524,7 +559,8 @@ function deriveHealthAlerts(normalizedSnapshot) {
     overallLevel = raiseLevel(overallLevel, container.level);
     if (container.level === 'critical') unhealthyContainers.push(asString(container.name));
     else if (container.level === 'warning') warningContainers.push(asString(container.name));
-    if (container.level === 'critical' || container.quadlet_drift === true || container.health_status === 'unhealthy') {
+    if (container.level !== 'stopped' &&
+        (container.level === 'critical' || container.quadlet_drift === true || container.health_status === 'unhealthy')) {
       needsStackRestart = true;
     }
   }

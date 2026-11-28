@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Dispatcher for application admin tools Cockpit package.
 # Routes commands from the Cockpit UI to the appropriate deployment scripts.
 # The {{DEPLOYMENT_DIR}} placeholder is replaced during install.sh with the
 # actual deployment directory path.
 # Cockpit package; filename: admin-dispatch.sh
 # File: admin-dispatch.sh
+#
+# Changes in v0.28.12:
+# - health-action forwards an optional fourth argument (log line count) to admin-health-action.sh.
 #
 # Changes in v0.28.11:
 # - health-status, health-host-privileged, health-secrets, and health-action run the admin health scripts.

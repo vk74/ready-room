@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.5
+# Version: 0.28.12
 # Purpose: Phase 3/5 of an application update: stop services except db, snapshot, dry-run migrations, run migrations, check schema invariants, and roll the database back on failure. Takes APP_HOME as $1.
 # File: update-3-migrate-db.sh
+#
+# Changes in v0.28.12:
+# - stop_services records whether pgAdmin was active before the stack stop.
 #
 # Changes in v0.28.5:
 # - After the pre-migration snapshot and before apply, dry_run_migrations runs
@@ -146,6 +149,7 @@ ensure_db_running() {
 # --- Step 3: Stop app services (db stays running for snapshot + migrations) ---
 stop_services() {
   log_tee "stopping application services (db stays running for migrations)..."
+  remember_pgadmin_runtime
   systemctl --user stop "${APP_STOP_UNITS[@]}" 2>/dev/null || true
   log_tee " ${SYM_OK} services stopped"
 }

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.27.1
+# Version: 0.28.12
 # Purpose: Phase 5/5 of an application update: restart db, start services, verify health, prune replaced images, and finalize the update. Takes APP_HOME as $1.
 # File: update-5-start-and-verify.sh
+#
+# Changes in v0.28.12:
+# - verify_health requires the seven application services. pgAdmin is reported and does not fail the update when it is stopped.
 #
 # Changes in v0.27.1:
 # - Log an explicit confirmation line when removing the pre-migration database snapshot after verify_health.
@@ -53,18 +56,6 @@ verify_health() {
 
   local units=("${APP_HEALTH_UNITS[@]}")
 
-  # Add pgAdmin if enabled
-  local env_file="${CONFIG_DIR}/app.env"
-  if [[ -f "$env_file" ]]; then
-    set +u
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set -u
-    if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-      units+=(pgadmin)
-    fi
-  fi
-
   local timeout=60
   local elapsed=0
   while [[ $elapsed -lt $timeout ]]; do
@@ -79,6 +70,7 @@ verify_health() {
     done
     if [[ $all_ok -eq 1 ]]; then
       log_tee " ${SYM_OK} all application services active"
+      log_pgadmin_ondemand_state
       return 0
     fi
     sleep 5

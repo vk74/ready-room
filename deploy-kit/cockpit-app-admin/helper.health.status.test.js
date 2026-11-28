@@ -1,7 +1,11 @@
-/* Version: 0.28.11
+/* Version: 0.28.12
  * Purpose: Table tests for health-status normalization, privileged security merge,
  * alert banners, and the Passwords & Secrets catalog.
  * File: helper.health.status.test.js
+ *
+ * Changes in v0.28.12:
+ * - A stopped optional pgAdmin is level stopped and does not raise an alert. A failed or unhealthy pgAdmin stays critical.
+ * - cpu_percent, disk_usage_bytes, disk_source, and runtime_badge are normalized.
  *
  * Changes in v0.28.11:
  * - Covers container catalogs, level and diagnosis rules, UFW and fail2ban merge, host checks, alert banners, and secret unlock.
@@ -810,6 +814,75 @@ test('rules summaries, fail2ban logs, and secret accounts accept live health-sta
     secrets: [{ id: 'db_admin', account: '   ', value: 'x' }]
   });
   assert.equal(blankAccount.items[1].account, CREDENTIALS_CATALOG[1].account);
+});
+
+test('a stopped optional pgAdmin is on-demand and does not raise an alert', function () {
+  var normalized = normalizeHealthSnapshot(snapshot([
+    container('be'),
+    container('pgadmin', {
+      systemd_state: 'inactive',
+      container_state: 'exited',
+      health_status: 'none',
+      last_output: '',
+      probes: []
+    })
+  ]));
+  var pg = normalized.containers[1];
+  var alerts;
+
+  assert.equal(pg.optional, true);
+  assert.equal(pg.level, 'stopped');
+  assert.equal(pg.badge_label, 'Stopped (on-demand)');
+  assert.equal(pg.diagnosis, '');
+  assert.deepEqual(pg.runtime_badge, { state: 'stopped', label: 'Stopped' });
+
+  alerts = deriveHealthAlerts(normalized);
+  assert.equal(alerts.overallLevel, 'ok');
+  assert.deepEqual(alerts.unhealthyContainers, []);
+  assert.deepEqual(alerts.warningContainers, []);
+  assert.equal(alerts.needsStackRestart, false);
+  assert.equal(alerts.bannerMessage, '');
+});
+
+test('a failed or unhealthy pgAdmin stays critical', function () {
+  var failed = normalizeHealthSnapshot(snapshot([
+    container('pgadmin', { systemd_state: 'failed', container_state: 'exited', health_status: 'none', last_output: '' })
+  ]));
+  assert.equal(failed.containers[0].level, 'critical');
+  assert.equal(failed.containers[0].badge_label, 'Critical');
+  assert.deepEqual(failed.containers[0].runtime_badge, { state: 'failed', label: 'Failed' });
+  assert.equal(failed.containers[0].diagnosis, 'Service is failed (container: exited).');
+
+  var unhealthy = normalizeHealthSnapshot(snapshot([
+    container('pgadmin', { health_status: 'unhealthy', last_output: 'ping failed' })
+  ]));
+  assert.equal(unhealthy.containers[0].level, 'critical');
+  assert.equal(unhealthy.containers[0].runtime_badge.state, 'running');
+  assert.equal(unhealthy.containers[0].diagnosis, 'Healthcheck output: ping failed');
+});
+
+test('cpu, disk, and runtime badge normalize on a running container', function () {
+  var normalized = normalizeHealthSnapshot(snapshot([
+    container('db', {
+      cpu_percent: 250.5,
+      disk_usage_bytes: 80000000,
+      disk_source: '  db_data volume  ',
+      mem_percent: 12
+    })
+  ]));
+  var db = normalized.containers[0];
+
+  assert.equal(db.cpu_percent, 250.5);
+  assert.equal(db.disk_usage_bytes, 80000000);
+  assert.equal(db.disk_source, 'db_data volume');
+  assert.equal(db.mem_percent, 12);
+  assert.deepEqual(db.runtime_badge, { state: 'running', label: 'Running' });
+  assert.equal(db.level, 'ok');
+
+  var blank = normalizeHealthSnapshot(snapshot([container('fe', { cpu_percent: -3, disk_usage_bytes: 'nope' })]));
+  assert.equal(blank.containers[0].cpu_percent, 0);
+  assert.equal(blank.containers[0].disk_usage_bytes, 0);
+  assert.equal(blank.containers[0].disk_source, '');
 });
 
 test('browser globals expose the helpers next to module.exports', function () {

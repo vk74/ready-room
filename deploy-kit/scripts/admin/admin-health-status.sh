@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Print a JSON health snapshot for the admin panel.
 # File: admin-health-status.sh
 # Logic: Default mode reports container state, live probes, host checks, and
@@ -8,7 +8,12 @@
 #        prints UFW and fail2ban only. --secrets prints container credentials
 #        after a root or sudo password check. A non-root secrets read uses
 #        sudo -S grep with that password when the env file is not readable
-#        by the current user.
+#        by the current user. Each container also reports CPU percent, memory,
+#        and a disk usage figure (volume, state directory, or container layer).
+#
+# Changes in v0.28.12:
+# - Container JSON adds cpu_percent, disk_usage_bytes, and disk_source.
+# - Disk sizes for db_data, state_data, and fs_data use Options.device before Mountpoint, and retry du through podman unshare when the directory is not readable.
 #
 # Changes in v0.28.11:
 # - Initial health snapshot for containers, host checks, firewall, and secrets.
@@ -66,9 +71,13 @@ WORK_DIR="$(mktemp -d)"
 CONTAINERS_JSONL="${WORK_DIR}/containers.jsonl"
 CHECKS_JSONL="${WORK_DIR}/checks.jsonl"
 MEM_FILE="${WORK_DIR}/mem.tsv"
+DISK_FILE="${WORK_DIR}/disk.tsv"
+LAYER_FILE="${WORK_DIR}/layer.tsv"
 : > "${CONTAINERS_JSONL}"
 : > "${CHECKS_JSONL}"
 : > "${MEM_FILE}"
+: > "${DISK_FILE}"
+: > "${LAYER_FILE}"
 
 cleanup() {
   unset SUDO_PASSWORD || true
@@ -323,8 +332,132 @@ normalize_percent() {
   }'
 }
 
+readable_dir_bytes() {
+  local path="$1" bytes="" kb="" du_out="" du_rc=0
+  if [[ -z "${path}" || ! -e "${path}" ]]; then
+    printf '0'
+    return 0
+  fi
+  du_out="$(du -sb "${path}" 2>/dev/null)" || du_rc=$?
+  if [[ "${du_rc}" -eq 0 ]]; then
+    bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+  fi
+  if [[ "${du_rc}" -ne 0 || ! "${bytes}" =~ ^[0-9]+$ ]]; then
+    bytes=""
+    if [[ "${HAVE_PODMAN}" -eq 1 ]]; then
+      du_rc=0
+      du_out="$(podman unshare du -sb "${path}" 2>/dev/null)" || du_rc=$?
+      if [[ "${du_rc}" -eq 0 ]]; then
+        bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+      fi
+    fi
+  fi
+  if [[ ! "${bytes}" =~ ^[0-9]+$ ]]; then
+    kb="$(du -sk "${path}" 2>/dev/null | head -1 | awk '{print $1}' || true)"
+    if [[ "${kb}" =~ ^[0-9]+$ ]]; then
+      bytes=$((kb * 1024))
+    else
+      bytes=0
+    fi
+  fi
+  printf '%s' "${bytes}"
+}
+
+volume_host_path() {
+  local vol_name="$1" dev="" mp=""
+  if [[ "${HAVE_PODMAN}" -ne 1 ]]; then
+    printf ''
+    return 0
+  fi
+  dev="$(podman volume inspect "${vol_name}" --format '{{index .Options "device"}}' 2>/dev/null || true)"
+  if [[ "${dev}" == /* && -e "${dev}" ]]; then
+    printf '%s' "${dev}"
+    return 0
+  fi
+  mp="$(podman volume inspect "${vol_name}" --format '{{.Mountpoint}}' 2>/dev/null || true)"
+  if [[ -n "${mp}" && -e "${mp}" ]]; then
+    printf '%s' "${mp}"
+    return 0
+  fi
+  printf ''
+}
+
+record_disk() {
+  local name="$1" bytes="$2" source="$3"
+  [[ "${bytes}" =~ ^[0-9]+$ ]] || bytes=0
+  printf '%s\t%s\t%s\n' "${name}" "${bytes}" "${source}" >> "${DISK_FILE}"
+}
+
+collect_disk_stats() {
+  local path="" bytes="" layer_line="" layer_name="" layer_rest="" layer_rw="" layer_bytes=""
+  local proxy_state="" caddy_path="" proxy_bytes=0 proxy_source=""
+  : > "${DISK_FILE}"
+  : > "${LAYER_FILE}"
+  path="$(volume_host_path db_data)"
+  bytes=0
+  if [[ -n "${path}" ]]; then
+    bytes="$(readable_dir_bytes "${path}")"
+  fi
+  record_disk db "${bytes}" "db_data volume"
+  path="$(volume_host_path state_data)"
+  bytes=0
+  if [[ -n "${path}" ]]; then
+    bytes="$(readable_dir_bytes "${path}")"
+  fi
+  record_disk state "${bytes}" "state_data volume"
+  path="$(volume_host_path fs_data)"
+  bytes=0
+  if [[ -n "${path}" ]]; then
+    bytes="$(readable_dir_bytes "${path}")"
+  fi
+  record_disk fs "${bytes}" "fs_data volume"
+  path="${CONFIG_DIR}/state/pgadmin"
+  bytes=0
+  if [[ -e "${path}" ]]; then
+    bytes="$(readable_dir_bytes "${path}")"
+  fi
+  record_disk pgadmin "${bytes}" "pgadmin data"
+  proxy_state="${CONFIG_DIR}/state/reverse-proxy"
+  caddy_path="$(volume_host_path caddy_data)"
+  proxy_bytes=0
+  proxy_source=""
+  if [[ -e "${proxy_state}" ]]; then
+    bytes="$(readable_dir_bytes "${proxy_state}")"
+    proxy_bytes=$((proxy_bytes + bytes))
+    proxy_source="reverse-proxy state"
+  fi
+  if [[ -n "${caddy_path}" ]]; then
+    bytes="$(readable_dir_bytes "${caddy_path}")"
+    proxy_bytes=$((proxy_bytes + bytes))
+    if [[ -n "${proxy_source}" ]]; then
+      proxy_source="${proxy_source} + caddy_data"
+    else
+      proxy_source="caddy_data"
+    fi
+  fi
+  [[ -n "${proxy_source}" ]] || proxy_source="reverse-proxy state + caddy_data"
+  record_disk reverse-proxy "${proxy_bytes}" "${proxy_source}"
+  if [[ "${HAVE_PODMAN}" -ne 1 ]]; then
+    return 0
+  fi
+  while IFS= read -r layer_line; do
+    [[ -z "${layer_line}" ]] && continue
+    layer_name="${layer_line%%|*}"
+    layer_rest="${layer_line#*|}"
+    layer_rw="${layer_rest%% (*}"
+    layer_rw="$(trim "${layer_rw}")"
+    layer_bytes="$(parse_size_bytes "${layer_rw}")"
+    printf '%s\t%s\n' "${layer_name}" "${layer_bytes}" >> "${LAYER_FILE}"
+  done < <(podman ps -a --size --format '{{.Names}}|{{.Size}}' 2>/dev/null || true)
+  for layer_name in fe be worker; do
+    layer_bytes="$(awk -F '\t' -v n="${layer_name}" '$1==n {print $2; exit}' "${LAYER_FILE}" 2>/dev/null || true)"
+    [[ "${layer_bytes}" =~ ^[0-9]+$ ]] || layer_bytes=0
+    record_disk "${layer_name}" "${layer_bytes}" "container layer"
+  done
+}
+
 collect_mem_stats() {
-  local line cname rest usage perc left right ub lb pn
+  local line cname rest cpu usage perc left right ub lb pn
   : > "${MEM_FILE}"
   if [[ "${HAVE_PODMAN}" -ne 1 ]]; then
     return 0
@@ -333,6 +466,8 @@ collect_mem_stats() {
     [[ -z "${line}" ]] && continue
     cname="${line%%|*}"
     rest="${line#*|}"
+    cpu="${rest%%|*}"
+    rest="${rest#*|}"
     usage="${rest%%|*}"
     perc="${rest#*|}"
     left="$(printf '%s' "${usage}" | awk -F'/' '{gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1}')"
@@ -340,46 +475,56 @@ collect_mem_stats() {
     ub="$(parse_size_bytes "${left}")"
     lb="$(parse_size_bytes "${right}")"
     pn="$(normalize_percent "${perc}")"
-    printf '%s\t%s\t%s\t%s\n' "${cname}" "${ub}" "${lb}" "${pn}" >> "${MEM_FILE}"
-  done < <(podman stats --no-stream --format '{{.Name}}|{{.MemUsage}}|{{.MemPerc}}' 2>/dev/null || true)
+    cpu="$(normalize_percent "${cpu}")"
+    printf '%s\t%s\t%s\t%s\t%s\n' "${cname}" "${cpu}" "${ub}" "${lb}" "${pn}" >> "${MEM_FILE}"
+  done < <(podman stats --no-stream --format '{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}' 2>/dev/null || true)
 }
 
 apply_mem() {
-  local name="$1" line ub="" lb="" pn="" pid="" cg="" usage=""
+  local name="$1" line cpu="" ub="" lb="" pn="" pid="" cg="" usage="" disk_line=""
   MEM_USAGE_BYTES=0
   MEM_LIMIT_BYTES=0
   MEM_PERCENT="0"
+  CPU_PERCENT="0"
+  DISK_USAGE_BYTES=0
+  DISK_SOURCE=""
   line="$(awk -F '\t' -v n="${name}" '$1==n {print; exit}' "${MEM_FILE}" 2>/dev/null || true)"
   if [[ -n "${line}" ]]; then
-    ub="$(printf '%s' "${line}" | awk -F '\t' '{print $2}')"
-    lb="$(printf '%s' "${line}" | awk -F '\t' '{print $3}')"
-    pn="$(printf '%s' "${line}" | awk -F '\t' '{print $4}')"
+    cpu="$(printf '%s' "${line}" | awk -F '\t' '{print $2}')"
+    ub="$(printf '%s' "${line}" | awk -F '\t' '{print $3}')"
+    lb="$(printf '%s' "${line}" | awk -F '\t' '{print $4}')"
+    pn="$(printf '%s' "${line}" | awk -F '\t' '{print $5}')"
+    [[ "${cpu}" =~ ^[0-9]+([.][0-9]+)?$ ]] || cpu=0
     [[ "${ub}" =~ ^[0-9]+$ ]] || ub=0
     [[ "${lb}" =~ ^[0-9]+$ ]] || lb=0
     [[ "${pn}" =~ ^[0-9]+([.][0-9]+)?$ ]] || pn=0
+    CPU_PERCENT="${cpu}"
     MEM_USAGE_BYTES="${ub}"
     MEM_LIMIT_BYTES="${lb}"
     MEM_PERCENT="${pn}"
-    return 0
-  fi
-  if [[ "${HAVE_PODMAN}" -ne 1 || "${container_state}" == "missing" ]]; then
-    return 0
-  fi
-  lb="$(podman inspect "${name}" --format '{{.HostConfig.Memory}}' 2>/dev/null || printf '0')"
-  [[ "${lb}" =~ ^[0-9]+$ ]] || lb=0
-  MEM_LIMIT_BYTES="${lb}"
-  pid="$(podman inspect "${name}" --format '{{.State.Pid}}' 2>/dev/null || printf '0')"
-  if [[ "${pid}" =~ ^[0-9]+$ && "${pid}" -gt 0 && -r "/proc/${pid}/cgroup" ]]; then
-    cg="$(awk -F: '$1=="0" {print $3; exit}' "/proc/${pid}/cgroup" 2>/dev/null || true)"
-    if [[ -n "${cg}" && -r "/sys/fs/cgroup${cg}/memory.current" ]]; then
-      usage="$(tr -d '[:space:]' < "/sys/fs/cgroup${cg}/memory.current" 2>/dev/null || printf '0')"
-      if [[ "${usage}" =~ ^[0-9]+$ ]]; then
-        MEM_USAGE_BYTES="${usage}"
+  elif [[ "${HAVE_PODMAN}" -eq 1 && "${container_state}" != "missing" ]]; then
+    lb="$(podman inspect "${name}" --format '{{.HostConfig.Memory}}' 2>/dev/null || printf '0')"
+    [[ "${lb}" =~ ^[0-9]+$ ]] || lb=0
+    MEM_LIMIT_BYTES="${lb}"
+    pid="$(podman inspect "${name}" --format '{{.State.Pid}}' 2>/dev/null || printf '0')"
+    if [[ "${pid}" =~ ^[0-9]+$ && "${pid}" -gt 0 && -r "/proc/${pid}/cgroup" ]]; then
+      cg="$(awk -F: '$1=="0" {print $3; exit}' "/proc/${pid}/cgroup" 2>/dev/null || true)"
+      if [[ -n "${cg}" && -r "/sys/fs/cgroup${cg}/memory.current" ]]; then
+        usage="$(tr -d '[:space:]' < "/sys/fs/cgroup${cg}/memory.current" 2>/dev/null || printf '0')"
+        if [[ "${usage}" =~ ^[0-9]+$ ]]; then
+          MEM_USAGE_BYTES="${usage}"
+        fi
       fi
     fi
+    if [[ "${MEM_LIMIT_BYTES}" -gt 0 ]]; then
+      MEM_PERCENT="$(awk -v u="${MEM_USAGE_BYTES}" -v l="${MEM_LIMIT_BYTES}" 'BEGIN { printf "%.2f", (u / l) * 100 }')"
+    fi
   fi
-  if [[ "${MEM_LIMIT_BYTES}" -gt 0 ]]; then
-    MEM_PERCENT="$(awk -v u="${MEM_USAGE_BYTES}" -v l="${MEM_LIMIT_BYTES}" 'BEGIN { printf "%.2f", (u / l) * 100 }')"
+  disk_line="$(awk -F '\t' -v n="${name}" '$1==n {print; exit}' "${DISK_FILE}" 2>/dev/null || true)"
+  if [[ -n "${disk_line}" ]]; then
+    DISK_USAGE_BYTES="$(printf '%s' "${disk_line}" | awk -F '\t' '{print $2}')"
+    DISK_SOURCE="$(printf '%s' "${disk_line}" | awk -F '\t' '{print $3}')"
+    [[ "${DISK_USAGE_BYTES}" =~ ^[0-9]+$ ]] || DISK_USAGE_BYTES=0
   fi
 }
 
@@ -550,6 +695,9 @@ emit_container() {
     --argjson mem_usage_bytes "${MEM_USAGE_BYTES}" \
     --argjson mem_limit_bytes "${MEM_LIMIT_BYTES}" \
     --argjson mem_percent "${MEM_PERCENT}" \
+    --argjson cpu_percent "${CPU_PERCENT}" \
+    --argjson disk_usage_bytes "${DISK_USAGE_BYTES}" \
+    --arg disk_source "${DISK_SOURCE}" \
     --argjson probes "${probes_json}" \
     '{
       name: $name,
@@ -563,6 +711,9 @@ emit_container() {
       mem_usage_bytes: $mem_usage_bytes,
       mem_limit_bytes: $mem_limit_bytes,
       mem_percent: $mem_percent,
+      cpu_percent: $cpu_percent,
+      disk_usage_bytes: $disk_usage_bytes,
+      disk_source: $disk_source,
       probes: $probes
     }' >> "${CONTAINERS_JSONL}"
 }
@@ -1075,6 +1226,7 @@ emit_default() {
   load_prerequisites
   read_runtime_ports
   collect_mem_stats
+  collect_disk_stats
   if [[ "${pgadmin_enabled}" == "true" ]]; then
     units+=(pgadmin)
   fi

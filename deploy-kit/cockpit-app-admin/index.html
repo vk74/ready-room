@@ -1,9 +1,15 @@
 <!DOCTYPE html>
-<!-- Version: 0.28.11 -->
+<!-- Version: 0.28.12 -->
 <!-- Cockpit package: application administration panel with left navigation and right content area. -->
 <!-- Provides admin tools: app status, storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
 <!-- Cockpit package; filename: index.html -->
 <!--
+  Changes in v0.28.12:
+  - App Status container cards show runtime state, CPU, memory, and disk, with Start, Stop, Restart, Run check, and Logs.
+  - Logs open in a dialog. Auto-refresh defaults to 10 seconds.
+  - DB Tools can start and stop pgAdmin. pgAdmin stays stopped until an administrator starts it.
+  - DB Tools starts pgAdmin and opens its console from one button. The console password stays hidden until Show, and the notice says it is available only to Cockpit accounts.
+
   Changes in v0.28.11:
   - App Status is the first nav section. It shows container health, administrator-only passwords and secrets, firewall and fail2ban status, host checks, and repair actions.
   - helper.health.status.js loads before admin.js.
@@ -190,13 +196,42 @@
 
           <div class="admin-disk-toolbar">
             <button type="button" id="btn-health-refresh" class="admin-btn admin-btn-secondary">Refresh</button>
+            <label class="admin-health-refresh-label" for="health-refresh-interval">Auto-refresh
+              <select id="health-refresh-interval" class="admin-input admin-health-refresh-select">
+                <option value="0">Off (manual)</option>
+                <option value="5">5 sec</option>
+                <option value="10" selected>10 sec</option>
+                <option value="15">15 sec</option>
+                <option value="30">30 sec</option>
+                <option value="60">60 sec</option>
+              </select>
+            </label>
+            <span id="health-last-updated" class="admin-hint">Updated: —</span>
             <button type="button" id="btn-health-stack-restart" class="admin-btn admin-btn-secondary">Re-render Units &amp; Restart Stack</button>
             <button type="button" id="btn-health-host-repair" class="admin-btn admin-btn-secondary">Repair Host Issues</button>
             <div id="health-status-msg" class="admin-status hidden"></div>
           </div>
 
+          <div id="health-op-progress" class="admin-progress-wrapper hidden">
+            <div class="admin-progress-bar">
+              <div id="health-op-progress-fill" class="admin-progress-fill admin-progress-indeterminate"></div>
+            </div>
+            <div id="health-op-progress-text" class="admin-progress-text">Working…</div>
+          </div>
+
+          <div id="health-op-output-wrapper" class="admin-output-wrapper hidden">
+            <div class="admin-output-header">
+              <h3>Output</h3>
+              <div class="admin-health-output-actions">
+                <button type="button" id="btn-health-output-copy" class="admin-btn admin-btn-small">Copy output</button>
+                <button type="button" id="btn-health-output-clear" class="admin-btn admin-btn-small">Clear</button>
+              </div>
+            </div>
+            <pre id="health-op-output" class="admin-output"></pre>
+          </div>
+
           <h3 class="admin-section-group-title">Application containers &amp; health probes</h3>
-          <p class="admin-hint">Native Podman healthchecks run every 30s. Each card shows systemd unit state, container status, memory usage, healthcheck output, and live internal endpoint probes.</p>
+          <p class="admin-hint">Each card shows whether the container is running, its health, CPU, memory, and disk. pgAdmin stays stopped until you start it. Native healthchecks run every 30s.</p>
           <div id="health-containers-list" class="admin-health-cards"></div>
 
           <h3 class="admin-section-group-title">Passwords &amp; Secrets</h3>
@@ -216,24 +251,6 @@
 
           <h3 class="admin-section-group-title">Host prerequisites &amp; TLS certificate</h3>
           <div id="health-host-checks-list" class="admin-health-checks-card"></div>
-
-          <div id="health-op-progress" class="admin-progress-wrapper hidden">
-            <div class="admin-progress-bar">
-              <div id="health-op-progress-fill" class="admin-progress-fill admin-progress-indeterminate"></div>
-            </div>
-            <div id="health-op-progress-text" class="admin-progress-text">Working…</div>
-          </div>
-
-          <div id="health-op-output-wrapper" class="admin-output-wrapper hidden">
-            <div class="admin-output-header">
-              <h3>Output</h3>
-              <div class="admin-health-output-actions">
-                <button type="button" id="btn-health-output-copy" class="admin-btn admin-btn-small">Copy output</button>
-                <button type="button" id="btn-health-output-clear" class="admin-btn admin-btn-small">Clear</button>
-              </div>
-            </div>
-            <pre id="health-op-output" class="admin-output"></pre>
-          </div>
         </div>
 
         <!-- === Storage Management === -->
@@ -616,18 +633,29 @@
         <div id="section-dbtools" class="admin-section hidden">
           <h2>DB Tools</h2>
           <p class="admin-description">
-            pgAdmin is a web-based database management tool for PostgreSQL.
-            It runs on the same server, port 5445.
+            pgAdmin is the web console for the PostgreSQL database. It listens on port 5445.
+            The pgAdmin container is off after installation and after a reboot. Turn it on only while you need the console, then stop it so the other containers can use that memory.
           </p>
 
-          <div class="admin-form-actions">
-            <a id="pgadmin-link" class="admin-btn admin-btn-primary"
-               href="#" target="_blank" rel="noopener noreferrer">Open pgAdmin</a>
+          <div class="admin-form-actions admin-dbtools-actions">
+            <button type="button" id="btn-pgadmin-connect" class="admin-btn admin-btn-primary">Start pgAdmin and open console</button>
+            <span id="pgadmin-dbtools-status" class="admin-health-badge admin-health-badge-stopped">Stopped (on-demand)</span>
+            <button type="button" id="btn-pgadmin-stop" class="admin-btn admin-btn-secondary" disabled>Stop pgAdmin</button>
           </div>
 
           <div class="admin-dbtools-credentials">
-            <p><strong>Login:</strong> evidba@pgadmin.app</p>
-            <p><strong>Password:</strong> use APP_ADMIN_DB_PASSWORD variable from Podman containers &rarr; db &rarr; Integration tab.</p>
+            <div class="admin-health-secrets-notice">
+              <strong>Cockpit accounts only:</strong> these sign-in passwords are hidden until you choose Show. They are available only to accounts that can sign in to Cockpit.
+            </div>
+            <p><span class="admin-health-meta-label">pgAdmin login:</span> <span id="pgadmin-login-account">evidba@pgadmin.app</span></p>
+            <p><span class="admin-health-meta-label">Database user:</span> <span id="pgadmin-db-account">evidba</span></p>
+            <div class="admin-dbtools-secret-line">
+              <span class="admin-health-meta-label">Password:</span>
+              <span id="pgadmin-password-value" class="admin-health-secret-val">••••••••••••</span>
+              <button type="button" id="btn-pgadmin-password-show" class="admin-btn admin-btn-small">Show</button>
+              <button type="button" id="btn-pgadmin-password-copy" class="admin-btn admin-btn-small">Copy</button>
+            </div>
+            <p class="admin-hint">The same password signs in to the pgAdmin console and to the preconfigured database server.</p>
           </div>
         </div>
 
@@ -770,6 +798,27 @@
           <button type="button" id="btn-disk-storage-cancel" class="admin-btn admin-btn-secondary">Cancel</button>
           <button type="button" id="btn-disk-storage-confirm" class="admin-btn admin-btn-primary">Confirm &amp; Apply</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Container logs -->
+    <div id="health-logs-modal" class="admin-modal hidden" aria-hidden="true">
+      <div class="admin-modal-backdrop" id="health-logs-backdrop"></div>
+      <div class="admin-modal-box admin-health-logs-box" role="dialog" aria-labelledby="health-logs-title">
+        <h3 id="health-logs-title" class="admin-modal-title">Logs</h3>
+        <div class="admin-health-logs-toolbar">
+          <label class="admin-health-refresh-label" for="health-logs-lines">Lines
+            <select id="health-logs-lines" class="admin-input admin-health-refresh-select">
+              <option value="80">80</option>
+              <option value="200" selected>200</option>
+              <option value="500">500</option>
+            </select>
+          </label>
+          <button type="button" id="btn-health-logs-refresh" class="admin-btn admin-btn-secondary admin-btn-small">Refresh</button>
+          <button type="button" id="btn-health-logs-copy" class="admin-btn admin-btn-secondary admin-btn-small">Copy logs</button>
+          <button type="button" id="btn-health-logs-close" class="admin-btn admin-btn-secondary admin-btn-small">Close</button>
+        </div>
+        <pre id="health-logs-output" class="admin-output admin-health-logs-pre"></pre>
       </div>
     </div>
 

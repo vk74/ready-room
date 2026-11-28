@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Run one admin health action against a deployment.
 # File: admin-health-action.sh
-# Logic: container-healthcheck, container-restart, and container-logs take a
-#        unit name. stack-apply-restart re-renders Quadlet units through
-#        install.sh __cockpit_apply_restart. host-repair reads an optional
-#        sudo password from a non-terminal stdin and passes --sudo-mode to
-#        the host sync, firewall, and Cockpit panel scripts.
+# Logic: container-healthcheck, container-restart, container-start, and
+#        container-stop take a unit name. container-logs takes a unit name and
+#        an optional line count (80, 200, or 500). stack-apply-restart re-renders
+#        Quadlet units through install.sh __cockpit_apply_restart. host-repair
+#        reads an optional sudo password from a non-terminal stdin and passes
+#        --sudo-mode to the host sync, firewall, and Cockpit panel scripts.
+#
+# Changes in v0.28.12:
+# - container-start and container-stop start or stop one unit.
+# - container-logs accepts 80, 200, or 500 lines and falls back to the user journal when the container has no Podman log.
 #
 # Changes in v0.28.11:
 # - Initial health actions for the admin panel.
@@ -16,8 +21,8 @@
 set -euo pipefail
 
 usage() {
-  printf '%s\n' "usage: admin-health-action.sh <deployment-dir> <action> [target]" >&2
-  printf '%s\n' "actions: container-healthcheck, container-restart, container-logs, stack-apply-restart, host-repair" >&2
+  printf '%s\n' "usage: admin-health-action.sh <deployment-dir> <action> [target] [lines]" >&2
+  printf '%s\n' "actions: container-healthcheck, container-start, container-stop, container-restart, container-logs, stack-apply-restart, host-repair" >&2
 }
 
 if [[ $# -lt 2 ]]; then
@@ -110,10 +115,50 @@ container_restart() {
   exit 1
 }
 
+container_start() {
+  local unit="$1"
+  local deadline state=""
+  printf '[app] starting %s.service...\n' "${unit}"
+  systemctl --user start "${unit}.service"
+  deadline=$((SECONDS + 30))
+  while true; do
+    state="$(systemctl --user is-active "${unit}.service" 2>/dev/null || true)"
+    if [[ "${state}" == "active" ]]; then
+      break
+    fi
+    if [[ "${SECONDS}" -ge "${deadline}" ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ "${state}" == "active" ]]; then
+    printf '[✓] %s.service is active\n' "${unit}"
+    return 0
+  fi
+  printf 'error: %s.service did not become active within 30s (state: %s)\n' "${unit}" "${state:-unknown}" >&2
+  exit 1
+}
+
+container_stop() {
+  local unit="$1"
+  printf '[app] stopping %s.service...\n' "${unit}"
+  systemctl --user stop "${unit}.service"
+  printf '[✓] %s.service stopped\n' "${unit}"
+}
+
 container_logs() {
   local unit="$1"
-  printf '=== Last 80 log lines for %s ===\n' "${unit}"
-  podman logs --tail 80 "${unit}" 2>&1 || journalctl --user -u "${unit}.service" -n 80 --no-pager 2>&1
+  local lines="${2:-200}"
+  case "${lines}" in
+    80|200|500) ;;
+    *) lines=200 ;;
+  esac
+  printf '=== Last %s log lines for %s ===\n' "${lines}" "${unit}"
+  if podman container exists "${unit}" >/dev/null 2>&1; then
+    podman logs --tail "${lines}" "${unit}" 2>&1 || true
+    return 0
+  fi
+  journalctl --user -u "${unit}.service" -n "${lines}" --no-pager 2>&1 || true
 }
 
 stack_apply_restart() {
@@ -155,9 +200,17 @@ case "${ACTION}" in
     require_unit
     container_restart "${TARGET}"
     ;;
+  container-start)
+    require_unit
+    container_start "${TARGET}"
+    ;;
+  container-stop)
+    require_unit
+    container_stop "${TARGET}"
+    ;;
   container-logs)
     require_unit
-    container_logs "${TARGET}"
+    container_logs "${TARGET}" "${4:-200}"
     ;;
   stack-apply-restart)
     stack_apply_restart

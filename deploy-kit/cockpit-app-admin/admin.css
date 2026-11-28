@@ -1,8 +1,13 @@
-/* Version: 0.28.11
+/* Version: 0.28.12
  * Purpose: Styles for the admin tools Cockpit package.
  * Two-panel layout: left navigation sidebar + right content area.
  * Includes dark theme support via .theme-dark class on <html>, synced from Cockpit shell.
  * Cockpit package; filename: admin.css
+ *
+ * Changes in v0.28.12:
+ * - App Status cards show a runtime badge, CPU and memory bars, disk usage, and a logs dialog.
+ * - Auto-refresh control and DB Tools start/stop actions share the health toolbar styles.
+ * - DB Tools shows the pgAdmin password on a masked line until Show.
  *
  * Changes in v0.28.11:
  * - App Status section is 880px wide. Container cards, the secrets block, security cards, and host-check rows cover light and dark themes.
@@ -2749,6 +2754,158 @@ html.theme-dark .admin-health-check-detail {
   gap: 8px;
 }
 
+.admin-health-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.admin-health-badge-stopped,
+.admin-health-badge-runtime-stopped {
+  background: #f0f0f0;
+  color: #3c3f42;
+}
+
+.admin-health-badge-runtime-running {
+  background: #e9f5e6;
+  color: #1e4f18;
+}
+
+.admin-health-badge-runtime-starting {
+  background: #fff4e0;
+  color: #795600;
+}
+
+.admin-health-badge-runtime-failed {
+  background: #fde8e8;
+  color: #7d1007;
+}
+
+html.theme-dark .admin-health-badge-stopped,
+html.theme-dark .admin-health-badge-runtime-stopped {
+  background: #3c3f42;
+  color: #e7e7e7;
+}
+
+html.theme-dark .admin-health-badge-runtime-running {
+  background: #1e4f18;
+  color: #d4f0cc;
+}
+
+html.theme-dark .admin-health-badge-runtime-starting {
+  background: #5c4300;
+  color: #ffe6b3;
+}
+
+html.theme-dark .admin-health-badge-runtime-failed {
+  background: #5c1515;
+  color: #ffd0d0;
+}
+
+.admin-health-card-stopped {
+  border-color: #d2d2d2;
+}
+
+html.theme-dark .admin-health-card-stopped {
+  border-color: #4f5255;
+}
+
+.admin-health-resources {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.admin-health-resource {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.admin-health-resource-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6a6e73;
+}
+
+html.theme-dark .admin-health-resource-label {
+  color: #c9c9c9;
+}
+
+.admin-health-resource-value {
+  font-size: 13px;
+}
+
+.admin-health-resource-track {
+  grid-column: 2;
+  height: 6px;
+  border-radius: 999px;
+  background: #e7e7e7;
+  overflow: hidden;
+}
+
+html.theme-dark .admin-health-resource-track {
+  background: #3c3f42;
+}
+
+.admin-health-resource-fill {
+  display: block;
+  height: 100%;
+  background: #3e8635;
+}
+
+.admin-health-resource-fill-cpu {
+  background: #2b9af3;
+}
+
+.admin-health-refresh-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.admin-health-refresh-select {
+  width: auto;
+  min-width: 8em;
+}
+
+.admin-dbtools-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-dbtools-secret-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.admin-health-logs-box {
+  width: min(920px, calc(100vw - 48px));
+  max-width: 920px;
+}
+
+.admin-health-logs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.admin-health-logs-pre {
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 760px) {
   .admin-health-security-grid {
     grid-template-columns: 1fr;
@@ -2757,5 +2914,13 @@ html.theme-dark .admin-health-check-detail {
   .admin-health-check-row,
   .admin-health-kv {
     grid-template-columns: 1fr;
+  }
+
+  .admin-health-resource {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-health-resource-track {
+    grid-column: 1;
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Print a JSON snapshot of mounted disks, volume placement, and cleanup candidates.
 # File: admin-disk-status.sh
 # Logic: Reads APP_DATA_PATH, APP_FS_DATA_PATH, APP_FS_VOLUME_MAX_GB, and APP_*_IMAGE
@@ -9,6 +9,9 @@
 #        mounts and attributes each component to the mount that holds it.
 #        APP_FS_DATA_PATH=system means the file-storage volume uses the default named
 #        volume on the system disk. An empty APP_FS_DATA_PATH follows APP_DATA_PATH.
+#
+# Changes in v0.28.12:
+# - get_dir_bytes() retries with podman unshare when du exits non-zero, including when stdout is 0 because a container subuid directory is unreadable.
 #
 # Changes in v0.28.11:
 # - resolve_volume_path() checks the volume Options.device path before Mountpoint so bind-mounted external volumes are attributed to their external disk mount instead of the containers storage mountpoint on /home.
@@ -71,17 +74,27 @@ as_int() {
 }
 
 get_dir_bytes() {
-  local path="$1" bytes="" kb=""
+  local path="$1" bytes="" kb="" du_out="" du_rc=0
   if [[ -z "${path}" || ! -e "${path}" ]]; then
     printf '0'
     return 0
   fi
-  bytes=$(du -sb "${path}" 2>/dev/null | head -1 | cut -f1 || true)
-  if [[ ! "${bytes}" =~ ^[0-9]+$ ]] && command -v podman >/dev/null 2>&1; then
-    bytes=$(podman unshare du -sb "${path}" 2>/dev/null | head -1 | cut -f1 || true)
+  du_out="$(du -sb "${path}" 2>/dev/null)" || du_rc=$?
+  if [[ "${du_rc}" -eq 0 ]]; then
+    bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+  fi
+  if [[ "${du_rc}" -ne 0 || ! "${bytes}" =~ ^[0-9]+$ ]]; then
+    bytes=""
+    if command -v podman >/dev/null 2>&1; then
+      du_rc=0
+      du_out="$(podman unshare du -sb "${path}" 2>/dev/null)" || du_rc=$?
+      if [[ "${du_rc}" -eq 0 ]]; then
+        bytes="$(printf '%s\n' "${du_out}" | head -1 | cut -f1)"
+      fi
+    fi
   fi
   if [[ ! "${bytes}" =~ ^[0-9]+$ ]]; then
-    kb=$(du -sk "${path}" 2>/dev/null | head -1 | awk '{print $1}' || true)
+    kb="$(du -sk "${path}" 2>/dev/null | head -1 | awk '{print $1}' || true)"
     if [[ "${kb}" =~ ^[0-9]+$ ]]; then
       bytes=$((kb * 1024))
     else

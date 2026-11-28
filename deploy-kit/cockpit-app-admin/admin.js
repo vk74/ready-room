@@ -1,9 +1,16 @@
-/* Version: 0.28.11
+/* Version: 0.28.12
  * Purpose: Main logic for application admin tools Cockpit package.
  * Handles navigation between sections, backup form interactions, and command execution
  * via Cockpit API (cockpit.spawn). Each admin function calls scripts through the
  * admin-dispatch.sh dispatcher that resolves paths to deployment scripts.
  * Cockpit package; filename: admin.js
+ *
+ * Changes in v0.28.12:
+ * - Panel version constant is v0.28.12.
+ * - App Status cards show runtime state, CPU, memory, and disk, and offer Start, Stop, Restart, Run check, and Logs.
+ * - Container logs open in a dialog. Status auto-refresh defaults to 10 seconds.
+ * - DB Tools starts and stops pgAdmin.
+ * - DB Tools opens the pgAdmin console after starting the container. The console password stays masked until Show.
  *
  * Changes in v0.28.11:
  * - Panel version constant is v0.28.11.
@@ -166,7 +173,7 @@
    * Panel version — single source of truth; rendered into the header on init
    * ===================================================================== */
 
-  var ADMIN_TOOLS_VERSION = 'v0.28.11';
+  var ADMIN_TOOLS_VERSION = 'v0.28.12';
 
   /* =====================================================================
    * DOM references (populated in init)
@@ -195,7 +202,21 @@
     healthOpRunning: false,
     healthSecretsData: null,
     revealedSecretIds: {},
-    healthSudoMode: ''
+    healthSudoMode: '',
+    healthContainers: [],
+    healthLoadInFlight: false,
+    healthRefreshSec: 10,
+    healthRefreshTimer: null,
+    healthLogUnit: '',
+    healthLogLines: 200,
+    healthLogProc: null,
+    activeSection: 'app-status',
+    pgadminOpenAfterStart: false,
+    pgadminPasswordShown: false,
+    revealPgadminPassword: false,
+    copyPgadminPassword: false,
+    healthLastAction: '',
+    healthLastUnit: ''
   };
 
   var MEM_LIMIT_VALUES = ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%'];
@@ -248,11 +269,19 @@
     if (sectionId === 'container-env') {
       loadContainerEnv();
     }
+    state.activeSection = sectionId;
     if (sectionId === 'app-status') {
+      scheduleHealthRefresh();
       loadAppStatus();
+    } else if (state.healthRefreshTimer) {
+      clearInterval(state.healthRefreshTimer);
+      state.healthRefreshTimer = null;
     }
     if (sectionId === 'disk-status') {
       loadDiskStatus();
+    }
+    if (sectionId === 'dbtools') {
+      renderPgadminCredentials();
     }
     if (sectionId === 'updates') {
       document.dispatchEvent(new CustomEvent('updates-panel-show'));
@@ -2115,6 +2144,7 @@
   function healthLevelBadge(level) {
     if (level === 'critical') return { label: 'Critical', cls: 'admin-health-badge-critical' };
     if (level === 'warning') return { label: 'Warning', cls: 'admin-health-badge-warning' };
+    if (level === 'stopped') return { label: 'Stopped (on-demand)', cls: 'admin-health-badge-stopped' };
     return { label: 'Healthy', cls: 'admin-health-badge-ok' };
   }
 
@@ -2141,8 +2171,28 @@
 
   function formatHealthMemory(container) {
     var text = formatBytes(container.mem_usage_bytes || 0);
+    if (container.mem_limit_bytes > 0) text += ' / ' + formatBytes(container.mem_limit_bytes);
     if (container.mem_percent > 0) text += ' (' + formatHealthPercent(container.mem_percent) + '%)';
     return text;
+  }
+
+  function formatHealthDisk(container) {
+    var text = formatBytes(container.disk_usage_bytes || 0);
+    if (container.disk_source) text += ' (' + container.disk_source + ')';
+    return text;
+  }
+
+  function resourceFillWidth(percent) {
+    var n = Number(percent);
+    if (typeof n !== 'number' || !isFinite(n) || n < 0) n = 0;
+    if (n > 100) n = 100;
+    return formatHealthPercent(n);
+  }
+
+  function healthActionButton(action, unit, label, extraClass, isDisabled) {
+    return '<button type="button" class="admin-btn admin-btn-small ' + extraClass + '" data-health-action="' +
+      escapeHtml(action) + '" data-health-unit="' + escapeHtml(unit) + '"' +
+      (isDisabled ? ' disabled' : '') + '>' + escapeHtml(label) + '</button>';
   }
 
   function displayAllowed(value) {
@@ -2198,41 +2248,73 @@
     var i;
     var container;
     var badge;
+    var runtime;
     var cardClass;
     var healthText;
-    var disabled;
+    var busy;
+    var running;
+    var starting;
     var probes;
     var p;
     var mark;
     var probeLabel;
+    var memWidth;
+    var cpuWidth;
     if (!list) return;
     if (!containers || !containers.length) {
       list.innerHTML = '<p class="admin-hint">No containers reported.</p>';
+      renderPgadminDbTools([]);
       return;
     }
-    disabled = state.healthOpRunning ? ' disabled' : '';
+    busy = !!state.healthOpRunning;
     for (i = 0; i < containers.length; i++) {
       container = containers[i];
       badge = healthLevelBadge(container.level);
+      if (container.badge_label) badge.label = container.badge_label;
+      runtime = container.runtime_badge || { state: 'stopped', label: 'Stopped' };
       cardClass = 'admin-health-card';
       if (container.level === 'critical') cardClass += ' admin-health-card-critical';
       else if (container.level === 'warning') cardClass += ' admin-health-card-warning';
+      else if (container.level === 'stopped') cardClass += ' admin-health-card-stopped';
       healthText = container.health_status || 'none';
       if (container.failing_streak > 0) healthText += ' (failing streak ' + container.failing_streak + ')';
+      running = container.container_state === 'running' || container.systemd_state === 'active';
+      starting = container.systemd_state === 'activating';
+      memWidth = resourceFillWidth(container.mem_percent);
+      cpuWidth = resourceFillWidth(container.cpu_percent);
       html += '<article class="' + cardClass + '">' +
         '<div class="admin-health-card-head">' +
           '<div>' +
             '<h4 class="admin-health-card-title">' + escapeHtml(container.label || container.name) + '</h4>' +
             '<p class="admin-health-card-role">' + escapeHtml(container.role || '') + '</p>' +
           '</div>' +
-          '<span class="admin-health-badge ' + badge.cls + '">' + escapeHtml(badge.label) + '</span>' +
+          '<div class="admin-health-badges">' +
+            '<span class="admin-health-badge admin-health-badge-runtime-' + escapeHtml(runtime.state) + '">' +
+              escapeHtml(runtime.label) + '</span>' +
+            '<span class="admin-health-badge ' + badge.cls + '">' + escapeHtml(badge.label) + '</span>' +
+          '</div>' +
         '</div>' +
         '<div class="admin-health-meta">' +
           '<span><span class="admin-health-meta-label">systemd:</span> ' + escapeHtml(container.systemd_state || '') + '</span>' +
           '<span><span class="admin-health-meta-label">container:</span> ' + escapeHtml(container.container_state || '') +
-            ' (' + escapeHtml(container.status_text || '') + ')</span>' +
+            (container.status_text ? ' (' + escapeHtml(container.status_text) + ')' : '') + '</span>' +
           '<span><span class="admin-health-meta-label">healthcheck:</span> ' + escapeHtml(healthText) + '</span>' +
-          '<span><span class="admin-health-meta-label">memory:</span> ' + escapeHtml(formatHealthMemory(container)) + '</span>' +
+        '</div>' +
+        '<div class="admin-health-resources">' +
+          '<div class="admin-health-resource">' +
+            '<span class="admin-health-resource-label">CPU</span>' +
+            '<span class="admin-health-resource-value">' + escapeHtml(formatHealthPercent(container.cpu_percent) + '%') + '</span>' +
+            '<span class="admin-health-resource-track"><span class="admin-health-resource-fill admin-health-resource-fill-cpu" style="width:' + cpuWidth + '%"></span></span>' +
+          '</div>' +
+          '<div class="admin-health-resource">' +
+            '<span class="admin-health-resource-label">Memory</span>' +
+            '<span class="admin-health-resource-value">' + escapeHtml(formatHealthMemory(container)) + '</span>' +
+            '<span class="admin-health-resource-track"><span class="admin-health-resource-fill" style="width:' + memWidth + '%"></span></span>' +
+          '</div>' +
+          '<div class="admin-health-resource">' +
+            '<span class="admin-health-resource-label">Disk</span>' +
+            '<span class="admin-health-resource-value">' + escapeHtml(formatHealthDisk(container)) + '</span>' +
+          '</div>' +
         '</div>';
       if (container.diagnosis) {
         html += '<div class="admin-health-diagnosis">' + escapeHtml(container.diagnosis) + '</div>';
@@ -2258,15 +2340,129 @@
         html += '</div>';
       }
       html += '<div class="admin-health-card-actions">' +
-        '<button type="button" class="admin-btn admin-btn-secondary admin-btn-small" data-health-action="container-healthcheck" data-health-unit="' +
-          escapeHtml(container.name) + '"' + disabled + '>Run check</button>' +
-        '<button type="button" class="admin-btn admin-btn-secondary admin-btn-small" data-health-action="container-restart" data-health-unit="' +
-          escapeHtml(container.name) + '"' + disabled + '>Restart</button>' +
-        '<button type="button" class="admin-btn admin-btn-secondary admin-btn-small" data-health-action="container-logs" data-health-unit="' +
-          escapeHtml(container.name) + '"' + disabled + '>Logs</button>' +
+        healthActionButton('container-start', container.name, 'Start', running || starting ? 'admin-btn-secondary' : 'admin-btn-primary', busy || running || starting) +
+        healthActionButton('container-stop', container.name, 'Stop', 'admin-btn-secondary', busy || !(running || starting)) +
+        healthActionButton('container-restart', container.name, 'Restart', 'admin-btn-secondary', busy || !running) +
+        healthActionButton('container-healthcheck', container.name, 'Run check', 'admin-btn-secondary', busy || container.container_state !== 'running') +
+        healthActionButton('container-logs', container.name, 'Logs', 'admin-btn-secondary', busy) +
         '</div></article>';
     }
     list.innerHTML = html;
+    renderPgadminDbTools(containers);
+  }
+
+  function pgadminContainerFrom(containers) {
+    var i;
+    if (!containers) return null;
+    for (i = 0; i < containers.length; i++) {
+      if (containers[i] && containers[i].name === 'pgadmin') return containers[i];
+    }
+    return null;
+  }
+
+  function pgadminIsRunning(container) {
+    return !!(container && (container.container_state === 'running' || container.systemd_state === 'active'));
+  }
+
+  function pgadminConsoleUrl() {
+    return 'http://' + window.location.hostname + ':5445';
+  }
+
+  function openPgadminConsole() {
+    window.open(pgadminConsoleUrl(), '_blank', 'noopener');
+  }
+
+  function connectPgadmin() {
+    var found = pgadminContainerFrom(state.healthContainers);
+    if (state.healthOpRunning) return;
+    if (pgadminIsRunning(found)) {
+      openPgadminConsole();
+      return;
+    }
+    state.pgadminOpenAfterStart = true;
+    runHealthAction('container-start', 'pgadmin');
+  }
+
+  function renderPgadminDbTools(containers) {
+    var statusEl = document.getElementById('pgadmin-dbtools-status');
+    var connectBtn = document.getElementById('btn-pgadmin-connect');
+    var stopBtn = document.getElementById('btn-pgadmin-stop');
+    var found = pgadminContainerFrom(containers);
+    var running;
+    var badge;
+    var knownList = !!(containers && containers.length);
+    if (!statusEl && !connectBtn && !stopBtn) return;
+    running = pgadminIsRunning(found);
+    badge = found ? healthLevelBadge(found.level) : { label: 'Stopped (on-demand)', cls: 'admin-health-badge-stopped' };
+    if (found && found.level === 'ok') badge = { label: 'Running', cls: 'admin-health-badge-ok' };
+    else if (found && found.level === 'stopped') badge = { label: 'Stopped (on-demand)', cls: 'admin-health-badge-stopped' };
+    else if (found && found.badge_label) badge.label = found.badge_label;
+    if (statusEl) {
+      statusEl.className = 'admin-health-badge ' + badge.cls;
+      statusEl.textContent = found ? badge.label : (knownList ? 'Not installed' : 'Stopped (on-demand)');
+    }
+    if (connectBtn) {
+      connectBtn.disabled = !!state.healthOpRunning || (knownList && !found);
+      connectBtn.textContent = running ? 'Open pgAdmin console' : 'Start pgAdmin and open console';
+    }
+    if (stopBtn) stopBtn.disabled = !!state.healthOpRunning || !running;
+  }
+
+  function pgadminAccountParts(item) {
+    var account = item && item.account ? item.account : '';
+    var emailMatch = /\(pgAdmin:\s*([^)]+)\)/.exec(account);
+    var user = account.split('(')[0].replace(/^\s+|\s+$/g, '');
+    return {
+      email: emailMatch ? emailMatch[1].replace(/^\s+|\s+$/g, '') : 'evidba@pgadmin.app',
+      user: user || 'evidba'
+    };
+  }
+
+  function renderPgadminCredentials() {
+    var accountEl = document.getElementById('pgadmin-login-account');
+    var dbUserEl = document.getElementById('pgadmin-db-account');
+    var valueEl = document.getElementById('pgadmin-password-value');
+    var showBtn = document.getElementById('btn-pgadmin-password-show');
+    var payload;
+    var item = null;
+    var parts;
+    var shown;
+    if (!valueEl) return;
+    payload = healthHelpersReady() ? normalizeSecretsPayload(state.healthSecretsData) : { unlocked: false, items: [] };
+    item = secretById(payload, 'db_admin');
+    parts = pgadminAccountParts(item);
+    shown = !!(payload.unlocked && item && item.hasValue && state.pgadminPasswordShown);
+    if (accountEl) accountEl.textContent = parts.email;
+    if (dbUserEl) dbUserEl.textContent = parts.user;
+    valueEl.textContent = shown ? item.value : '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022';
+    if (showBtn) showBtn.textContent = shown ? 'Hide' : 'Show';
+  }
+
+  function onPgadminPasswordShow() {
+    var payload = healthHelpersReady() ? normalizeSecretsPayload(state.healthSecretsData) : { unlocked: false };
+    if (payload.unlocked && state.pgadminPasswordShown) {
+      state.pgadminPasswordShown = false;
+      renderPgadminCredentials();
+      return;
+    }
+    if (payload.unlocked) {
+      state.pgadminPasswordShown = true;
+      renderPgadminCredentials();
+      return;
+    }
+    state.revealPgadminPassword = true;
+    unlockSecretsWithPrivileges();
+  }
+
+  function onPgadminPasswordCopy(button) {
+    var payload = healthHelpersReady() ? normalizeSecretsPayload(state.healthSecretsData) : { unlocked: false };
+    var item = secretById(payload, 'db_admin');
+    if (payload.unlocked && item && item.hasValue) {
+      copyText(item.value, button, 'Copied');
+      return;
+    }
+    state.copyPgadminPassword = true;
+    unlockSecretsWithPrivileges();
   }
 
   function secretById(payload, id) {
@@ -2426,8 +2622,40 @@
     }
   }
 
+  function markHealthUpdated() {
+    var el = document.getElementById('health-last-updated');
+    var now;
+    function pad(n) { return n < 10 ? '0' + n : String(n); }
+    if (!el) return;
+    now = new Date();
+    el.textContent = 'Updated: ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+  }
+
+  function healthModalOpen() {
+    var logs = document.getElementById('health-logs-modal');
+    var sudo = document.getElementById('health-sudo-modal');
+    if (logs && !logs.classList.contains('hidden')) return true;
+    if (sudo && !sudo.classList.contains('hidden')) return true;
+    return false;
+  }
+
+  function scheduleHealthRefresh() {
+    if (state.healthRefreshTimer) {
+      clearInterval(state.healthRefreshTimer);
+      state.healthRefreshTimer = null;
+    }
+    if (!state.healthRefreshSec || state.activeSection !== 'app-status') return;
+    state.healthRefreshTimer = setInterval(function () {
+      if (document.hidden) return;
+      if (state.activeSection !== 'app-status') return;
+      if (state.healthOpRunning || state.healthLoadInFlight || healthModalOpen()) return;
+      loadAppStatus({ silent: true });
+    }, state.healthRefreshSec * 1000);
+  }
+
   function loadAppStatus(options) {
     var keepStatus = !!(options && options.keepStatus);
+    var silent = !!(options && options.silent);
     var statusDone = false;
     var privDone = false;
     var rawText = '';
@@ -2437,11 +2665,13 @@
     var privProc;
 
     if (state.healthOpRunning && !keepStatus) return;
+    if (state.healthLoadInFlight) return;
     if (!healthHelpersReady()) {
       setHealthStatus('error', 'Health status helpers did not load.');
       return;
     }
-    if (!keepStatus) setHealthStatus('running', 'Loading app status\u2026');
+    state.healthLoadInFlight = true;
+    if (!keepStatus && !silent) setHealthStatus('running', 'Loading app status\u2026');
 
     function finish() {
       var rawStatus;
@@ -2449,25 +2679,28 @@
       var normalized;
       var alerts;
       if (!statusDone || !privDone) return;
+      state.healthLoadInFlight = false;
       if (statusError) {
-        setHealthStatus('error', statusError);
+        if (!silent) setHealthStatus('error', statusError);
         return;
       }
       rawStatus = parseHealthJson(rawText);
       if (!rawStatus) {
-        setHealthStatus('error', 'Could not parse health status.');
+        if (!silent) setHealthStatus('error', 'Could not parse health status.');
         return;
       }
       overlay = privText == null ? null : parseHealthJson(privText);
       normalized = normalizeHealthSnapshot(rawStatus, overlay);
       alerts = deriveHealthAlerts(normalized);
+      state.healthContainers = normalized.containers;
       renderHealthBanners(alerts);
       setHealthActionEmphasis(alerts);
       renderHealthContainers(normalized.containers);
       renderHealthSecrets();
       renderHealthSecurity(normalized.security);
       renderHealthHostChecks(normalized.host_checks);
-      if (!keepStatus) {
+      markHealthUpdated();
+      if (!keepStatus && !silent) {
         var statusMsg = document.getElementById('health-status-msg');
         if (statusMsg && statusMsg.className.indexOf('status-running') !== -1) {
           statusMsg.classList.add('hidden');
@@ -2510,8 +2743,12 @@
     if (refresh) refresh.disabled = busy;
     if (restart) restart.disabled = busy;
     if (repair) repair.disabled = busy;
-    buttons = document.querySelectorAll('#health-containers-list button');
-    for (i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
+    if (state.healthContainers && state.healthContainers.length) {
+      renderHealthContainers(state.healthContainers);
+    } else {
+      buttons = document.querySelectorAll('#btn-pgadmin-connect, #btn-pgadmin-stop');
+      for (i = 0; i < buttons.length; i++) buttons[i].disabled = busy;
+    }
   }
 
   function appendHealthOpOutput(text) {
@@ -2539,15 +2776,21 @@
 
   function finishHealthOp(ok, message) {
     var progress = document.getElementById('health-op-progress');
+    var openConsole = ok && state.pgadminOpenAfterStart &&
+      state.healthLastAction === 'container-start' && state.healthLastUnit === 'pgadmin';
+    state.pgadminOpenAfterStart = false;
     state.healthOpRunning = false;
     if (progress) progress.classList.add('hidden');
     setHealthStatus(ok ? 'success' : 'error', message);
     syncHealthActionButtons();
     loadAppStatus({ keepStatus: true });
+    if (openConsole) openPgadminConsole();
   }
 
   function healthActionMessage(action, unit) {
     if (action === 'container-healthcheck') return 'Running health check for ' + unit + '\u2026';
+    if (action === 'container-start') return 'Starting ' + unit + '\u2026';
+    if (action === 'container-stop') return 'Stopping ' + unit + '\u2026';
     if (action === 'container-restart') return 'Restarting ' + unit + '\u2026';
     if (action === 'container-logs') return 'Loading logs for ' + unit + '\u2026';
     if (action === 'stack-apply-restart') return 'Re-rendering units and restarting the stack\u2026';
@@ -2556,6 +2799,8 @@
 
   function healthActionSuccess(action, unit) {
     if (action === 'container-healthcheck') return 'Health check finished for ' + unit + '.';
+    if (action === 'container-start') return unit + ' started.';
+    if (action === 'container-stop') return unit + ' stopped.';
     if (action === 'container-restart') return unit + ' restarted.';
     if (action === 'container-logs') return 'Logs loaded for ' + unit + '.';
     if (action === 'stack-apply-restart') return 'Units re-rendered and the stack restarted.';
@@ -2564,16 +2809,95 @@
 
   function healthActionFailure(action, unit) {
     if (action === 'container-healthcheck') return 'Health check failed for ' + unit + '.';
+    if (action === 'container-start') return 'Start failed for ' + unit + '.';
+    if (action === 'container-stop') return 'Stop failed for ' + unit + '.';
     if (action === 'container-restart') return 'Restart failed for ' + unit + '.';
     if (action === 'container-logs') return 'Could not load logs for ' + unit + '.';
     if (action === 'stack-apply-restart') return 'Stack restart failed.';
     return 'Host repair failed.';
   }
 
+  function containerLabel(unit) {
+    var i;
+    var item;
+    for (i = 0; i < state.healthContainers.length; i++) {
+      item = state.healthContainers[i];
+      if (item && item.name === unit) return item.label || unit;
+    }
+    return unit;
+  }
+
+  function closeHealthLogs() {
+    var modal = document.getElementById('health-logs-modal');
+    if (state.healthLogProc && state.healthLogProc.close) {
+      try { state.healthLogProc.close(); } catch (e) { /* stream already finished */ }
+    }
+    state.healthLogProc = null;
+    if (modal) {
+      modal.classList.add('hidden');
+      modal.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  function loadHealthLogs() {
+    var unit = state.healthLogUnit;
+    var lines = String(state.healthLogLines || 200);
+    var out = document.getElementById('health-logs-output');
+    var title = document.getElementById('health-logs-title');
+    var refreshBtn = document.getElementById('btn-health-logs-refresh');
+    var proc;
+    if (!unit) return;
+    if (title) title.textContent = 'Logs — ' + containerLabel(unit);
+    if (out) out.textContent = '';
+    if (refreshBtn) refreshBtn.disabled = true;
+    if (state.healthLogProc && state.healthLogProc.close) {
+      try { state.healthLogProc.close(); } catch (e) { /* replaced by a new read */ }
+    }
+    proc = cockpit.spawn([DISPATCH_PATH, 'health-action', 'container-logs', unit, lines], { err: 'out' });
+    state.healthLogProc = proc;
+    if (proc.stream) {
+      proc.stream(function (data) {
+        if (!out || data == null) return;
+        out.textContent += data;
+        out.scrollTop = out.scrollHeight;
+      });
+    }
+    function done() {
+      if (refreshBtn) refreshBtn.disabled = false;
+      if (state.healthLogProc === proc) state.healthLogProc = null;
+    }
+    proc.then(function () { done(); });
+    proc.catch(function (ex) {
+      if (out) {
+        out.textContent += (out.textContent ? '\n' : '') + 'Could not load logs.';
+        if (ex && ex.message) out.textContent += ' ' + ex.message;
+      }
+      done();
+    });
+  }
+
+  function openHealthLogs(unit) {
+    var modal = document.getElementById('health-logs-modal');
+    var linesEl = document.getElementById('health-logs-lines');
+    state.healthLogUnit = unit;
+    if (linesEl) state.healthLogLines = Number(linesEl.value) || 200;
+    if (modal) {
+      modal.classList.remove('hidden');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+    loadHealthLogs();
+  }
+
   function runHealthAction(action, unit, stdinText) {
     var args;
     var proc;
+    if (action === 'container-logs') {
+      openHealthLogs(unit);
+      return;
+    }
     if (state.healthOpRunning) return;
+    state.healthLastAction = action;
+    state.healthLastUnit = unit || '';
     args = [DISPATCH_PATH, 'health-action', action];
     if (unit) args.push(unit);
     beginHealthOp(healthActionMessage(action, unit));
@@ -2632,16 +2956,31 @@
     var modal = document.getElementById('health-sudo-modal');
     var input = document.getElementById('health-sudo-password-input');
     state.healthSudoMode = '';
+    state.revealPgadminPassword = false;
+    state.copyPgadminPassword = false;
     if (input) input.value = '';
     if (modal) modal.classList.add('hidden');
   }
 
   function acceptSecretsPayload(text) {
     var parsed = parseHealthJson(text);
+    var copyAfter;
+    var item;
+    var copyBtn;
     if (!parsed || parsed.status !== 'ok' || !Array.isArray(parsed.secrets)) return false;
+    copyAfter = state.copyPgadminPassword;
     state.healthSecretsData = parsed;
     state.revealedSecretIds = {};
+    if (state.revealPgadminPassword) state.pgadminPasswordShown = true;
+    state.revealPgadminPassword = false;
+    state.copyPgadminPassword = false;
     renderHealthSecrets();
+    renderPgadminCredentials();
+    if (copyAfter) {
+      item = secretById(normalizeSecretsPayload(state.healthSecretsData), 'db_admin');
+      copyBtn = document.getElementById('btn-pgadmin-password-copy');
+      if (item && item.value) copyText(item.value, copyBtn, 'Copied');
+    }
     return true;
   }
 
@@ -2699,7 +3038,9 @@
   function lockSecrets() {
     state.healthSecretsData = null;
     state.revealedSecretIds = {};
+    state.pgadminPasswordShown = false;
     renderHealthSecrets();
+    renderPgadminCredentials();
   }
 
   function onSecretsToggle() {
@@ -2877,6 +3218,7 @@
 
   function initAppStatus() {
     var refresh = document.getElementById('btn-health-refresh');
+    var interval = document.getElementById('health-refresh-interval');
     var restart = document.getElementById('btn-health-stack-restart');
     var repair = document.getElementById('btn-health-host-repair');
     var secretsToggle = document.getElementById('btn-health-secrets-toggle');
@@ -2888,8 +3230,66 @@
     var confirmBtn = document.getElementById('btn-health-sudo-confirm');
     var sudoInput = document.getElementById('health-sudo-password-input');
     var modal = document.getElementById('health-sudo-modal');
+    var logsClose = document.getElementById('btn-health-logs-close');
+    var logsRefresh = document.getElementById('btn-health-logs-refresh');
+    var logsCopy = document.getElementById('btn-health-logs-copy');
+    var logsLines = document.getElementById('health-logs-lines');
+    var logsBackdrop = document.getElementById('health-logs-backdrop');
+    var pgConnect = document.getElementById('btn-pgadmin-connect');
+    var pgStop = document.getElementById('btn-pgadmin-stop');
+    var pgShow = document.getElementById('btn-pgadmin-password-show');
+    var pgCopy = document.getElementById('btn-pgadmin-password-copy');
+    var storedRefresh = '10';
     var backdrop;
+    try {
+      storedRefresh = localStorage.getItem('app_admin_health_refresh_sec') || '10';
+    } catch (e) {
+      storedRefresh = '10';
+    }
+    if (!/^(0|5|10|15|30|60)$/.test(storedRefresh)) storedRefresh = '10';
+    state.healthRefreshSec = Number(storedRefresh);
+    if (interval) {
+      interval.value = storedRefresh;
+      interval.addEventListener('change', function () {
+        var next = interval.value;
+        if (!/^(0|5|10|15|30|60)$/.test(next)) next = '10';
+        state.healthRefreshSec = Number(next);
+        try { localStorage.setItem('app_admin_health_refresh_sec', next); } catch (e) { /* storage unavailable */ }
+        scheduleHealthRefresh();
+      });
+    }
     if (refresh) refresh.addEventListener('click', function () { loadAppStatus(); });
+    if (pgConnect) pgConnect.addEventListener('click', connectPgadmin);
+    if (pgStop) pgStop.addEventListener('click', function () { runHealthAction('container-stop', 'pgadmin'); });
+    if (pgShow) pgShow.addEventListener('click', onPgadminPasswordShow);
+    if (pgCopy) pgCopy.addEventListener('click', function () { onPgadminPasswordCopy(pgCopy); });
+    renderPgadminCredentials();
+    if (logsClose) logsClose.addEventListener('click', closeHealthLogs);
+    if (logsBackdrop) logsBackdrop.addEventListener('click', closeHealthLogs);
+    if (logsRefresh) logsRefresh.addEventListener('click', loadHealthLogs);
+    if (logsCopy) {
+      logsCopy.addEventListener('click', function () {
+        var out = document.getElementById('health-logs-output');
+        copyText(out ? out.textContent : '', logsCopy, 'Copied');
+      });
+    }
+    if (logsLines) {
+      logsLines.addEventListener('change', function () {
+        state.healthLogLines = Number(logsLines.value) || 200;
+        if (state.healthLogUnit) loadHealthLogs();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      var logsModal = document.getElementById('health-logs-modal');
+      if (e.key === 'Escape' && logsModal && !logsModal.classList.contains('hidden')) closeHealthLogs();
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (state.activeSection !== 'app-status') return;
+      if (state.healthOpRunning || state.healthLoadInFlight || healthModalOpen()) return;
+      loadAppStatus({ silent: true });
+    });
+    scheduleHealthRefresh();
     if (restart) restart.addEventListener('click', function () { runHealthAction('stack-apply-restart'); });
     if (repair) repair.addEventListener('click', function () { openHealthSudoModal('repair'); });
     if (secretsToggle) secretsToggle.addEventListener('click', onSecretsToggle);
@@ -2976,11 +3376,6 @@
     els.passwordOutputWrapper = document.getElementById('password-output-wrapper');
     els.passwordOutput = document.getElementById('password-output');
     els.btnPasswordOutputClear = document.getElementById('btn-password-output-clear');
-
-    els.pgadminLink = document.getElementById('pgadmin-link');
-    if (els.pgadminLink) {
-      els.pgadminLink.href = 'http://' + window.location.hostname + ':5445';
-    }
 
     els.formContainerEnv = document.getElementById('form-container-env');
     els.envDomain = document.getElementById('env-domain');

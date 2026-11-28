@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,9 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.28.12:
+# - pgAdmin stays installed and stopped. Deploy, restore, and stack restart do not start it. A stack restart restarts it only when it was already active. Boot does not start it.
 #
 # Changes in v0.28.11:
 # - run_deploy_init() reconciles config/app.env against env/app.template.env via deploy_reconcile_env_from_template before loading the deployment environment, and removes existing *.container, *.volume, *.network, and network files in APP_QUADLET_DIR before rendering Quadlet units.
@@ -1731,6 +1734,7 @@ install_prerequisites_all() {
     fi
     info "pgadmin enabled in app.env"
     info "pgadmin login: ${APP_PGADMIN_EMAIL_DEFAULT}"
+    info "pgadmin stays stopped after install. Start it from Cockpit when you need it."
   fi
 
   echo ""
@@ -3909,7 +3913,7 @@ display_final_summary() {
     printf "  connections allowed from:  ${NEON_GREEN}%s${NC}\n" "${cockpit_allowed}"
     printf "  account:  ${NEON_GREEN}%s${NC}\n" "${APP_PGADMIN_EMAIL:-${APP_PGADMIN_EMAIL_DEFAULT}}"
     printf "  password:  ${NEON_GREEN}APP_ADMIN_DB_PASSWORD in %s${NC}\n" "${TARGET_SECRETS}"
-    printf "  ${DIM}notes: used for postgres DB administration${NC}\n"
+    printf "  ${DIM}notes: stays stopped after install. Start it from Cockpit (App Status or DB Tools) when you need the database console, then stop it again.${NC}\n"
     echo ""
   fi
 
@@ -4273,6 +4277,38 @@ deploy_pull_images() {
   return 0
 }
 
+# pgAdmin is installed and left stopped. mode "keep" restarts it only when the unit
+# is already active. mode "stop" forces it stopped. The unit is disabled so boot
+# does not start it (the Quadlet template has no [Install] section).
+settle_pgadmin_unit() {
+  local mode="${1:-stop}"
+  local prior=""
+  if [[ "${APP_PGADMIN_ENABLED:-false}" != "true" ]]; then
+    systemctl --user disable --now pgadmin.service >/dev/null 2>&1 || true
+    return 0
+  fi
+  prior="$(systemctl --user is-active pgadmin.service 2>/dev/null || true)"
+  systemctl --user disable pgadmin.service >/dev/null 2>&1 || true
+  if [[ "${mode}" == "keep" && "${prior}" == "active" ]]; then
+    systemctl --user restart pgadmin.service >/dev/null 2>&1 || true
+  else
+    systemctl --user stop pgadmin.service >/dev/null 2>&1 || true
+  fi
+}
+
+print_pgadmin_ondemand_status() {
+  local state=""
+  if [[ "${APP_PGADMIN_ENABLED:-false}" != "true" ]]; then
+    return 0
+  fi
+  state="$(systemctl --user is-active pgadmin.service 2>/dev/null || true)"
+  if [[ "${state}" == "active" ]]; then
+    printf "  ${GREEN}%-20s${NC} active\n" "pgadmin:"
+  else
+    printf "  ${CYAN}%-20s${NC} inactive (on-demand — start in Cockpit when needed)\n" "pgadmin:"
+  fi
+}
+
 # Apply configuration and restart: init and restart services using existing images (no pull). Applies new env/secrets to current containers.
 # Does not remove evi-db volume. For upgrading to new image versions use Cockpit or re-run install with updated images.
 do_apply_restart() {
@@ -4309,9 +4345,7 @@ do_apply_restart() {
   log "restarting services..."
   systemctl --user daemon-reload
   systemctl --user restart db state fs be fe reverse-proxy worker 2>/dev/null || true
-  if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-    systemctl --user restart pgadmin 2>/dev/null || true
-  fi
+  settle_pgadmin_unit keep
   local db_name="${APP_POSTGRES_DB:-maindb}"
   local wait_attempts=8
   local wait_i=0
@@ -4324,7 +4358,6 @@ do_apply_restart() {
   done
   log "Service status:"
   local units="db state fs be fe reverse-proxy worker"
-  [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && units="${units} pgadmin"
   for u in ${units}; do
     local state
     state=$(systemctl --user is-active "${u}" 2>/dev/null || true)
@@ -4334,6 +4367,7 @@ do_apply_restart() {
       printf "  ${RED}%-20s${NC} %s\n" "${u}:" "${state}"
     fi
   done
+  print_pgadmin_ondemand_status
   # Refresh disk space monitor (non-fatal)
   deploy_install_disk_monitor
 
@@ -4443,13 +4477,10 @@ deploy_up() {
           up_errors="systemctl restart be fe reverse-proxy failed"
         fi
         systemctl --user restart worker 2>/dev/null || true
-        if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-          systemctl --user restart pgadmin 2>/dev/null || true
-        fi
+        settle_pgadmin_unit stop
         # Per-unit start status
         log "Service start status:"
         local units="db state fs be fe reverse-proxy worker"
-        [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && units="${units} pgadmin"
         local active_count=0
         local unit_count=0
         local failed_units=""
@@ -4466,6 +4497,7 @@ deploy_up() {
           fi
         done
         printf "  ${CYAN}summary:${NC} %d/%d services active\n" "${active_count}" "${unit_count}"
+        print_pgadmin_ondemand_status
         up_time=$(($(date +%s) - up_start))
         if [[ ${active_count} -lt ${unit_count} ]]; then
           warn "failed units:${failed_units}. check: journalctl --user -u <unit>"
@@ -5420,14 +5452,11 @@ execute_restore() {
   systemctl --user start fs 2>/dev/null || true
   sleep 3
   systemctl --user start be fe reverse-proxy worker 2>/dev/null || true
-  if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-    systemctl --user start pgadmin 2>/dev/null || true
-  fi
+  settle_pgadmin_unit stop
   deploy_install_disk_monitor
   sleep 5
 
   local units="db state fs be fe reverse-proxy worker"
-  [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && units="${units} pgadmin"
   local active_count=0
   local unit_count=0
   local u="" state=""
@@ -5441,6 +5470,7 @@ execute_restore() {
       printf "  ${SYM_FAIL} ${RED}%-20s${NC} %s\n" "${u}:" "${state}"
     fi
   done
+  print_pgadmin_ondemand_status
   echo ""
 
   # Step 17: flags, cleanup, summary, optional deletion of the archives just restored.
@@ -6018,16 +6048,13 @@ if [[ "${1:-}" == "__cockpit_apply_restart" ]]; then
   load_deploy_env
   systemctl --user daemon-reload
   systemctl --user restart db state fs be fe reverse-proxy worker 2>/dev/null || true
-  if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-    systemctl --user restart pgadmin 2>/dev/null || true
-  fi
+  settle_pgadmin_unit keep
   _db_name="${APP_POSTGRES_DB:-maindb}"
   for _i in 1 2 3 4 5 6 7 8; do
     podman exec db pg_isready -U postgres -d "${_db_name}" 2>/dev/null && break
     sleep 0.5
   done
   _units="db state fs be fe reverse-proxy worker"
-  [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && _units="${_units} pgadmin"
   _all_ok=1
   for _u in ${_units}; do
     _svc_state=$(systemctl --user is-active "${_u}" 2>/dev/null || true)
@@ -6038,6 +6065,7 @@ if [[ "${1:-}" == "__cockpit_apply_restart" ]]; then
       _all_ok=0
     fi
   done
+  print_pgadmin_ondemand_status
   if [[ "${_all_ok}" -eq 1 ]]; then
     info "configuration applied, all containers active."
     exit 0

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.12
 # Purpose: Shared paths, logging, and helpers for the update orchestrator and the
 #          five phase scripts. Sourceable library: no set -euo pipefail at top level.
 #          init_update_context sets APP_HOME, sources lib/version.sh (the only
 #          compare_versions definition) and lib/github-auth.sh, and derives staging paths.
 # File: update-common.sh
+#
+# Changes in v0.28.12:
+# - start_services leaves pgAdmin stopped unless it was active before this update stopped the stack. The unit is disabled so boot does not start it.
 #
 # Changes in v0.26.3:
 # - Initial library for the split update pipeline: logging, canonical unit lists,
@@ -89,8 +92,8 @@ APPLIED_MIG_LIST=""
 # Canonical unit lists. Start order is NOT the reverse of stop:
 #   stop:   all app/infra units in one call (db stays up for migrations/snapshot)
 #   start:  state+fs first (valkey/fs must be up before the backend), then
-#           app+proxy, then pgadmin when enabled
-#   health: db plus every unit we start (pgadmin appended when enabled)
+#           app+proxy. pgadmin resumes only when it was active before the stop.
+#   health: db plus every required unit. pgadmin is reported and is not required.
 # pull_images uses image env vars (not unit names) — listed here so the set cannot drift.
 APP_STOP_UNITS=(be fe worker state fs reverse-proxy pgadmin)
 APP_START_PHASE1_UNITS=(state fs)
@@ -242,6 +245,37 @@ pgadmin_enabled() {
   [[ "$val" == "true" ]]
 }
 
+# Written before the stack stop so a later phase can resume pgAdmin only when
+# the administrator had already started it.
+remember_pgadmin_runtime() {
+  local flag="${CONFIG_DIR}/updates/pgadmin-was-active"
+  mkdir -p "${CONFIG_DIR}/updates"
+  if systemctl --user is-active pgadmin.service >/dev/null 2>&1; then
+    printf 'active\n' > "${flag}"
+  else
+    printf 'inactive\n' > "${flag}"
+  fi
+}
+
+pgadmin_should_resume() {
+  local flag="${CONFIG_DIR}/updates/pgadmin-was-active"
+  [[ -f "${flag}" ]] || return 1
+  grep -qx 'active' "${flag}"
+}
+
+log_pgadmin_ondemand_state() {
+  local state=""
+  if ! pgadmin_enabled; then
+    return 0
+  fi
+  state=$(systemctl --user is-active pgadmin.service 2>/dev/null || echo "inactive")
+  if [[ "${state}" == "active" ]]; then
+    log_tee " ${SYM_OK} pgadmin is active"
+  else
+    log_tee " ${SYM_OK} pgadmin is inactive (on-demand)"
+  fi
+}
+
 # Resolve the new release's images from staging package.json and the staged
 # template (same set download-update.sh already pulled). On failure the caller
 # aborts before services are stopped.
@@ -331,18 +365,15 @@ start_services() {
   sleep 3
   # Phase 2: application + proxy
   systemctl --user start "${APP_START_PHASE2_UNITS[@]}" 2>/dev/null || true
-  # Phase 3: pgAdmin (conditional)
-  local env_file="${CONFIG_DIR}/app.env"
-  if [[ -f "$env_file" ]]; then
-    set +u
-    # shellcheck disable=SC1090
-    source "$env_file"
-    set -u
-    if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-      systemctl --user start pgadmin 2>/dev/null || true
-    fi
+  # pgAdmin stays stopped unless this update stopped a copy that was already running.
+  systemctl --user disable pgadmin.service >/dev/null 2>&1 || true
+  if pgadmin_enabled && pgadmin_should_resume; then
+    systemctl --user start pgadmin.service 2>/dev/null || true
+  else
+    systemctl --user stop pgadmin.service 2>/dev/null || true
   fi
   log_tee " ${SYM_OK} services started"
+  log_pgadmin_ondemand_state
 }
 
 # --- Remove lock and write result; update.pid is kept for UI ---

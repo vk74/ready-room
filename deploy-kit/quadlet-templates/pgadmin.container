@@ -1,9 +1,14 @@
-# Version: 0.28.11
+# Version: 0.28.12
 # Purpose: Podman Quadlet container unit for pgAdmin 4.
 # Deployment file: pgadmin.container
 # Logic: Runs pgAdmin web interface, connected to internal network.
 #        Enabled only if APP_PGADMIN_ENABLED=true.
 #        Bind address from APP_PGADMIN_HOST (0.0.0.0 = access from any computer on port APP_PGADMIN_PORT).
+#        No [Install] section: the unit is not started at boot. Cockpit starts it on demand.
+#
+# Changes in v0.28.12:
+# - Drop [Install] WantedBy=default.target so pgAdmin does not start at boot.
+# - Restart=on-failure so a manual stop stays stopped and a crash of a running pgAdmin is restarted.
 #
 # Changes in v0.28.11:
 # - Add a quote-free HealthCmd for pgAdmin /misc/ping.
@@ -94,8 +99,5 @@ HealthRetries=3
 HealthStartPeriod=90s
 
 [Service]
-Restart=always
+Restart=on-failure
 TimeoutStartSec=180
-
-[Install]
-WantedBy=default.target
