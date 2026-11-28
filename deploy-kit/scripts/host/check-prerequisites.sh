@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.11
 # Purpose: Diagnose, report, and repair application prerequisites on an existing installation.
 # Deployment script: check-prerequisites.sh
 # Logic: Four phases — diagnose (check each prerequisite status and version),
@@ -8,6 +8,9 @@
 #   Called from install.sh option 1 when CONFIG_EXISTS=1. Receives deployment dir as $1.
 #   Sources prerequisites.conf from the deployment kit (same manifest as deploy_full); no silent fallback.
 #   No upgrade logic — only checks if prerequisites are installed and functional.
+#
+# Changes in v0.28.11:
+# - Cockpit panel file parity includes helper.disk.status.js and helper.health.status.js.
 #
 # Changes in v0.26.3:
 # - repair_cockpit_app_admin delegates the panel install to
@@ -327,7 +330,7 @@ check_cockpit_app_admin() {
   fi
 
   local mismatch=0 name tpl dispatch_name tmp_rendered
-  for name in manifest.json index.html admin.js update.js helper.update.status.js admin.css; do
+  for name in manifest.json index.html admin.js update.js helper.update.status.js helper.disk.status.js helper.health.status.js admin.css; do
     if [[ ! -f "${dst_dir}/${name}" || ! -f "${src_dir}/${name}" ]] || ! cmp -s "${dst_dir}/${name}" "${src_dir}/${name}"; then
       mismatch=1
       break

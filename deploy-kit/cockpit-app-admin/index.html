@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<!-- Version: 0.28.9 -->
-<!-- Cockpit package: EVI administration panel with left navigation and right content area. -->
-<!-- Provides admin tools: storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
+<!-- Version: 0.28.11 -->
+<!-- Cockpit package: application administration panel with left navigation and right content area. -->
+<!-- Provides admin tools: app status, storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
 <!-- Cockpit package; filename: index.html -->
 <!--
+  Changes in v0.28.11:
+  - App Status is the first nav section. It shows container health, administrator-only passwords and secrets, firewall and fail2ban status, host checks, and repair actions.
+  - helper.health.status.js loads before admin.js.
+  - Repair Host Issues and Unlock & Show Secrets share a sudo password dialog when Cockpit is in Limited access mode.
+
   Changes in v0.28.9:
   - Storage Management shows one chart per mounted disk, volume placement, the file-storage ceiling, and space cleanup.
   - Sidebar label and section heading are Storage Management. The section id stays disk-status.
@@ -141,7 +146,11 @@
     <div class="admin-body">
       <nav class="admin-nav">
         <ul class="admin-nav-list">
-          <li class="admin-nav-item active" data-section="disk-status">
+          <li class="admin-nav-item active" data-section="app-status">
+            <span class="admin-nav-icon">&#128994;</span>
+            <span class="admin-nav-label">App Status</span>
+          </li>
+          <li class="admin-nav-item" data-section="disk-status">
             <span class="admin-nav-icon">&#128190;</span>
             <span class="admin-nav-label">Storage Management</span>
           </li>
@@ -169,8 +178,66 @@
       </nav>
 
       <main class="admin-content">
+        <!-- === App Status === -->
+        <div id="section-app-status" class="admin-section">
+          <h2>App Status</h2>
+          <p class="admin-description">
+            Container health checks, detailed service probes, firewall and SSH protection status, host prerequisites, and one-click repair tools.
+          </p>
+
+          <div id="health-critical-banner" class="admin-disk-banner admin-disk-banner-critical hidden"></div>
+          <div id="health-warning-banner" class="admin-disk-banner admin-disk-banner-warning hidden"></div>
+
+          <div class="admin-disk-toolbar">
+            <button type="button" id="btn-health-refresh" class="admin-btn admin-btn-secondary">Refresh</button>
+            <button type="button" id="btn-health-stack-restart" class="admin-btn admin-btn-secondary">Re-render Units &amp; Restart Stack</button>
+            <button type="button" id="btn-health-host-repair" class="admin-btn admin-btn-secondary">Repair Host Issues</button>
+            <div id="health-status-msg" class="admin-status hidden"></div>
+          </div>
+
+          <h3 class="admin-section-group-title">Application containers &amp; health probes</h3>
+          <p class="admin-hint">Native Podman healthchecks run every 30s. Each card shows systemd unit state, container status, memory usage, healthcheck output, and live internal endpoint probes.</p>
+          <div id="health-containers-list" class="admin-health-cards"></div>
+
+          <h3 class="admin-section-group-title">Passwords &amp; Secrets</h3>
+          <div id="health-secrets-card" class="admin-health-secrets-card">
+            <div class="admin-health-secrets-notice">
+              <strong>Authorized administrators only:</strong> Container passwords and service keys are hidden by default. Unlocking requires administrator privileges (Cockpit Administrative access or sudo password). Standard users cannot view these credentials.
+            </div>
+            <div class="admin-health-secrets-header">
+              <button type="button" id="btn-health-secrets-toggle" class="admin-btn admin-btn-secondary">Unlock &amp; Show Secrets</button>
+              <span id="health-secrets-status" class="admin-hint">Locked</span>
+            </div>
+            <div id="health-secrets-list" class="admin-health-secrets-list"></div>
+          </div>
+
+          <h3 class="admin-section-group-title">Network security (Firewall &amp; Fail2ban)</h3>
+          <div id="health-security-grid" class="admin-health-security-grid"></div>
+
+          <h3 class="admin-section-group-title">Host prerequisites &amp; TLS certificate</h3>
+          <div id="health-host-checks-list" class="admin-health-checks-card"></div>
+
+          <div id="health-op-progress" class="admin-progress-wrapper hidden">
+            <div class="admin-progress-bar">
+              <div id="health-op-progress-fill" class="admin-progress-fill admin-progress-indeterminate"></div>
+            </div>
+            <div id="health-op-progress-text" class="admin-progress-text">Working…</div>
+          </div>
+
+          <div id="health-op-output-wrapper" class="admin-output-wrapper hidden">
+            <div class="admin-output-header">
+              <h3>Output</h3>
+              <div class="admin-health-output-actions">
+                <button type="button" id="btn-health-output-copy" class="admin-btn admin-btn-small">Copy output</button>
+                <button type="button" id="btn-health-output-clear" class="admin-btn admin-btn-small">Clear</button>
+              </div>
+            </div>
+            <pre id="health-op-output" class="admin-output"></pre>
+          </div>
+        </div>
+
         <!-- === Storage Management === -->
-        <div id="section-disk-status" class="admin-section">
+        <div id="section-disk-status" class="admin-section hidden">
           <h2>Storage Management</h2>
           <p class="admin-description">
             Mounted disks, where database, state, and file storage volumes live, and space that can be reclaimed.
@@ -706,6 +773,22 @@
       </div>
     </div>
 
+    <!-- Health sudo (Limited access: host repair runs as the deployment user; secrets need sudo) -->
+    <div id="health-sudo-modal" class="update-sudo-modal hidden">
+      <div class="update-sudo-backdrop"></div>
+      <div class="update-sudo-box">
+        <h3 id="health-sudo-title" class="update-sudo-title">Administrator password</h3>
+        <p id="health-sudo-why" class="update-sudo-why"></p>
+        <label class="update-sudo-label" for="health-sudo-password-input">Sudo password</label>
+        <input type="password" id="health-sudo-password-input" class="update-sudo-input" autocomplete="current-password" placeholder="Linux administrator password" />
+        <p id="health-sudo-error" class="update-sudo-error hidden"></p>
+        <div class="update-sudo-actions">
+          <button type="button" id="btn-health-sudo-cancel" class="update-btn update-btn-secondary">Cancel</button>
+          <button type="button" id="btn-health-sudo-confirm" class="update-btn update-btn-primary">Confirm</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Update modals (outside scrollable main — position:fixed must not be clipped) -->
     <div id="sudo-modal" class="update-sudo-modal hidden">
       <div class="update-sudo-backdrop"></div>
@@ -755,6 +838,7 @@
 
   <script src="../base1/cockpit.js"></script>
   <script src="helper.disk.status.js"></script>
+  <script src="helper.health.status.js"></script>
   <script src="admin.js"></script>
   <script src="helper.update.status.js"></script>
   <script src="update.js"></script>

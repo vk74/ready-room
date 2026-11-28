@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,10 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.28.11:
+# - run_deploy_init() reconciles config/app.env against env/app.template.env via deploy_reconcile_env_from_template before loading the deployment environment, and removes existing *.container, *.volume, *.network, and network files in APP_QUADLET_DIR before rendering Quadlet units.
+# - deploy_up() verifies after daemon-reload that Podman Quadlet generated db.service, logging podman-user-generator -dryrun diagnostics and failing fast instead of waiting 90s when unit generation fails.
 #
 # Changes in v0.28.9:
 # - APP_FS_DATA_PATH=system keeps file storage on the default named volume when database data is on an external disk.
@@ -4181,6 +4185,9 @@ run_deploy_init() {
   require_cmd podman || die "Missing command: podman"
   require_cmd systemctl || die "Missing command: systemctl"
   ensure_render_templates_sourced
+  if [[ -f "${TEMPLATE_ENV}" && -f "${TARGET_ENV}" ]]; then
+    deploy_reconcile_env_from_template "${TEMPLATE_ENV}" "${TARGET_ENV}"
+  fi
   load_deploy_env
   [[ -n "${APP_DOMAIN:-}" ]] || die "APP_DOMAIN is not set in app.env"
   APP_TLS_MODE="${APP_TLS_MODE:-letsencrypt}"
@@ -4200,6 +4207,7 @@ run_deploy_init() {
   deploy_prepare_fs_credentials
   deploy_prepare_manual_tls_files
   deploy_render_caddyfile
+  rm -f "${APP_QUADLET_DIR:-}"/*.container "${APP_QUADLET_DIR:-}"/*.volume "${APP_QUADLET_DIR:-}"/*.network "${APP_QUADLET_DIR:-}"/network 2>/dev/null || true
   deploy_render_quadlets
   systemctl --user daemon-reload
   log "OK: init completed."
@@ -4402,72 +4410,83 @@ deploy_up() {
     else
       log "OK: images pulled."
       systemctl --user daemon-reload
-      systemctl --user start network-network.service db-volume.service fs-volume.service state-volume.service 2>/dev/null || true
-      systemctl --user restart db 2>/dev/null || true
-      sleep 2
-      systemctl --user restart state 2>/dev/null || true
-      sleep 2
-      systemctl --user restart fs 2>/dev/null || true
-      sleep 3
-      # Wait for the real TCP PostgreSQL server (not the temporary initdb Unix socket)
-      # so init scripts and demo-data seeding finish before starting be and worker.
-      local db_name="${APP_POSTGRES_DB:-maindb}"
-      local wait_attempts=45
-      local wait_i=0
-      while [[ ${wait_i} -lt ${wait_attempts} ]]; do
-        if podman exec db pg_isready -h 127.0.0.1 -U postgres -d "${db_name}" >/dev/null 2>&1; then
-          break
+      if ! systemctl --user cat db.service >/dev/null 2>&1; then
+        err "Podman Quadlet failed to generate systemd units (db.service not found)"
+        if [[ -x /usr/lib/systemd/user-generators/podman-user-generator ]]; then
+          log "podman-user-generator -dryrun:"
+          /usr/lib/systemd/user-generators/podman-user-generator -dryrun || true
         fi
-        sleep 2
-        wait_i=$((wait_i + 1))
-      done
-      if ! systemctl --user restart be fe reverse-proxy 2>/dev/null; then
-        up_errors="systemctl restart be fe reverse-proxy failed"
-      fi
-      systemctl --user restart worker 2>/dev/null || true
-      if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
-        systemctl --user restart pgadmin 2>/dev/null || true
-      fi
-      # Per-unit start status
-      log "Service start status:"
-      local units="db state fs be fe reverse-proxy worker"
-      [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && units="${units} pgadmin"
-      local active_count=0
-      local unit_count=0
-      local failed_units=""
-      for u in ${units}; do
-        unit_count=$((unit_count + 1))
-        local state
-        state=$(systemctl --user is-active "${u}" 2>/dev/null || true)
-        if [[ "${state}" == "active" ]]; then
-          active_count=$((active_count + 1))
-          printf "  ${GREEN}%-20s${NC} active\n" "${u}:"
-        else
-          printf "  ${RED}%-20s${NC} %s\n" "${u}:" "${state}"
-          failed_units="${failed_units} ${u}"
-        fi
-      done
-      printf "  ${CYAN}summary:${NC} %d/%d services active\n" "${active_count}" "${unit_count}"
-      up_time=$(($(date +%s) - up_start))
-      if [[ ${active_count} -lt ${unit_count} ]]; then
-        warn "failed units:${failed_units}. check: journalctl --user -u <unit>"
         up_status="failed"
-        up_errors="${active_count}/${unit_count} services active; not all containers are up"
+        up_errors="Podman Quadlet failed to generate systemd units (db.service not found)"
+        up_time=$(($(date +%s) - up_start))
       else
-        log "OK: started services."
-        up_status="success"
-        # Capture seed flag from already-loaded env before resetting the file
-        local seed_flag="${APP_SEED_DEMO_DATA:-false}"
-        seed_flag=$(printf '%s' "${seed_flag}" | tr '[:upper:]' '[:lower:]')
-        if [[ "${seed_flag}" == "true" ]]; then
-          seeded_demo="true"
+        systemctl --user start network-network.service db-volume.service fs-volume.service state-volume.service 2>/dev/null || true
+        systemctl --user restart db 2>/dev/null || true
+        sleep 2
+        systemctl --user restart state 2>/dev/null || true
+        sleep 2
+        systemctl --user restart fs 2>/dev/null || true
+        sleep 3
+        # Wait for the real TCP PostgreSQL server (not the temporary initdb Unix socket)
+        # so init scripts and demo-data seeding finish before starting be and worker.
+        local db_name="${APP_POSTGRES_DB:-maindb}"
+        local wait_attempts=45
+        local wait_i=0
+        while [[ ${wait_i} -lt ${wait_attempts} ]]; do
+          if podman exec db pg_isready -h 127.0.0.1 -U postgres -d "${db_name}" >/dev/null 2>&1; then
+            break
+          fi
+          sleep 2
+          wait_i=$((wait_i + 1))
+        done
+        if ! systemctl --user restart be fe reverse-proxy 2>/dev/null; then
+          up_errors="systemctl restart be fe reverse-proxy failed"
         fi
-        # Demo data seeding is a one-time action; disable after successful deployment
-        if grep -q "^APP_SEED_DEMO_DATA=" "${TARGET_ENV}" 2>/dev/null; then
-          sed -i "s|^APP_SEED_DEMO_DATA=.*|APP_SEED_DEMO_DATA=false|" "${TARGET_ENV}"
+        systemctl --user restart worker 2>/dev/null || true
+        if [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]]; then
+          systemctl --user restart pgadmin 2>/dev/null || true
         fi
-        # Allow time for containers to fully register in Podman
-        sleep 5
+        # Per-unit start status
+        log "Service start status:"
+        local units="db state fs be fe reverse-proxy worker"
+        [[ "${APP_PGADMIN_ENABLED:-false}" == "true" ]] && units="${units} pgadmin"
+        local active_count=0
+        local unit_count=0
+        local failed_units=""
+        for u in ${units}; do
+          unit_count=$((unit_count + 1))
+          local state
+          state=$(systemctl --user is-active "${u}" 2>/dev/null || true)
+          if [[ "${state}" == "active" ]]; then
+            active_count=$((active_count + 1))
+            printf "  ${GREEN}%-20s${NC} active\n" "${u}:"
+          else
+            printf "  ${RED}%-20s${NC} %s\n" "${u}:" "${state}"
+            failed_units="${failed_units} ${u}"
+          fi
+        done
+        printf "  ${CYAN}summary:${NC} %d/%d services active\n" "${active_count}" "${unit_count}"
+        up_time=$(($(date +%s) - up_start))
+        if [[ ${active_count} -lt ${unit_count} ]]; then
+          warn "failed units:${failed_units}. check: journalctl --user -u <unit>"
+          up_status="failed"
+          up_errors="${active_count}/${unit_count} services active; not all containers are up"
+        else
+          log "OK: started services."
+          up_status="success"
+          # Capture seed flag from already-loaded env before resetting the file
+          local seed_flag="${APP_SEED_DEMO_DATA:-false}"
+          seed_flag=$(printf '%s' "${seed_flag}" | tr '[:upper:]' '[:lower:]')
+          if [[ "${seed_flag}" == "true" ]]; then
+            seeded_demo="true"
+          fi
+          # Demo data seeding is a one-time action; disable after successful deployment
+          if grep -q "^APP_SEED_DEMO_DATA=" "${TARGET_ENV}" 2>/dev/null; then
+            sed -i "s|^APP_SEED_DEMO_DATA=.*|APP_SEED_DEMO_DATA=false|" "${TARGET_ENV}"
+          fi
+          # Allow time for containers to fully register in Podman
+          sleep 5
+        fi
       fi
     fi
   fi

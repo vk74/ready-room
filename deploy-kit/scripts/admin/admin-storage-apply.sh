@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Apply database, state, and file-storage placement plus the file-storage capacity limit.
 # File: admin-storage-apply.sh
 # Logic: Reads APP_NEW_DATA_PATH, APP_NEW_FS_DATA_PATH, and APP_NEW_FS_VOLUME_MAX_GB.
@@ -11,6 +11,9 @@
 #        When a volume moves, it checks free space, stops services, copies data with
 #        podman unshare, rewrites the env file, restarts, and deletes the old external
 #        directory only after every container is active.
+#
+# Changes in v0.28.11:
+# - live_mountpoint() prefers Options.device when present so bind-mounted volumes resolve to their external host directory even when containers are stopped.
 #
 # Changes in v0.28.9:
 # - Initial volume relocation and file-storage capacity apply for the admin disk panel.
@@ -173,7 +176,12 @@ validate_external_path() {
 }
 
 live_mountpoint() {
-  local vol_name="$1" mp=""
+  local vol_name="$1" dev="" mp=""
+  dev=$(podman volume inspect "${vol_name}" --format '{{index .Options "device"}}' 2>/dev/null || true)
+  if [[ "${dev}" == /* ]]; then
+    printf '%s' "${dev}"
+    return 0
+  fi
   mp=$(podman volume inspect "${vol_name}" --format '{{.Mountpoint}}' 2>/dev/null || true)
   printf '%s' "${mp}"
 }

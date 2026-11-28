@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.11
 # Purpose: Estimate backup size and compression time for application backup.
 # Deployment file: backup-estimate.sh
+#
+# Changes in v0.28.11:
+# - Prefer Options.device over Mountpoint when measuring fs_data and state_data volume sizes so bind-mounted external volumes are measured from their host directory.
 #
 # Changes in v0.26.3:
 # - DEPLOYMENT_DIR is the kit root, two levels above this script (scripts/backup/).
@@ -305,7 +308,10 @@ main() {
   local fs_volume_bytes=0
   local fs_mount=""
   if podman volume inspect fs_data >/dev/null 2>&1; then
-    fs_mount=$(podman volume inspect fs_data --format '{{.Mountpoint}}' 2>/dev/null || true)
+    fs_mount=$(podman volume inspect fs_data --format '{{index .Options "device"}}' 2>/dev/null || true)
+    if [[ "${fs_mount}" != /* ]]; then
+      fs_mount=$(podman volume inspect fs_data --format '{{.Mountpoint}}' 2>/dev/null || true)
+    fi
     if [[ -n "${fs_mount}" ]]; then
       fs_volume_bytes=$(get_size_bytes "${fs_mount}")
     fi
@@ -315,7 +321,10 @@ main() {
   local state_volume_bytes=0
   local state_mount=""
   if podman volume inspect state_data >/dev/null 2>&1; then
-    state_mount=$(podman volume inspect state_data --format '{{.Mountpoint}}' 2>/dev/null || true)
+    state_mount=$(podman volume inspect state_data --format '{{index .Options "device"}}' 2>/dev/null || true)
+    if [[ "${state_mount}" != /* ]]; then
+      state_mount=$(podman volume inspect state_data --format '{{.Mountpoint}}' 2>/dev/null || true)
+    fi
     if [[ -n "${state_mount}" ]]; then
       state_volume_bytes=$(get_size_bytes "${state_mount}")
     fi

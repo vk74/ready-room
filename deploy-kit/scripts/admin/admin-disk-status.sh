@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Print a JSON snapshot of mounted disks, volume placement, and cleanup candidates.
 # File: admin-disk-status.sh
 # Logic: Reads APP_DATA_PATH, APP_FS_DATA_PATH, APP_FS_VOLUME_MAX_GB, and APP_*_IMAGE
@@ -9,6 +9,9 @@
 #        mounts and attributes each component to the mount that holds it.
 #        APP_FS_DATA_PATH=system means the file-storage volume uses the default named
 #        volume on the system disk. An empty APP_FS_DATA_PATH follows APP_DATA_PATH.
+#
+# Changes in v0.28.11:
+# - resolve_volume_path() checks the volume Options.device path before Mountpoint so bind-mounted external volumes are attributed to their external disk mount instead of the containers storage mountpoint on /home.
 #
 # Changes in v0.28.9:
 # - Initial disk status snapshot for the admin panel.
@@ -182,8 +185,13 @@ add_found() {
 }
 
 resolve_volume_path() {
-  local vol_name="$1" fallback="$2" mp=""
+  local vol_name="$1" fallback="$2" dev="" mp=""
   if command -v podman >/dev/null 2>&1; then
+    dev=$(podman volume inspect "${vol_name}" --format '{{index .Options "device"}}' 2>/dev/null || true)
+    if [[ "${dev}" == /* ]]; then
+      printf '%s' "${dev}"
+      return 0
+    fi
     mp=$(podman volume inspect "${vol_name}" --format '{{.Mountpoint}}' 2>/dev/null || true)
   fi
   if [[ -n "${mp}" ]]; then

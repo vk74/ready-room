@@ -121,6 +121,89 @@ COLUMN	catalog_sections.owner	3|uuid|uuid|YES|
 COLUMN	catalog_sections.parent_id	9|uuid|uuid|YES|
 COLUMN	catalog_sections.status	7|USER-DEFINED|section_status|YES|'draft'::app.section_status
 COLUMN	catalog_sections.translation_key	2|character varying|varchar|NO|
+COLUMN	comm_call_participants.call_id	1|uuid|uuid|NO|
+COLUMN	comm_call_participants.is_hand_raised	9|boolean|bool|NO|false
+COLUMN	comm_call_participants.is_muted	6|boolean|bool|NO|false
+COLUMN	comm_call_participants.is_screen_sharing	8|boolean|bool|NO|false
+COLUMN	comm_call_participants.is_video_on	7|boolean|bool|NO|false
+COLUMN	comm_call_participants.joined_at	4|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_call_participants.left_at	5|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_call_participants.state	3|USER-DEFINED|comm_call_participant_state|NO|'invited'::app.comm_call_participant_state
+COLUMN	comm_call_participants.updated_at	10|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_call_participants.user_id	2|uuid|uuid|NO|
+COLUMN	comm_calls.ai_summary	16|character varying|varchar|YES|
+COLUMN	comm_calls.answered_at	10|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_calls.call_message_id	3|uuid|uuid|YES|
+COLUMN	comm_calls.conversation_id	2|uuid|uuid|NO|
+COLUMN	comm_calls.created_at	18|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_calls.duration_seconds	12|integer|int4|YES|
+COLUMN	comm_calls.ended_at	11|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_calls.external_room_id	8|character varying|varchar|YES|
+COLUMN	comm_calls.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	comm_calls.initiated_by	5|uuid|uuid|YES|
+COLUMN	comm_calls.is_screen_share_active	7|boolean|bool|NO|false
+COLUMN	comm_calls.is_video_enabled	6|boolean|bool|NO|false
+COLUMN	comm_calls.meta	17|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	comm_calls.recording_file_id	13|uuid|uuid|YES|
+COLUMN	comm_calls.started_at	9|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_calls.status	4|USER-DEFINED|comm_call_status|NO|'ringing'::app.comm_call_status
+COLUMN	comm_calls.transcript_file_id	15|uuid|uuid|YES|
+COLUMN	comm_calls.transcript_status	14|character varying|varchar|NO|'none'::character varying
+COLUMN	comm_calls.updated_at	19|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversation_members.conversation_id	1|uuid|uuid|NO|
+COLUMN	comm_conversation_members.is_muted	7|boolean|bool|NO|false
+COLUMN	comm_conversation_members.joined_at	8|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversation_members.last_mention_read_at	6|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_conversation_members.last_read_at	5|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_conversation_members.last_read_message_id	4|uuid|uuid|YES|
+COLUMN	comm_conversation_members.role	3|USER-DEFINED|comm_member_role|NO|'member'::app.comm_member_role
+COLUMN	comm_conversation_members.updated_at	9|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversation_members.user_id	2|uuid|uuid|NO|
+COLUMN	comm_conversations.active_call_id	17|uuid|uuid|YES|
+COLUMN	comm_conversations.channel_key	6|character varying|varchar|YES|
+COLUMN	comm_conversations.created_at	19|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversations.created_by	12|uuid|uuid|YES|
+COLUMN	comm_conversations.direct_pair_key	11|character varying|varchar|YES|
+COLUMN	comm_conversations.entity_id	5|uuid|uuid|YES|
+COLUMN	comm_conversations.entity_type	4|character varying|varchar|YES|
+COLUMN	comm_conversations.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	comm_conversations.is_archived	13|boolean|bool|NO|false
+COLUMN	comm_conversations.kind	2|USER-DEFINED|comm_conversation_kind|NO|
+COLUMN	comm_conversations.last_message_at	16|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_conversations.last_message_id	15|uuid|uuid|YES|
+COLUMN	comm_conversations.linked_group_id	10|uuid|uuid|YES|
+COLUMN	comm_conversations.message_count	14|integer|int4|NO|0
+COLUMN	comm_conversations.meta	18|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	comm_conversations.slug	7|character varying|varchar|YES|
+COLUMN	comm_conversations.title	8|character varying|varchar|NO|''::character varying
+COLUMN	comm_conversations.topic	9|character varying|varchar|NO|''::character varying
+COLUMN	comm_conversations.updated_at	20|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversations.visibility	3|USER-DEFINED|comm_channel_visibility|NO|'entity_bound'::app.comm_channel_visibility
+COLUMN	comm_message_reactions.created_at	4|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_message_reactions.emoji	3|character varying|varchar|NO|
+COLUMN	comm_message_reactions.message_id	1|uuid|uuid|NO|
+COLUMN	comm_message_reactions.user_id	2|uuid|uuid|NO|
+COLUMN	comm_messages.author_user_id	3|uuid|uuid|YES|
+COLUMN	comm_messages.body	5|character varying|varchar|NO|''::character varying
+COLUMN	comm_messages.conversation_id	2|uuid|uuid|NO|
+COLUMN	comm_messages.created_at	20|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_messages.deleted_at	17|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_messages.deleted_by	18|uuid|uuid|YES|
+COLUMN	comm_messages.edited_at	16|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_messages.has_attachments	12|boolean|bool|NO|false
+COLUMN	comm_messages.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	comm_messages.kind	4|USER-DEFINED|comm_message_kind|NO|'user'::app.comm_message_kind
+COLUMN	comm_messages.mention_everyone	11|boolean|bool|NO|false
+COLUMN	comm_messages.mentioned_user_ids	10|ARRAY|_uuid|NO|'{}'::uuid[]
+COLUMN	comm_messages.meta	19|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	comm_messages.pinned_at	13|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_messages.pinned_by	14|uuid|uuid|YES|
+COLUMN	comm_messages.reply_to_message_id	6|uuid|uuid|YES|
+COLUMN	comm_messages.revision	15|integer|int4|NO|1
+COLUMN	comm_messages.thread_last_reply_at	9|timestamp with time zone|timestamptz|YES|
+COLUMN	comm_messages.thread_reply_count	8|integer|int4|NO|0
+COLUMN	comm_messages.thread_root_id	7|uuid|uuid|YES|
+COLUMN	comm_messages.updated_at	21|timestamp with time zone|timestamptz|NO|now()
 COLUMN	currencies.active	5|boolean|bool|NO|true
 COLUMN	currencies.code	1|character|bpchar|NO|
 COLUMN	currencies.created_at	6|timestamp with time zone|timestamptz|NO|now()
@@ -250,17 +333,33 @@ COLUMN	groups.group_status	4|USER-DEFINED|group_status|NO|'active'::app.group_st
 COLUMN	groups.is_system	6|boolean|bool|NO|false
 COLUMN	groups.max_members	13|smallint|int2|YES|
 COLUMN	instance.available_releases	12|jsonb|jsonb|NO|'[]'::jsonb
+COLUMN	instance.consented_at	20|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.deployed_at	5|timestamp with time zone|timestamptz|YES|now()
+COLUMN	instance.ed25519_private_key	15|text|text|YES|
+COLUMN	instance.ed25519_public_key	14|text|text|YES|
 COLUMN	instance.id	1|integer|int4|NO|1
 COLUMN	instance.include_beta	13|boolean|bool|NO|false
 COLUMN	instance.instance_id	4|uuid|uuid|NO|gen_random_uuid()
+COLUMN	instance.last_pulse_payload	29|jsonb|jsonb|YES|
+COLUMN	instance.last_registered_version	28|character varying|varchar|YES|
+COLUMN	instance.last_registration_error	25|text|text|YES|
+COLUMN	instance.last_registration_outcome	24|character varying|varchar|YES|
+COLUMN	instance.last_registration_sent_at	23|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.last_update_check_error	11|text|text|YES|
 COLUMN	instance.last_update_checked_at	7|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.last_updated_at	6|timestamp with time zone|timestamptz|YES|now()
 COLUMN	instance.latest_stable_published_at	9|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.latest_stable_version	8|character varying|varchar|YES|
+COLUMN	instance.next_registration_retry_at	27|timestamp with time zone|timestamptz|YES|
+COLUMN	instance.organization_name	16|character varying|varchar|YES|
 COLUMN	instance.postgres_version	2|character varying|varchar|NO|
+COLUMN	instance.region	17|character varying|varchar|YES|
+COLUMN	instance.registered_at	22|timestamp with time zone|timestamptz|YES|
+COLUMN	instance.registration_accepted	18|boolean|bool|NO|false
+COLUMN	instance.registration_retry_count	26|integer|int4|NO|0
+COLUMN	instance.registration_status	21|character varying|varchar|NO|'unregistered'::character varying
 COLUMN	instance.schema_version	3|character varying|varchar|NO|
+COLUMN	instance.telemetry_accepted	19|boolean|bool|NO|false
 COLUMN	instance.update_available	10|boolean|bool|NO|false
 COLUMN	kb_article_attachments.article_id	2|uuid|uuid|NO|
 COLUMN	kb_article_attachments.created_at	9|timestamp with time zone|timestamptz|NO|now()
@@ -366,6 +465,12 @@ COLUMN	kb_nodes.short_id	5|character varying|varchar|NO|
 COLUMN	kb_nodes.tree_id	2|uuid|uuid|NO|
 COLUMN	kb_nodes.updated_at	11|timestamp with time zone|timestamptz|NO|now()
 COLUMN	kb_nodes.updated_by	10|uuid|uuid|YES|
+COLUMN	kb_subscriptions.created_at	6|timestamp with time zone|timestamptz|NO|now()
+COLUMN	kb_subscriptions.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	kb_subscriptions.scope_id	4|uuid|uuid|NO|
+COLUMN	kb_subscriptions.scope_type	3|character varying|varchar|NO|
+COLUMN	kb_subscriptions.tree_id	5|uuid|uuid|NO|
+COLUMN	kb_subscriptions.user_id	2|uuid|uuid|NO|
 COLUMN	kb_tree_translations.created_at	8|timestamp with time zone|timestamptz|NO|now()
 COLUMN	kb_tree_translations.created_by	7|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	kb_tree_translations.description	5|text|text|YES|
@@ -395,6 +500,41 @@ COLUMN	kb_user_tree_shelf.shelf_order	3|integer|int4|NO|0
 COLUMN	kb_user_tree_shelf.tree_id	2|uuid|uuid|NO|
 COLUMN	kb_user_tree_shelf.updated_at	5|timestamp with time zone|timestamptz|NO|now()
 COLUMN	kb_user_tree_shelf.user_id	1|uuid|uuid|NO|
+COLUMN	notification_dispatch_receipts.created_at	4|timestamp with time zone|timestamptz|NO|now()
+COLUMN	notification_dispatch_receipts.event_id	1|uuid|uuid|NO|
+COLUMN	notification_dispatch_receipts.notification_id	3|uuid|uuid|YES|
+COLUMN	notification_dispatch_receipts.user_id	2|uuid|uuid|NO|
+COLUMN	notification_templates.available_variables	12|jsonb|jsonb|NO|'[]'::jsonb
+COLUMN	notification_templates.category	4|USER-DEFINED|notification_category|NO|
+COLUMN	notification_templates.created_at	14|timestamp with time zone|timestamptz|NO|now()
+COLUMN	notification_templates.default_enabled	5|boolean|bool|NO|true
+COLUMN	notification_templates.description	8|jsonb|jsonb|NO|
+COLUMN	notification_templates.email_body_template	11|jsonb|jsonb|NO|
+COLUMN	notification_templates.email_subject_template	10|jsonb|jsonb|NO|
+COLUMN	notification_templates.in_app_title_template	9|jsonb|jsonb|NO|
+COLUMN	notification_templates.is_system	13|boolean|bool|NO|true
+COLUMN	notification_templates.module	2|character varying|varchar|NO|
+COLUMN	notification_templates.name	7|jsonb|jsonb|NO|
+COLUMN	notification_templates.section	3|character varying|varchar|NO|
+COLUMN	notification_templates.sort_order	6|smallint|int2|NO|1
+COLUMN	notification_templates.template_key	1|character varying|varchar|NO|
+COLUMN	notification_templates.updated_at	15|timestamp with time zone|timestamptz|NO|now()
+COLUMN	notifications.actor_user_id	3|uuid|uuid|YES|
+COLUMN	notifications.category	4|USER-DEFINED|notification_category|NO|'assigned_to_me'::app.notification_category
+COLUMN	notifications.created_at	15|timestamp with time zone|timestamptz|NO|now()
+COLUMN	notifications.event_count	13|integer|int4|NO|1
+COLUMN	notifications.event_type	7|character varying|varchar|NO|
+COLUMN	notifications.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	notifications.meta	12|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	notifications.module	6|character varying|varchar|NO|
+COLUMN	notifications.read_at	14|timestamp with time zone|timestamptz|YES|
+COLUMN	notifications.subject_id	9|uuid|uuid|NO|
+COLUMN	notifications.subject_number	10|character varying|varchar|YES|
+COLUMN	notifications.subject_type	8|character varying|varchar|NO|
+COLUMN	notifications.template_key	5|character varying|varchar|YES|
+COLUMN	notifications.title	11|character varying|varchar|NO|''::character varying
+COLUMN	notifications.updated_at	16|timestamp with time zone|timestamptz|NO|now()
+COLUMN	notifications.user_id	2|uuid|uuid|NO|
 COLUMN	org_logo.bytes	2|bytea|bytea|NO|
 COLUMN	org_logo.content_type	3|character varying|varchar|NO|'image/png'::character varying
 COLUMN	org_logo.id	1|integer|int4|NO|1
@@ -413,6 +553,7 @@ COLUMN	organizations.contact_email	5|character varying|varchar|YES|
 COLUMN	organizations.contact_phone	6|character varying|varchar|YES|
 COLUMN	organizations.created_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	organizations.created_by	10|uuid|uuid|NO|
+COLUMN	organizations.form_version_id	16|uuid|uuid|YES|
 COLUMN	organizations.is_system	4|boolean|bool|NO|false
 COLUMN	organizations.notes	8|character varying|varchar|YES|
 COLUMN	organizations.org_id	1|uuid|uuid|NO|gen_random_uuid()
@@ -661,6 +802,27 @@ COLUMN	products.thumbnail_image_file_id	7|uuid|uuid|YES|
 COLUMN	products.translation_key	3|character varying|varchar|NO|
 COLUMN	products.updated_at	11|timestamp with time zone|timestamptz|NO|now()
 COLUMN	products.updated_by	10|uuid|uuid|YES|
+COLUMN	reference_dictionaries.code	2|character varying|varchar|NO|
+COLUMN	reference_dictionaries.created_at	11|timestamp with time zone|timestamptz|NO|now()
+COLUMN	reference_dictionaries.created_by	9|uuid|uuid|YES|
+COLUMN	reference_dictionaries.dictionary_id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	reference_dictionaries.is_active	5|boolean|bool|NO|true
+COLUMN	reference_dictionaries.is_system	6|boolean|bool|NO|false
+COLUMN	reference_dictionaries.owner_id	7|uuid|uuid|YES|
+COLUMN	reference_dictionaries.sort_mode	4|character varying|varchar|NO|'alphabetical'::character varying
+COLUMN	reference_dictionaries.structure_type	3|character varying|varchar|NO|'flat'::character varying
+COLUMN	reference_dictionaries.translations	8|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	reference_dictionaries.updated_at	12|timestamp with time zone|timestamptz|NO|now()
+COLUMN	reference_dictionaries.updated_by	10|uuid|uuid|YES|
+COLUMN	reference_dictionary_items.code	4|character varying|varchar|NO|
+COLUMN	reference_dictionary_items.created_at	8|timestamp with time zone|timestamptz|NO|now()
+COLUMN	reference_dictionary_items.dictionary_id	2|uuid|uuid|NO|
+COLUMN	reference_dictionary_items.is_active	7|boolean|bool|NO|true
+COLUMN	reference_dictionary_items.item_id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	reference_dictionary_items.parent_item_id	3|uuid|uuid|YES|
+COLUMN	reference_dictionary_items.sort_order	6|integer|int4|NO|0
+COLUMN	reference_dictionary_items.translations	5|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	reference_dictionary_items.updated_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	regions.created_at	3|timestamp with time zone|timestamptz|NO|now()
 COLUMN	regions.region_id	1|integer|int4|NO|nextval('app.regions_region_id_seq'::regclass)
 COLUMN	regions.region_name	2|character varying|varchar|NO|
@@ -727,6 +889,7 @@ COLUMN	service_requests.estimated_minutes	29|integer|int4|YES|
 COLUMN	service_requests.form_version_id	4|uuid|uuid|NO|
 COLUMN	service_requests.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	service_requests.impact	6|USER-DEFINED|work_item_impact|YES|
+COLUMN	service_requests.kb_article_id	31|uuid|uuid|YES|
 COLUMN	service_requests.object_version	28|integer|int4|NO|1
 COLUMN	service_requests.pause_reason	9|USER-DEFINED|work_item_pause_reason|YES|
 COLUMN	service_requests.priority	7|smallint|int2|YES|
@@ -762,7 +925,6 @@ COLUMN	service_users.modified_by	8|uuid|uuid|YES|
 COLUMN	service_users.role_type	4|USER-DEFINED|service_user_role|NO|
 COLUMN	service_users.service_id	2|uuid|uuid|NO|
 COLUMN	service_users.user_id	3|uuid|uuid|NO|
-COLUMN	services.catalog_visible	13|boolean|bool|NO|false
 COLUMN	services.comments	5|character varying|varchar|YES|
 COLUMN	services.created_at	7|timestamp with time zone|timestamptz|NO|CURRENT_TIMESTAMP
 COLUMN	services.created_by	8|uuid|uuid|NO|
@@ -770,11 +932,25 @@ COLUMN	services.icon_name	6|character varying|varchar|YES|
 COLUMN	services.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	services.modified_at	9|timestamp with time zone|timestamptz|YES|
 COLUMN	services.modified_by	10|uuid|uuid|YES|
-COLUMN	services.operational_status	11|USER-DEFINED|service_operational_status|NO|'available'::app.service_operational_status
 COLUMN	services.owner_user_id	4|uuid|uuid|NO|
-COLUMN	services.pause_reason	12|USER-DEFINED|service_pause_reason|YES|
 COLUMN	services.service_id	2|character varying|varchar|NO|
+COLUMN	services.status	11|USER-DEFINED|service_status|NO|'draft'::app.service_status
 COLUMN	services.translation_key	3|character varying|varchar|NO|
+COLUMN	user_notification_channels.channel_type	3|USER-DEFINED|notification_channel_type|NO|
+COLUMN	user_notification_channels.config	5|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	user_notification_channels.created_at	7|timestamp with time zone|timestamptz|NO|now()
+COLUMN	user_notification_channels.enabled	4|boolean|bool|NO|false
+COLUMN	user_notification_channels.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	user_notification_channels.secret_value	6|character varying|varchar|YES|
+COLUMN	user_notification_channels.updated_at	8|timestamp with time zone|timestamptz|NO|now()
+COLUMN	user_notification_channels.user_id	2|uuid|uuid|NO|
+COLUMN	user_notification_mutes.created_at	7|timestamp with time zone|timestamptz|NO|now()
+COLUMN	user_notification_mutes.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	user_notification_mutes.subject_id	4|uuid|uuid|NO|
+COLUMN	user_notification_mutes.subject_number	5|character varying|varchar|YES|
+COLUMN	user_notification_mutes.subject_title	6|character varying|varchar|NO|''::character varying
+COLUMN	user_notification_mutes.subject_type	3|character varying|varchar|NO|
+COLUMN	user_notification_mutes.user_id	2|uuid|uuid|NO|
 COLUMN	users.account_status	3|USER-DEFINED|account_status|YES|'active'::app.account_status
 COLUMN	users.account_type	4|USER-DEFINED|account_type|NO|'standard'::app.account_type
 COLUMN	users.created_at	12|timestamp with time zone|timestamptz|YES|
@@ -798,12 +974,14 @@ COLUMN	users_bot_profiles.metadata	7|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	users_bot_profiles.updated_at	10|timestamp with time zone|timestamptz|NO|now()
 COLUMN	users_bot_profiles.updated_by	11|uuid|uuid|YES|
 COLUMN	users_bot_profiles.user_id	1|uuid|uuid|NO|
+COLUMN	users_standard_profiles.answers	20|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	users_standard_profiles.cookie_accepted	12|boolean|bool|YES|false
 COLUMN	users_standard_profiles.cookie_accepted_at	13|timestamp with time zone|timestamptz|YES|
 COLUMN	users_standard_profiles.display_name	18|character varying|varchar|YES|
 COLUMN	users_standard_profiles.email	2|character varying|varchar|YES|
 COLUMN	users_standard_profiles.email_confirmed	10|boolean|bool|YES|false
 COLUMN	users_standard_profiles.first_name	4|character varying|varchar|NO|
+COLUMN	users_standard_profiles.form_version_id	21|uuid|uuid|YES|
 COLUMN	users_standard_profiles.gender	8|USER-DEFINED|gender|YES|
 COLUMN	users_standard_profiles.hashed_password	3|text|text|YES|
 COLUMN	users_standard_profiles.is_staff	9|boolean|bool|NO|false
@@ -811,13 +989,20 @@ COLUMN	users_standard_profiles.last_name	6|character varying|varchar|NO|
 COLUMN	users_standard_profiles.manager_user_id	19|uuid|uuid|YES|
 COLUMN	users_standard_profiles.middle_name	5|character varying|varchar|YES|
 COLUMN	users_standard_profiles.mobile_phone	7|character varying|varchar|YES|
-COLUMN	users_standard_profiles.position	20|character varying|varchar|YES|
 COLUMN	users_standard_profiles.preferences	17|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	users_standard_profiles.telephone_confirmed	11|boolean|bool|YES|false
 COLUMN	users_standard_profiles.user_agreement_acceptance_time	16|timestamp with time zone|timestamptz|YES|
 COLUMN	users_standard_profiles.user_agreement_accepted	14|boolean|bool|YES|false
 COLUMN	users_standard_profiles.user_agreement_version	15|character varying|varchar|YES|
 COLUMN	users_standard_profiles.user_id	1|uuid|uuid|NO|
+COLUMN	webhook_log.bot_user_id	3|uuid|uuid|YES|
+COLUMN	webhook_log.created_at	8|timestamp with time zone|timestamptz|NO|now()
+COLUMN	webhook_log.error_msg	7|character varying|varchar|YES|
+COLUMN	webhook_log.http_status_code	6|integer|int4|YES|
+COLUMN	webhook_log.id	1|uuid|uuid|NO|gen_random_uuid()
+COLUMN	webhook_log.idempotency_key	2|character varying|varchar|NO|
+COLUMN	webhook_log.status	5|character varying|varchar|NO|
+COLUMN	webhook_log.target_url	4|character varying|varchar|NO|
 COLUMN	work_item_form_catalog_translations.created_at	7|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_form_catalog_translations.created_by	6|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	work_item_form_catalog_translations.form_id	2|uuid|uuid|NO|
@@ -827,6 +1012,11 @@ COLUMN	work_item_form_catalog_translations.title	4|character varying|varchar|NO|
 COLUMN	work_item_form_catalog_translations.translation_id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	work_item_form_catalog_translations.updated_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_form_catalog_translations.updated_by	8|uuid|uuid|YES|
+COLUMN	work_item_form_version_dictionaries.binding_mode	4|character varying|varchar|NO|'linked'::character varying
+COLUMN	work_item_form_version_dictionaries.dictionary_id	3|uuid|uuid|NO|
+COLUMN	work_item_form_version_dictionaries.field_key	2|character varying|varchar|NO|
+COLUMN	work_item_form_version_dictionaries.form_version_id	1|uuid|uuid|NO|
+COLUMN	work_item_form_version_dictionaries.multiple	5|boolean|bool|NO|false
 COLUMN	work_item_form_versions.change_note	6|character varying|varchar|YES|
 COLUMN	work_item_form_versions.created_at	10|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_form_versions.created_by	9|uuid|uuid|NO|
@@ -840,7 +1030,7 @@ COLUMN	work_item_form_versions.updated_at	12|timestamp with time zone|timestampt
 COLUMN	work_item_form_versions.updated_by	11|uuid|uuid|YES|
 COLUMN	work_item_form_versions.version_number	3|integer|int4|NO|
 COLUMN	work_item_forms.catalog_order	12|integer|int4|NO|0
-COLUMN	work_item_forms.catalog_visible	13|boolean|bool|NO|false
+COLUMN	work_item_forms.catalog_status	14|USER-DEFINED|work_item_form_catalog_status|NO|'draft'::app.work_item_form_catalog_status
 COLUMN	work_item_forms.created_at	8|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_forms.created_by	7|uuid|uuid|NO|
 COLUMN	work_item_forms.current_version_id	5|uuid|uuid|YES|
@@ -848,11 +1038,11 @@ COLUMN	work_item_forms.form_id	2|character varying|varchar|NO|
 COLUMN	work_item_forms.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	work_item_forms.name	4|character varying|varchar|NO|
 COLUMN	work_item_forms.owner_user_id	6|uuid|uuid|NO|
-COLUMN	work_item_forms.region_id	14|integer|int4|YES|
+COLUMN	work_item_forms.region_id	13|integer|int4|YES|
 COLUMN	work_item_forms.service_id	11|uuid|uuid|YES|
 COLUMN	work_item_forms.updated_at	10|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_forms.updated_by	9|uuid|uuid|YES|
-COLUMN	work_item_forms.work_item_kind	3|USER-DEFINED|work_item_kind|NO|
+COLUMN	work_item_forms.work_item_kind	3|character varying|varchar|NO|
 COLUMN	work_item_history_events.actor_user_id	6|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	work_item_history_events.entity_id	3|uuid|uuid|NO|
 COLUMN	work_item_history_events.entity_type	2|character varying|varchar|NO|
@@ -985,6 +1175,96 @@ CONSTRAINT	catalog_sections.catalog_sections_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	catalog_sections.catalog_sections_translation_key_not_null	n|NOT NULL translation_key
 CONSTRAINT	catalog_sections.chk_section_color_format	c|CHECK (color IS NULL OR color::text ~ '^#[0-9A-Fa-f]{6}$'::text)
 CONSTRAINT	catalog_sections.chk_section_order_positive	c|CHECK ("order" >= 0)
+CONSTRAINT	comm_call_participants.comm_call_participants_call_id_fkey	f|FOREIGN KEY (call_id) REFERENCES app.comm_calls(id) ON DELETE CASCADE
+CONSTRAINT	comm_call_participants.comm_call_participants_call_id_not_null	n|NOT NULL call_id
+CONSTRAINT	comm_call_participants.comm_call_participants_is_hand_raised_not_null	n|NOT NULL is_hand_raised
+CONSTRAINT	comm_call_participants.comm_call_participants_is_muted_not_null	n|NOT NULL is_muted
+CONSTRAINT	comm_call_participants.comm_call_participants_is_screen_sharing_not_null	n|NOT NULL is_screen_sharing
+CONSTRAINT	comm_call_participants.comm_call_participants_is_video_on_not_null	n|NOT NULL is_video_on
+CONSTRAINT	comm_call_participants.comm_call_participants_pkey	p|PRIMARY KEY (call_id, user_id)
+CONSTRAINT	comm_call_participants.comm_call_participants_state_not_null	n|NOT NULL state
+CONSTRAINT	comm_call_participants.comm_call_participants_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	comm_call_participants.comm_call_participants_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	comm_call_participants.comm_call_participants_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	comm_calls.chk_comm_calls_duration_nonneg	c|CHECK (duration_seconds IS NULL OR duration_seconds >= 0)
+CONSTRAINT	comm_calls.chk_comm_calls_meta_object	c|CHECK (jsonb_typeof(meta) = 'object'::text AND octet_length(meta::text) <= 4096)
+CONSTRAINT	comm_calls.chk_comm_calls_transcript_status	c|CHECK (transcript_status::text = ANY (ARRAY['none'::character varying, 'processing'::character varying, 'ready'::character varying, 'failed'::character varying]::text[]))
+CONSTRAINT	comm_calls.comm_calls_call_message_id_fkey	f|FOREIGN KEY (call_message_id) REFERENCES app.comm_messages(id) ON DELETE SET NULL
+CONSTRAINT	comm_calls.comm_calls_conversation_id_fkey	f|FOREIGN KEY (conversation_id) REFERENCES app.comm_conversations(id) ON DELETE CASCADE
+CONSTRAINT	comm_calls.comm_calls_conversation_id_not_null	n|NOT NULL conversation_id
+CONSTRAINT	comm_calls.comm_calls_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	comm_calls.comm_calls_id_not_null	n|NOT NULL id
+CONSTRAINT	comm_calls.comm_calls_initiated_by_fkey	f|FOREIGN KEY (initiated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_calls.comm_calls_is_screen_share_active_not_null	n|NOT NULL is_screen_share_active
+CONSTRAINT	comm_calls.comm_calls_is_video_enabled_not_null	n|NOT NULL is_video_enabled
+CONSTRAINT	comm_calls.comm_calls_meta_not_null	n|NOT NULL meta
+CONSTRAINT	comm_calls.comm_calls_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	comm_calls.comm_calls_recording_file_id_fkey	f|FOREIGN KEY (recording_file_id) REFERENCES app.fs(id) ON DELETE SET NULL
+CONSTRAINT	comm_calls.comm_calls_started_at_not_null	n|NOT NULL started_at
+CONSTRAINT	comm_calls.comm_calls_status_not_null	n|NOT NULL status
+CONSTRAINT	comm_calls.comm_calls_transcript_file_id_fkey	f|FOREIGN KEY (transcript_file_id) REFERENCES app.fs(id) ON DELETE SET NULL
+CONSTRAINT	comm_calls.comm_calls_transcript_status_not_null	n|NOT NULL transcript_status
+CONSTRAINT	comm_calls.comm_calls_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	comm_conversation_members.comm_conversation_members_conversation_id_fkey	f|FOREIGN KEY (conversation_id) REFERENCES app.comm_conversations(id) ON DELETE CASCADE
+CONSTRAINT	comm_conversation_members.comm_conversation_members_conversation_id_not_null	n|NOT NULL conversation_id
+CONSTRAINT	comm_conversation_members.comm_conversation_members_is_muted_not_null	n|NOT NULL is_muted
+CONSTRAINT	comm_conversation_members.comm_conversation_members_joined_at_not_null	n|NOT NULL joined_at
+CONSTRAINT	comm_conversation_members.comm_conversation_members_pkey	p|PRIMARY KEY (conversation_id, user_id)
+CONSTRAINT	comm_conversation_members.comm_conversation_members_role_not_null	n|NOT NULL role
+CONSTRAINT	comm_conversation_members.comm_conversation_members_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	comm_conversation_members.comm_conversation_members_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	comm_conversation_members.comm_conversation_members_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	comm_conversations.chk_comm_conversations_entity_shape	c|CHECK (kind = 'entity'::app.comm_conversation_kind AND entity_type IS NOT NULL AND btrim(entity_type::text) <> ''::text AND entity_id IS NOT NULL AND channel_key IS NOT NULL AND btrim(channel_key::text) <> ''::text OR kind <> 'entity'::app.comm_conversation_kind AND entity_type IS NULL AND entity_id IS NULL AND channel_key IS NULL)
+CONSTRAINT	comm_conversations.chk_comm_conversations_message_count_nonneg	c|CHECK (message_count >= 0)
+CONSTRAINT	comm_conversations.chk_comm_conversations_meta_object	c|CHECK (jsonb_typeof(meta) = 'object'::text AND octet_length(meta::text) <= 4096)
+CONSTRAINT	comm_conversations.chk_comm_conversations_slug_format	c|CHECK (slug IS NULL OR slug::text ~ '^[a-z0-9][a-z0-9_-]{1,119}$'::text)
+CONSTRAINT	comm_conversations.comm_conversations_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	comm_conversations.comm_conversations_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_conversations.comm_conversations_id_not_null	n|NOT NULL id
+CONSTRAINT	comm_conversations.comm_conversations_is_archived_not_null	n|NOT NULL is_archived
+CONSTRAINT	comm_conversations.comm_conversations_kind_not_null	n|NOT NULL kind
+CONSTRAINT	comm_conversations.comm_conversations_linked_group_id_fkey	f|FOREIGN KEY (linked_group_id) REFERENCES app.groups(group_id) ON DELETE SET NULL
+CONSTRAINT	comm_conversations.comm_conversations_message_count_not_null	n|NOT NULL message_count
+CONSTRAINT	comm_conversations.comm_conversations_meta_not_null	n|NOT NULL meta
+CONSTRAINT	comm_conversations.comm_conversations_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	comm_conversations.comm_conversations_title_not_null	n|NOT NULL title
+CONSTRAINT	comm_conversations.comm_conversations_topic_not_null	n|NOT NULL topic
+CONSTRAINT	comm_conversations.comm_conversations_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	comm_conversations.comm_conversations_visibility_not_null	n|NOT NULL visibility
+CONSTRAINT	comm_conversations.uq_comm_conversations_direct_pair	u|UNIQUE (direct_pair_key)
+CONSTRAINT	comm_conversations.uq_comm_conversations_entity	u|UNIQUE (entity_type, entity_id, channel_key)
+CONSTRAINT	comm_conversations.uq_comm_conversations_slug	u|UNIQUE (slug)
+CONSTRAINT	comm_message_reactions.chk_comm_message_reactions_emoji_nonempty	c|CHECK (btrim(emoji::text) <> ''::text)
+CONSTRAINT	comm_message_reactions.comm_message_reactions_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	comm_message_reactions.comm_message_reactions_emoji_not_null	n|NOT NULL emoji
+CONSTRAINT	comm_message_reactions.comm_message_reactions_message_id_fkey	f|FOREIGN KEY (message_id) REFERENCES app.comm_messages(id) ON DELETE CASCADE
+CONSTRAINT	comm_message_reactions.comm_message_reactions_message_id_not_null	n|NOT NULL message_id
+CONSTRAINT	comm_message_reactions.comm_message_reactions_pkey	p|PRIMARY KEY (message_id, user_id, emoji)
+CONSTRAINT	comm_message_reactions.comm_message_reactions_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	comm_message_reactions.comm_message_reactions_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	comm_messages.chk_comm_messages_mentions_cap	c|CHECK (cardinality(mentioned_user_ids) <= 50)
+CONSTRAINT	comm_messages.chk_comm_messages_meta_object	c|CHECK (jsonb_typeof(meta) = 'object'::text AND octet_length(meta::text) <= 4096)
+CONSTRAINT	comm_messages.chk_comm_messages_revision_positive	c|CHECK (revision >= 1)
+CONSTRAINT	comm_messages.chk_comm_messages_thread_reply_count_nonneg	c|CHECK (thread_reply_count >= 0)
+CONSTRAINT	comm_messages.comm_messages_author_user_id_fkey	f|FOREIGN KEY (author_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_messages.comm_messages_body_not_null	n|NOT NULL body
+CONSTRAINT	comm_messages.comm_messages_conversation_id_fkey	f|FOREIGN KEY (conversation_id) REFERENCES app.comm_conversations(id) ON DELETE CASCADE
+CONSTRAINT	comm_messages.comm_messages_conversation_id_not_null	n|NOT NULL conversation_id
+CONSTRAINT	comm_messages.comm_messages_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	comm_messages.comm_messages_deleted_by_fkey	f|FOREIGN KEY (deleted_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_messages.comm_messages_has_attachments_not_null	n|NOT NULL has_attachments
+CONSTRAINT	comm_messages.comm_messages_id_not_null	n|NOT NULL id
+CONSTRAINT	comm_messages.comm_messages_kind_not_null	n|NOT NULL kind
+CONSTRAINT	comm_messages.comm_messages_mention_everyone_not_null	n|NOT NULL mention_everyone
+CONSTRAINT	comm_messages.comm_messages_mentioned_user_ids_not_null	n|NOT NULL mentioned_user_ids
+CONSTRAINT	comm_messages.comm_messages_meta_not_null	n|NOT NULL meta
+CONSTRAINT	comm_messages.comm_messages_pinned_by_fkey	f|FOREIGN KEY (pinned_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_messages.comm_messages_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	comm_messages.comm_messages_reply_to_message_id_fkey	f|FOREIGN KEY (reply_to_message_id) REFERENCES app.comm_messages(id) ON DELETE SET NULL
+CONSTRAINT	comm_messages.comm_messages_revision_not_null	n|NOT NULL revision
+CONSTRAINT	comm_messages.comm_messages_thread_reply_count_not_null	n|NOT NULL thread_reply_count
+CONSTRAINT	comm_messages.comm_messages_thread_root_id_fkey	f|FOREIGN KEY (thread_root_id) REFERENCES app.comm_messages(id) ON DELETE CASCADE
+CONSTRAINT	comm_messages.comm_messages_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	currencies.chk_currencies_rounding_precision	c|CHECK (rounding_precision >= 0 AND rounding_precision <= 8)
 CONSTRAINT	currencies.currencies_active_not_null	n|NOT NULL active
 CONSTRAINT	currencies.currencies_code_not_null	n|NOT NULL code
@@ -1163,13 +1443,20 @@ CONSTRAINT	groups.groups_is_system_not_null	n|NOT NULL is_system
 CONSTRAINT	groups.groups_pkey	p|PRIMARY KEY (group_id)
 CONSTRAINT	groups.unique_group_email	u|UNIQUE (group_email)
 CONSTRAINT	groups.unique_group_name	u|UNIQUE (group_name)
+CONSTRAINT	instance.chk_instance_registration_data	c|CHECK (NOT registration_accepted OR btrim(COALESCE(organization_name, ''::character varying)::text) <> ''::text AND (region::text = ANY (ARRAY['KZ'::character varying, 'RU'::character varying, 'ROW'::character varying]::text[])) AND consented_at IS NOT NULL)
 CONSTRAINT	instance.instance_available_releases_not_null	n|NOT NULL available_releases
 CONSTRAINT	instance.instance_id_not_null	n|NOT NULL id
 CONSTRAINT	instance.instance_include_beta_not_null	n|NOT NULL include_beta
 CONSTRAINT	instance.instance_instance_id_not_null	n|NOT NULL instance_id
 CONSTRAINT	instance.instance_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	instance.instance_postgres_version_not_null	n|NOT NULL postgres_version
+CONSTRAINT	instance.instance_region_check	c|CHECK (region IS NULL OR (region::text = ANY (ARRAY['KZ'::character varying, 'RU'::character varying, 'ROW'::character varying]::text[])))
+CONSTRAINT	instance.instance_registration_accepted_not_null	n|NOT NULL registration_accepted
+CONSTRAINT	instance.instance_registration_retry_count_not_null	n|NOT NULL registration_retry_count
+CONSTRAINT	instance.instance_registration_status_check	c|CHECK (registration_status::text = ANY (ARRAY['unregistered'::character varying, 'pending'::character varying, 'registered'::character varying, 'conflict'::character varying]::text[]))
+CONSTRAINT	instance.instance_registration_status_not_null	n|NOT NULL registration_status
 CONSTRAINT	instance.instance_schema_version_not_null	n|NOT NULL schema_version
+CONSTRAINT	instance.instance_telemetry_accepted_not_null	n|NOT NULL telemetry_accepted
 CONSTRAINT	instance.instance_update_available_not_null	n|NOT NULL update_available
 CONSTRAINT	kb_article_attachments.kb_article_attachments_article_id_fkey	f|FOREIGN KEY (article_id) REFERENCES app.kb_articles(id) ON DELETE CASCADE
 CONSTRAINT	kb_article_attachments.kb_article_attachments_article_id_not_null	n|NOT NULL article_id
@@ -1312,6 +1599,17 @@ CONSTRAINT	kb_nodes.kb_nodes_tree_id_not_null	n|NOT NULL tree_id
 CONSTRAINT	kb_nodes.kb_nodes_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	kb_nodes.kb_nodes_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
 CONSTRAINT	kb_nodes.uq_kb_nodes_short_id	u|UNIQUE (short_id)
+CONSTRAINT	kb_subscriptions.chk_kb_subscriptions_scope_type	c|CHECK (scope_type::text = ANY (ARRAY['tree'::character varying, 'folder'::character varying, 'article'::character varying]::text[]))
+CONSTRAINT	kb_subscriptions.kb_subscriptions_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	kb_subscriptions.kb_subscriptions_id_not_null	n|NOT NULL id
+CONSTRAINT	kb_subscriptions.kb_subscriptions_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	kb_subscriptions.kb_subscriptions_scope_id_not_null	n|NOT NULL scope_id
+CONSTRAINT	kb_subscriptions.kb_subscriptions_scope_type_not_null	n|NOT NULL scope_type
+CONSTRAINT	kb_subscriptions.kb_subscriptions_tree_id_fkey	f|FOREIGN KEY (tree_id) REFERENCES app.kb_trees(id) ON DELETE CASCADE
+CONSTRAINT	kb_subscriptions.kb_subscriptions_tree_id_not_null	n|NOT NULL tree_id
+CONSTRAINT	kb_subscriptions.kb_subscriptions_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	kb_subscriptions.kb_subscriptions_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	kb_subscriptions.uq_kb_subscriptions_user_scope	u|UNIQUE (user_id, scope_type, scope_id)
 CONSTRAINT	kb_tree_translations.chk_kb_tree_translations_name_not_blank	c|CHECK (btrim(name::text) <> ''::text)
 CONSTRAINT	kb_tree_translations.chk_kb_tree_translations_short_description_not_blank	c|CHECK (short_description IS NULL OR btrim(short_description::text) <> ''::text)
 CONSTRAINT	kb_tree_translations.kb_tree_translations_created_at_not_null	n|NOT NULL created_at
@@ -1349,6 +1647,57 @@ CONSTRAINT	kb_user_tree_shelf.kb_user_tree_shelf_tree_id_not_null	n|NOT NULL tre
 CONSTRAINT	kb_user_tree_shelf.kb_user_tree_shelf_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	kb_user_tree_shelf.kb_user_tree_shelf_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	kb_user_tree_shelf.kb_user_tree_shelf_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_event_id_not_null	n|NOT NULL event_id
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_notification_id_fkey	f|FOREIGN KEY (notification_id) REFERENCES app.notifications(id) ON DELETE SET NULL
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_pkey	p|PRIMARY KEY (event_id, user_id)
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	notification_dispatch_receipts.notification_dispatch_receipts_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	notification_templates.chk_notification_templates_description_localized	c|CHECK (app.is_localized_text(description))
+CONSTRAINT	notification_templates.chk_notification_templates_email_body_localized	c|CHECK (app.is_localized_text(email_body_template))
+CONSTRAINT	notification_templates.chk_notification_templates_email_subject_localized	c|CHECK (app.is_localized_text(email_subject_template))
+CONSTRAINT	notification_templates.chk_notification_templates_in_app_localized	c|CHECK (app.is_localized_text(in_app_title_template))
+CONSTRAINT	notification_templates.chk_notification_templates_key_format	c|CHECK (template_key::text ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'::text)
+CONSTRAINT	notification_templates.chk_notification_templates_module_nonempty	c|CHECK (btrim(module::text) <> ''::text)
+CONSTRAINT	notification_templates.chk_notification_templates_name_localized	c|CHECK (app.is_localized_text(name))
+CONSTRAINT	notification_templates.chk_notification_templates_section_nonempty	c|CHECK (btrim(section::text) <> ''::text)
+CONSTRAINT	notification_templates.chk_notification_templates_variables_array	c|CHECK (jsonb_typeof(available_variables) = 'array'::text AND octet_length(available_variables::text) <= 2048)
+CONSTRAINT	notification_templates.notification_templates_available_variables_not_null	n|NOT NULL available_variables
+CONSTRAINT	notification_templates.notification_templates_category_not_null	n|NOT NULL category
+CONSTRAINT	notification_templates.notification_templates_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	notification_templates.notification_templates_default_enabled_not_null	n|NOT NULL default_enabled
+CONSTRAINT	notification_templates.notification_templates_description_not_null	n|NOT NULL description
+CONSTRAINT	notification_templates.notification_templates_email_body_template_not_null	n|NOT NULL email_body_template
+CONSTRAINT	notification_templates.notification_templates_email_subject_template_not_null	n|NOT NULL email_subject_template
+CONSTRAINT	notification_templates.notification_templates_in_app_title_template_not_null	n|NOT NULL in_app_title_template
+CONSTRAINT	notification_templates.notification_templates_is_system_not_null	n|NOT NULL is_system
+CONSTRAINT	notification_templates.notification_templates_module_not_null	n|NOT NULL module
+CONSTRAINT	notification_templates.notification_templates_name_not_null	n|NOT NULL name
+CONSTRAINT	notification_templates.notification_templates_pkey	p|PRIMARY KEY (template_key)
+CONSTRAINT	notification_templates.notification_templates_section_not_null	n|NOT NULL section
+CONSTRAINT	notification_templates.notification_templates_sort_order_not_null	n|NOT NULL sort_order
+CONSTRAINT	notification_templates.notification_templates_template_key_not_null	n|NOT NULL template_key
+CONSTRAINT	notification_templates.notification_templates_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	notifications.chk_notifications_event_count_positive	c|CHECK (event_count >= 1)
+CONSTRAINT	notifications.chk_notifications_event_type_nonempty	c|CHECK (btrim(event_type::text) <> ''::text)
+CONSTRAINT	notifications.chk_notifications_meta_object	c|CHECK (jsonb_typeof(meta) = 'object'::text AND octet_length(meta::text) <= 4096)
+CONSTRAINT	notifications.chk_notifications_module_nonempty	c|CHECK (btrim(module::text) <> ''::text)
+CONSTRAINT	notifications.chk_notifications_subject_type_nonempty	c|CHECK (btrim(subject_type::text) <> ''::text)
+CONSTRAINT	notifications.notifications_actor_user_id_fkey	f|FOREIGN KEY (actor_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	notifications.notifications_category_not_null	n|NOT NULL category
+CONSTRAINT	notifications.notifications_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	notifications.notifications_event_count_not_null	n|NOT NULL event_count
+CONSTRAINT	notifications.notifications_event_type_not_null	n|NOT NULL event_type
+CONSTRAINT	notifications.notifications_id_not_null	n|NOT NULL id
+CONSTRAINT	notifications.notifications_meta_not_null	n|NOT NULL meta
+CONSTRAINT	notifications.notifications_module_not_null	n|NOT NULL module
+CONSTRAINT	notifications.notifications_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	notifications.notifications_subject_id_not_null	n|NOT NULL subject_id
+CONSTRAINT	notifications.notifications_subject_type_not_null	n|NOT NULL subject_type
+CONSTRAINT	notifications.notifications_title_not_null	n|NOT NULL title
+CONSTRAINT	notifications.notifications_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	notifications.notifications_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	notifications.notifications_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	org_logo.chk_org_logo_bytes_nonempty	c|CHECK (octet_length(bytes) > 0)
 CONSTRAINT	org_logo.chk_org_logo_sha256_len	c|CHECK (octet_length(sha256) = 32)
 CONSTRAINT	org_logo.org_logo_bytes_not_null	n|NOT NULL bytes
@@ -1372,6 +1721,7 @@ CONSTRAINT	organization_staff.organization_staff_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	organization_staff.organization_staff_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	organization_staff.organization_staff_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	organizations.chk_organizations_answers_object	c|CHECK (jsonb_typeof(answers) = 'object'::text)
+CONSTRAINT	organizations.fk_organizations_form_version_id	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE RESTRICT
 CONSTRAINT	organizations.fk_organizations_region_id	f|FOREIGN KEY (region_id) REFERENCES app.regions(region_id) ON DELETE SET NULL
 CONSTRAINT	organizations.organizations_answers_not_null	n|NOT NULL answers
 CONSTRAINT	organizations.organizations_created_at_not_null	n|NOT NULL created_at
@@ -1710,6 +2060,39 @@ CONSTRAINT	products.products_translation_key_key	u|UNIQUE (translation_key)
 CONSTRAINT	products.products_translation_key_not_null	n|NOT NULL translation_key
 CONSTRAINT	products.products_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	products.products_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	reference_dictionaries.chk_reference_dictionaries_code_format	c|CHECK (code::text ~ '^[a-z0-9][a-z0-9_-]{0,63}$'::text)
+CONSTRAINT	reference_dictionaries.chk_reference_dictionaries_sort_mode	c|CHECK (sort_mode::text = ANY (ARRAY['alphabetical'::character varying, 'manual'::character varying]::text[]))
+CONSTRAINT	reference_dictionaries.chk_reference_dictionaries_structure_type	c|CHECK (structure_type::text = ANY (ARRAY['flat'::character varying, 'tree'::character varying]::text[]))
+CONSTRAINT	reference_dictionaries.chk_reference_dictionaries_translations_object	c|CHECK (jsonb_typeof(translations) = 'object'::text)
+CONSTRAINT	reference_dictionaries.reference_dictionaries_code_not_null	n|NOT NULL code
+CONSTRAINT	reference_dictionaries.reference_dictionaries_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	reference_dictionaries.reference_dictionaries_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	reference_dictionaries.reference_dictionaries_dictionary_id_not_null	n|NOT NULL dictionary_id
+CONSTRAINT	reference_dictionaries.reference_dictionaries_is_active_not_null	n|NOT NULL is_active
+CONSTRAINT	reference_dictionaries.reference_dictionaries_is_system_not_null	n|NOT NULL is_system
+CONSTRAINT	reference_dictionaries.reference_dictionaries_owner_id_fkey	f|FOREIGN KEY (owner_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	reference_dictionaries.reference_dictionaries_pkey	p|PRIMARY KEY (dictionary_id)
+CONSTRAINT	reference_dictionaries.reference_dictionaries_sort_mode_not_null	n|NOT NULL sort_mode
+CONSTRAINT	reference_dictionaries.reference_dictionaries_structure_type_not_null	n|NOT NULL structure_type
+CONSTRAINT	reference_dictionaries.reference_dictionaries_translations_not_null	n|NOT NULL translations
+CONSTRAINT	reference_dictionaries.reference_dictionaries_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	reference_dictionaries.reference_dictionaries_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	reference_dictionaries.uq_reference_dictionaries_code	u|UNIQUE (code)
+CONSTRAINT	reference_dictionary_items.chk_reference_dictionary_items_code_format	c|CHECK (code::text ~ '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$'::text)
+CONSTRAINT	reference_dictionary_items.chk_reference_dictionary_items_no_self_parent	c|CHECK (parent_item_id IS NULL OR parent_item_id <> item_id)
+CONSTRAINT	reference_dictionary_items.chk_reference_dictionary_items_translations_object	c|CHECK (jsonb_typeof(translations) = 'object'::text)
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_code_not_null	n|NOT NULL code
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_dictionary_id_fkey	f|FOREIGN KEY (dictionary_id) REFERENCES app.reference_dictionaries(dictionary_id) ON DELETE CASCADE
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_dictionary_id_not_null	n|NOT NULL dictionary_id
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_is_active_not_null	n|NOT NULL is_active
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_item_id_not_null	n|NOT NULL item_id
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_parent_item_id_fkey	f|FOREIGN KEY (parent_item_id) REFERENCES app.reference_dictionary_items(item_id) ON DELETE RESTRICT
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_pkey	p|PRIMARY KEY (item_id)
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_sort_order_not_null	n|NOT NULL sort_order
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_translations_not_null	n|NOT NULL translations
+CONSTRAINT	reference_dictionary_items.reference_dictionary_items_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	reference_dictionary_items.uq_reference_dictionary_items_code	u|UNIQUE (dictionary_id, code)
 CONSTRAINT	regions.regions_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	regions.regions_pkey	p|PRIMARY KEY (region_id)
 CONSTRAINT	regions.regions_region_id_not_null	n|NOT NULL region_id
@@ -1796,6 +2179,7 @@ CONSTRAINT	service_requests.service_requests_created_by_not_null	n|NOT NULL crea
 CONSTRAINT	service_requests.service_requests_form_version_id_fkey	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE RESTRICT
 CONSTRAINT	service_requests.service_requests_form_version_id_not_null	n|NOT NULL form_version_id
 CONSTRAINT	service_requests.service_requests_id_not_null	n|NOT NULL id
+CONSTRAINT	service_requests.service_requests_kb_article_id_fkey	f|FOREIGN KEY (kb_article_id) REFERENCES app.kb_articles(id) ON DELETE SET NULL
 CONSTRAINT	service_requests.service_requests_object_version_not_null	n|NOT NULL object_version
 CONSTRAINT	service_requests.service_requests_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	service_requests.service_requests_request_number_not_null	n|NOT NULL request_number
@@ -1834,20 +2218,40 @@ CONSTRAINT	service_users.service_users_service_id_not_null	n|NOT NULL service_id
 CONSTRAINT	service_users.service_users_service_id_user_id_role_type_key	u|UNIQUE (service_id, user_id, role_type)
 CONSTRAINT	service_users.service_users_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	service_users.service_users_user_id_not_null	n|NOT NULL user_id
-CONSTRAINT	services.chk_services_pause_reason	c|CHECK (operational_status = 'paused'::app.service_operational_status AND pause_reason IS NOT NULL OR operational_status <> 'paused'::app.service_operational_status AND pause_reason IS NULL)
-CONSTRAINT	services.services_catalog_visible_not_null	n|NOT NULL catalog_visible
 CONSTRAINT	services.services_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	services.services_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id)
 CONSTRAINT	services.services_created_by_not_null	n|NOT NULL created_by
 CONSTRAINT	services.services_id_not_null	n|NOT NULL id
 CONSTRAINT	services.services_modified_by_fkey	f|FOREIGN KEY (modified_by) REFERENCES app.users(user_id)
-CONSTRAINT	services.services_operational_status_not_null	n|NOT NULL operational_status
 CONSTRAINT	services.services_owner_user_id_fkey	f|FOREIGN KEY (owner_user_id) REFERENCES app.users(user_id) ON DELETE RESTRICT
 CONSTRAINT	services.services_owner_user_id_not_null	n|NOT NULL owner_user_id
 CONSTRAINT	services.services_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	services.services_service_id_not_null	n|NOT NULL service_id
+CONSTRAINT	services.services_status_not_null	n|NOT NULL status
 CONSTRAINT	services.services_translation_key_not_null	n|NOT NULL translation_key
 CONSTRAINT	services.uq_services_translation_key	u|UNIQUE (translation_key)
+CONSTRAINT	user_notification_channels.chk_user_notification_channels_config_object	c|CHECK (jsonb_typeof(config) = 'object'::text AND octet_length(config::text) <= 4096)
+CONSTRAINT	user_notification_channels.chk_user_notification_channels_secret_scope	c|CHECK (channel_type = 'webhook'::app.notification_channel_type OR secret_value IS NULL)
+CONSTRAINT	user_notification_channels.uq_user_notification_channels_user_channel	u|UNIQUE (user_id, channel_type)
+CONSTRAINT	user_notification_channels.user_notification_channels_channel_type_not_null	n|NOT NULL channel_type
+CONSTRAINT	user_notification_channels.user_notification_channels_config_not_null	n|NOT NULL config
+CONSTRAINT	user_notification_channels.user_notification_channels_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	user_notification_channels.user_notification_channels_enabled_not_null	n|NOT NULL enabled
+CONSTRAINT	user_notification_channels.user_notification_channels_id_not_null	n|NOT NULL id
+CONSTRAINT	user_notification_channels.user_notification_channels_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	user_notification_channels.user_notification_channels_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	user_notification_channels.user_notification_channels_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	user_notification_channels.user_notification_channels_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	user_notification_mutes.chk_user_notification_mutes_subject_type	c|CHECK (btrim(subject_type::text) <> ''::text)
+CONSTRAINT	user_notification_mutes.uq_user_notification_mutes_target	u|UNIQUE (user_id, subject_type, subject_id)
+CONSTRAINT	user_notification_mutes.user_notification_mutes_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	user_notification_mutes.user_notification_mutes_id_not_null	n|NOT NULL id
+CONSTRAINT	user_notification_mutes.user_notification_mutes_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	user_notification_mutes.user_notification_mutes_subject_id_not_null	n|NOT NULL subject_id
+CONSTRAINT	user_notification_mutes.user_notification_mutes_subject_title_not_null	n|NOT NULL subject_title
+CONSTRAINT	user_notification_mutes.user_notification_mutes_subject_type_not_null	n|NOT NULL subject_type
+CONSTRAINT	user_notification_mutes.user_notification_mutes_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
+CONSTRAINT	user_notification_mutes.user_notification_mutes_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	users.chk_users_system_no_expires_at	c|CHECK (account_type <> 'system'::app.account_type OR expires_at IS NULL)
 CONSTRAINT	users.fk_users_location_region_id	f|FOREIGN KEY (location_id) REFERENCES app.regions(region_id) ON DELETE SET NULL
 CONSTRAINT	users.unique_user_name	u|UNIQUE (username)
@@ -1867,9 +2271,11 @@ CONSTRAINT	users_bot_profiles.users_bot_profiles_updated_by_fkey	f|FOREIGN KEY (
 CONSTRAINT	users_bot_profiles.users_bot_profiles_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	users_bot_profiles.users_bot_profiles_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	users_standard_profiles.chk_users_standard_profiles_manager_not_self	c|CHECK (manager_user_id IS NULL OR manager_user_id <> user_id)
+CONSTRAINT	users_standard_profiles.fk_users_standard_profiles_form_version_id	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE RESTRICT
 CONSTRAINT	users_standard_profiles.fk_users_standard_profiles_manager	f|FOREIGN KEY (manager_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
 CONSTRAINT	users_standard_profiles.unique_users_standard_profile_email	u|UNIQUE (email)
 CONSTRAINT	users_standard_profiles.unique_users_standard_profile_mobile_phone	u|UNIQUE (mobile_phone)
+CONSTRAINT	users_standard_profiles.users_standard_profiles_answers_not_null	n|NOT NULL answers
 CONSTRAINT	users_standard_profiles.users_standard_profiles_first_name_not_null	n|NOT NULL first_name
 CONSTRAINT	users_standard_profiles.users_standard_profiles_is_staff_not_null	n|NOT NULL is_staff
 CONSTRAINT	users_standard_profiles.users_standard_profiles_last_name_not_null	n|NOT NULL last_name
@@ -1877,6 +2283,16 @@ CONSTRAINT	users_standard_profiles.users_standard_profiles_pkey	p|PRIMARY KEY (u
 CONSTRAINT	users_standard_profiles.users_standard_profiles_preferences_not_null	n|NOT NULL preferences
 CONSTRAINT	users_standard_profiles.users_standard_profiles_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	users_standard_profiles.users_standard_profiles_user_id_not_null	n|NOT NULL user_id
+CONSTRAINT	webhook_log.chk_webhook_log_http_status_code	c|CHECK (http_status_code IS NULL OR http_status_code >= 100 AND http_status_code <= 599)
+CONSTRAINT	webhook_log.chk_webhook_log_status	c|CHECK (status::text = ANY (ARRAY['sent'::character varying, 'failed'::character varying]::text[]))
+CONSTRAINT	webhook_log.uq_webhook_log_idempotency	u|UNIQUE (idempotency_key)
+CONSTRAINT	webhook_log.webhook_log_bot_user_id_fkey	f|FOREIGN KEY (bot_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	webhook_log.webhook_log_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	webhook_log.webhook_log_id_not_null	n|NOT NULL id
+CONSTRAINT	webhook_log.webhook_log_idempotency_key_not_null	n|NOT NULL idempotency_key
+CONSTRAINT	webhook_log.webhook_log_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	webhook_log.webhook_log_status_not_null	n|NOT NULL status
+CONSTRAINT	webhook_log.webhook_log_target_url_not_null	n|NOT NULL target_url
 CONSTRAINT	work_item_form_catalog_translations.chk_wif_catalog_tr_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
 CONSTRAINT	work_item_form_catalog_translations.uq_wif_catalog_tr_one_per_lang	u|UNIQUE (form_id, language_code)
 CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translations_created_at_not_null	n|NOT NULL created_at
@@ -1890,6 +2306,15 @@ CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translatio
 CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translations_translation_id_not_null	n|NOT NULL translation_id
 CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translations_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translations_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	work_item_form_version_dictionaries.chk_wif_version_dictionaries_binding_mode	c|CHECK (binding_mode::text = ANY (ARRAY['linked'::character varying, 'snapshot'::character varying]::text[]))
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_binding_mode_not_null	n|NOT NULL binding_mode
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_dictionary_id_fkey	f|FOREIGN KEY (dictionary_id) REFERENCES app.reference_dictionaries(dictionary_id) ON DELETE RESTRICT
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_dictionary_id_not_null	n|NOT NULL dictionary_id
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_field_key_not_null	n|NOT NULL field_key
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_form_version_id_fkey	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE CASCADE
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_form_version_id_not_null	n|NOT NULL form_version_id
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_multiple_not_null	n|NOT NULL multiple
+CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionaries_pkey	p|PRIMARY KEY (form_version_id, field_key)
 CONSTRAINT	work_item_form_versions.chk_wit_versions_definition_object	c|CHECK (jsonb_typeof(definition) = 'object'::text)
 CONSTRAINT	work_item_form_versions.chk_wit_versions_number_positive	c|CHECK (version_number >= 1)
 CONSTRAINT	work_item_form_versions.chk_wit_versions_publish_stamp	c|CHECK (status = 'draft'::app.work_item_form_version_status AND published_at IS NULL OR status <> 'draft'::app.work_item_form_version_status AND published_at IS NOT NULL)
@@ -1908,12 +2333,14 @@ CONSTRAINT	work_item_form_versions.work_item_form_versions_updated_at_not_null	n
 CONSTRAINT	work_item_form_versions.work_item_form_versions_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id) ON DELETE SET NULL
 CONSTRAINT	work_item_form_versions.work_item_form_versions_version_number_not_null	n|NOT NULL version_number
 CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_order_positive	c|CHECK (catalog_order >= 0)
-CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_service_kind	c|CHECK (service_id IS NULL OR work_item_kind = 'service_request'::app.work_item_kind)
+CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_service_kind	c|CHECK (service_id IS NULL OR work_item_kind::text = 'service_request'::text)
+CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_status	c|CHECK (catalog_status = 'draft'::app.work_item_form_catalog_status OR service_id IS NOT NULL AND (catalog_status <> 'active'::app.work_item_form_catalog_status OR current_version_id IS NOT NULL))
+CONSTRAINT	work_item_forms.chk_work_item_forms_kind_format	c|CHECK (work_item_kind::text ~ '^[a-z][a-z0-9_]{0,63}$'::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_name_not_blank	c|CHECK (btrim(name::text) <> ''::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_region_kind	c|CHECK (work_item_kind::text = 'organization'::text AND region_id IS NOT NULL OR work_item_kind::text <> 'organization'::text AND region_id IS NULL)
 CONSTRAINT	work_item_forms.fk_work_item_forms_region_id	f|FOREIGN KEY (region_id) REFERENCES app.regions(region_id) ON DELETE RESTRICT
 CONSTRAINT	work_item_forms.work_item_forms_catalog_order_not_null	n|NOT NULL catalog_order
-CONSTRAINT	work_item_forms.work_item_forms_catalog_visible_not_null	n|NOT NULL catalog_visible
+CONSTRAINT	work_item_forms.work_item_forms_catalog_status_not_null	n|NOT NULL catalog_status
 CONSTRAINT	work_item_forms.work_item_forms_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	work_item_forms.work_item_forms_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE RESTRICT
 CONSTRAINT	work_item_forms.work_item_forms_created_by_not_null	n|NOT NULL created_by
@@ -1960,6 +2387,12 @@ ENUM	activity_manual_task_pause_reason	awaiting_requester,awaiting_third_party,a
 ENUM	activity_manual_task_status	new,in_progress,paused,complete
 ENUM	activity_parent_kind	service_order,service_request,process
 ENUM	app_countries	russia,kazakhstan
+ENUM	comm_call_participant_state	invited,ringing,joined,left,declined
+ENUM	comm_call_status	ringing,active,ended,missed,cancelled
+ENUM	comm_channel_visibility	entity_bound,public,private,direct
+ENUM	comm_conversation_kind	entity,channel,direct
+ENUM	comm_member_role	owner,admin,member
+ENUM	comm_message_kind	user,system,call_event
 ENUM	environment_type	production,dev,test,all
 ENUM	event_outbox_status	pending,processing,failed
 ENUM	event_type_status	active,deprecated,retired
@@ -1974,6 +2407,8 @@ ENUM	kb_history_operation	create,read,update,delete
 ENUM	kb_history_scope_kind	tree,folder,article
 ENUM	kb_node_type	folder,article
 ENUM	kb_tree_status	draft,active,hidden,archived
+ENUM	notification_category	assigned_to_me,my_requests,mentions_and_replies,watched_items,team_queue
+ENUM	notification_channel_type	in_app,email,webhook
 ENUM	organization_status	active,inactive,suspended
 ENUM	process_instance_status	running,completed,cancelled
 ENUM	process_token_state	ready,waiting,completed,cancelled,incident
@@ -1985,17 +2420,16 @@ ENUM	product_status	draft,active,on hold,discontinued
 ENUM	product_user_role	owner,specialist,technical_owner,commercial_owner
 ENUM	section_status	draft,active,archived,disabled,suspended
 ENUM	service_group_role	support_tier1,support_tier2,support_tier3
-ENUM	service_operational_status	available,planned_maintenance,emergency_maintenance,paused
-ENUM	service_pause_reason	business,security,other
+ENUM	service_status	draft,active,planned_maintenance,emergency_maintenance,archived
 ENUM	service_user_role	technical_owner,dispatcher
 ENUM	system_language_code	english,russian
 ENUM	timezones	GMT-12,GMT-11,GMT-10,GMT-9,GMT-8,GMT-7,GMT-6,GMT-5,GMT-4,GMT-3,GMT-2,GMT-1,GMT,GMT+1,GMT+2,GMT+3,GMT+4,GMT+5,GMT+6,GMT+7,GMT+8,GMT+9,GMT+10,GMT+11,GMT+12,GMT+13,GMT+14
 ENUM	work_item_approval_status	not_required,pending,approved,auto_approved,rejected,auto_rejected,cancelled
 ENUM	work_item_channel	portal,email,api,agent
+ENUM	work_item_form_catalog_status	draft,active,on hold,discontinued
 ENUM	work_item_form_version_status	draft,active,retired
 ENUM	work_item_history_event_type	created,updated,status_changed,assigned_group,assigned_to,assigned_watcher,added_worknotes,updated_priority,approved,rejected,cancelled,resolved,complete
 ENUM	work_item_impact	low,medium,high,critical
-ENUM	work_item_kind	service_request,incident,problem,change,release,organization
 ENUM	work_item_pause_reason	awaiting_requester,awaiting_third_party,scheduled,other
 ENUM	work_item_priority	low,medium,high,critical
 ENUM	work_item_status	new,in_progress,paused,resolved,reopened,closed,cancelled,failed
@@ -2010,6 +2444,7 @@ FUNCTION	notify_event_outbox()	trigger|b0a2a26bcf76321a7e6c84a95170eec4
 FUNCTION	notify_worker_new_job()	trigger|254fb81b123f0003342333421aebd315
 FUNCTION	prevent_process_procedure_deletion()	trigger|f988d66dbcb802b42d917553abda73b6
 FUNCTION	prevent_system_group_deletion()	trigger|515a89013a738f748fe492fa4c6b5736
+FUNCTION	prevent_system_notification_template_deletion()	trigger|d1e3dd0dd847ed075f9f728eaffc986f
 FUNCTION	prevent_system_organization_deletion()	trigger|e762b3bdc903da2d2df3b3034e8efcee
 FUNCTION	prevent_system_participant_deletion()	trigger|cb14af8d1431bc06b2e3495076eb2c2d
 FUNCTION	set_migration_output_summary(p_migration_id text, p_summary text)	void|c0d1d7f9eb455c54cbaa389dce21896e
@@ -2026,7 +2461,7 @@ FUNCTION	tgr_event_types_guard_delete()	trigger|7781a64fbb8c017f77c50be9345565c4
 FUNCTION	tgr_frozen_version_immutable()	trigger|859204152704c234b0fbd0980d81f387
 FUNCTION	tgr_group_members_enforce_max_members()	trigger|a3aff0712574b25c714afd5fce1129d5
 FUNCTION	tgr_instance_one_row_only()	trigger|6df201c57afdefad1b27d613ddf76333
-FUNCTION	tgr_instance_protect_instance_id()	trigger|27e37c86feb40ca9350395faf5dfed9b
+FUNCTION	tgr_instance_protect_instance_id()	trigger|89bd2f45464ea040be525f18f685870c
 FUNCTION	tgr_kb_article_placements_no_orphan()	trigger|7c4611e0873f7451f516f6c7b9a7274a
 FUNCTION	tgr_kb_article_placements_validate_tree()	trigger|1d977742a81eb7f8908bfcf82611928f
 FUNCTION	tgr_kb_articles_assign_short_id()	trigger|834d0daaed8d3909599374b80253a767
@@ -2040,15 +2475,17 @@ FUNCTION	tgr_process_tokens_guard_insert()	trigger|4efecb850b52e08ac432910e0d54c
 FUNCTION	tgr_process_tokens_guard_update()	trigger|31c046f90216f3ecf0abdb50b7610fe7
 FUNCTION	tgr_process_tokens_notify()	trigger|5ea948f680756370d58f51010ed22ff4
 FUNCTION	tgr_processes_validate_current_version()	trigger|2c83ec29332ab0c72ff363299e8cbb5e
+FUNCTION	tgr_section_services_demote_service_status()	trigger|b5cf1922448f86dae3be1e1f31b9f17e
 FUNCTION	tgr_service_orders_assign_number()	trigger|3dbd87b554653cec499709bda2fb86f8
 FUNCTION	tgr_service_requests_answer_lengths()	trigger|32c6a2ea2d69ca01834a63cdfec0c9d5
-FUNCTION	tgr_service_requests_assign_number()	trigger|f8868bbe1f5ced1c7cb08aad7d6f9e2a
+FUNCTION	tgr_service_requests_assign_number()	trigger|069a3e938a0ec695995b186c3c492183
 FUNCTION	tgr_service_requests_stamp_immutable()	trigger|f989d5bc40be39b1addf09098d644d24
 FUNCTION	tgr_set_updated_at()	trigger|3b3e675e081055fa5fcf69251b0f0ef6
 FUNCTION	tgr_users_bot_profiles_org_sync()	trigger|fbbbe7c25377f59458b60f53a47c85bd
 FUNCTION	tgr_users_reattribute_completed_activities()	trigger|d94a161366a00ff1b3c0ccaafe4595a0
 FUNCTION	tgr_users_standard_profiles_manager_no_cycle()	trigger|a4fa4da2b432ed18014fe4a6bea09e47
 FUNCTION	tgr_users_standard_profiles_staff_mirror()	trigger|dffc2bc2138b3697d1fd4a14b0f181f1
+FUNCTION	tgr_work_item_forms_demote_catalog_status()	trigger|abb8675e7073013af7a38f436054ad76
 FUNCTION	tgr_work_item_forms_validate_current_version()	trigger|c867ed0ab2ef64d5509580d133eb904d
 FUNCTION	update_event_outbox_updated_at()	trigger|885263fde1e352ff837302bec9ac29d2
 FUNCTION	update_updated_at_column()	trigger|885263fde1e352ff837302bec9ac29d2
@@ -2056,7 +2493,6 @@ FUNCTION	update_worker_jobs_updated_at()	trigger|885263fde1e352ff837302bec9ac29d
 FUNCTION	validate_kb_translation_language_code()	trigger|3fe862c09f6426753e40fcc11e320d03
 FUNCTION	validate_module_allowed_languages()	trigger|09591d6a96e7cf8f42e1e6d3c23e9b27
 FUNCTION	validate_regional_settings()	trigger|5148dfd7435b45ae0146ee46eaecc3df
-FUNCTION	work_item_id_prefix(kind app.work_item_kind)	text|2061adff3bc734151a5c7854637715b6
 INDEX	activity_acceptances.activity_acceptances_pkey	CREATE UNIQUE INDEX activity_acceptances_pkey ON app.activity_acceptances USING btree (id)
 INDEX	activity_acceptances.idx_activity_acceptances_assignee_open	CREATE INDEX idx_activity_acceptances_assignee_open ON app.activity_acceptances USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
 INDEX	activity_acceptances.idx_activity_acceptances_group_open	CREATE INDEX idx_activity_acceptances_group_open ON app.activity_acceptances USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
@@ -2099,8 +2535,27 @@ INDEX	catalog_sections.catalog_sections_pkey	CREATE UNIQUE INDEX catalog_section
 INDEX	catalog_sections.idx_catalog_sections_order	CREATE INDEX idx_catalog_sections_order ON app.catalog_sections USING btree ("order")
 INDEX	catalog_sections.idx_catalog_sections_parent	CREATE INDEX idx_catalog_sections_parent ON app.catalog_sections USING btree (parent_id)
 INDEX	catalog_sections.idx_catalog_sections_status	CREATE INDEX idx_catalog_sections_status ON app.catalog_sections USING btree (status)
+INDEX	comm_call_participants.comm_call_participants_pkey	CREATE UNIQUE INDEX comm_call_participants_pkey ON app.comm_call_participants USING btree (call_id, user_id)
+INDEX	comm_call_participants.idx_comm_call_participants_user	CREATE INDEX idx_comm_call_participants_user ON app.comm_call_participants USING btree (user_id, updated_at DESC)
+INDEX	comm_calls.comm_calls_pkey	CREATE UNIQUE INDEX comm_calls_pkey ON app.comm_calls USING btree (id)
+INDEX	comm_calls.idx_comm_calls_conversation_started	CREATE INDEX idx_comm_calls_conversation_started ON app.comm_calls USING btree (conversation_id, started_at DESC)
+INDEX	comm_conversation_members.comm_conversation_members_pkey	CREATE UNIQUE INDEX comm_conversation_members_pkey ON app.comm_conversation_members USING btree (conversation_id, user_id)
+INDEX	comm_conversation_members.idx_comm_conversation_members_user	CREATE INDEX idx_comm_conversation_members_user ON app.comm_conversation_members USING btree (user_id, updated_at DESC)
+INDEX	comm_conversations.comm_conversations_pkey	CREATE UNIQUE INDEX comm_conversations_pkey ON app.comm_conversations USING btree (id)
+INDEX	comm_conversations.idx_comm_conversations_entity	CREATE INDEX idx_comm_conversations_entity ON app.comm_conversations USING btree (entity_type, entity_id) WHERE (kind = 'entity'::app.comm_conversation_kind)
+INDEX	comm_conversations.idx_comm_conversations_last_message	CREATE INDEX idx_comm_conversations_last_message ON app.comm_conversations USING btree (last_message_at DESC NULLS LAST, created_at DESC)
+INDEX	comm_conversations.uq_comm_conversations_direct_pair	CREATE UNIQUE INDEX uq_comm_conversations_direct_pair ON app.comm_conversations USING btree (direct_pair_key)
+INDEX	comm_conversations.uq_comm_conversations_entity	CREATE UNIQUE INDEX uq_comm_conversations_entity ON app.comm_conversations USING btree (entity_type, entity_id, channel_key)
+INDEX	comm_conversations.uq_comm_conversations_slug	CREATE UNIQUE INDEX uq_comm_conversations_slug ON app.comm_conversations USING btree (slug)
+INDEX	comm_message_reactions.comm_message_reactions_pkey	CREATE UNIQUE INDEX comm_message_reactions_pkey ON app.comm_message_reactions USING btree (message_id, user_id, emoji)
+INDEX	comm_message_reactions.idx_comm_message_reactions_user	CREATE INDEX idx_comm_message_reactions_user ON app.comm_message_reactions USING btree (user_id)
+INDEX	comm_messages.comm_messages_pkey	CREATE UNIQUE INDEX comm_messages_pkey ON app.comm_messages USING btree (id)
+INDEX	comm_messages.idx_comm_messages_conversation_created	CREATE INDEX idx_comm_messages_conversation_created ON app.comm_messages USING btree (conversation_id, created_at DESC, id DESC)
+INDEX	comm_messages.idx_comm_messages_pinned	CREATE INDEX idx_comm_messages_pinned ON app.comm_messages USING btree (conversation_id, pinned_at DESC) WHERE ((pinned_at IS NOT NULL) AND (deleted_at IS NULL))
+INDEX	comm_messages.idx_comm_messages_thread_root	CREATE INDEX idx_comm_messages_thread_root ON app.comm_messages USING btree (thread_root_id, created_at, id) WHERE (thread_root_id IS NOT NULL)
 INDEX	currencies.currencies_pkey	CREATE UNIQUE INDEX currencies_pkey ON app.currencies USING btree (code)
 INDEX	email_log.email_log_pkey	CREATE UNIQUE INDEX email_log_pkey ON app.email_log USING btree (id)
+INDEX	email_log.idx_email_log_created_at	CREATE INDEX idx_email_log_created_at ON app.email_log USING btree (created_at)
 INDEX	email_log.uq_email_log_idempotency	CREATE UNIQUE INDEX uq_email_log_idempotency ON app.email_log USING btree (idempotency_key)
 INDEX	entity_acl.entity_acl_pkey	CREATE UNIQUE INDEX entity_acl_pkey ON app.entity_acl USING btree (id)
 INDEX	entity_acl.idx_entity_acl_entity	CREATE INDEX idx_entity_acl_entity ON app.entity_acl USING btree (entity_type, entity_id)
@@ -2183,6 +2638,10 @@ INDEX	kb_nodes.idx_kb_nodes_tree_id	CREATE INDEX idx_kb_nodes_tree_id ON app.kb_
 INDEX	kb_nodes.idx_kb_nodes_tree_parent	CREATE INDEX idx_kb_nodes_tree_parent ON app.kb_nodes USING btree (tree_id, parent_id)
 INDEX	kb_nodes.kb_nodes_pkey	CREATE UNIQUE INDEX kb_nodes_pkey ON app.kb_nodes USING btree (id)
 INDEX	kb_nodes.uq_kb_nodes_short_id	CREATE UNIQUE INDEX uq_kb_nodes_short_id ON app.kb_nodes USING btree (short_id)
+INDEX	kb_subscriptions.idx_kb_subscriptions_scope	CREATE INDEX idx_kb_subscriptions_scope ON app.kb_subscriptions USING btree (scope_type, scope_id)
+INDEX	kb_subscriptions.idx_kb_subscriptions_tree_user	CREATE INDEX idx_kb_subscriptions_tree_user ON app.kb_subscriptions USING btree (tree_id, user_id)
+INDEX	kb_subscriptions.kb_subscriptions_pkey	CREATE UNIQUE INDEX kb_subscriptions_pkey ON app.kb_subscriptions USING btree (id)
+INDEX	kb_subscriptions.uq_kb_subscriptions_user_scope	CREATE UNIQUE INDEX uq_kb_subscriptions_user_scope ON app.kb_subscriptions USING btree (user_id, scope_type, scope_id)
 INDEX	kb_tree_translations.idx_kb_tree_translations_language_code	CREATE INDEX idx_kb_tree_translations_language_code ON app.kb_tree_translations USING btree (language_code)
 INDEX	kb_tree_translations.kb_tree_translations_pkey	CREATE UNIQUE INDEX kb_tree_translations_pkey ON app.kb_tree_translations USING btree (translation_id)
 INDEX	kb_tree_translations.uq_kb_tree_translations_lang	CREATE UNIQUE INDEX uq_kb_tree_translations_lang ON app.kb_tree_translations USING btree (tree_id, language_code)
@@ -2193,11 +2652,21 @@ INDEX	kb_trees.kb_trees_pkey	CREATE UNIQUE INDEX kb_trees_pkey ON app.kb_trees U
 INDEX	kb_user_tree_shelf.idx_kb_user_tree_shelf_tree_id	CREATE INDEX idx_kb_user_tree_shelf_tree_id ON app.kb_user_tree_shelf USING btree (tree_id)
 INDEX	kb_user_tree_shelf.idx_kb_user_tree_shelf_user_order	CREATE INDEX idx_kb_user_tree_shelf_user_order ON app.kb_user_tree_shelf USING btree (user_id, shelf_order)
 INDEX	kb_user_tree_shelf.kb_user_tree_shelf_pkey	CREATE UNIQUE INDEX kb_user_tree_shelf_pkey ON app.kb_user_tree_shelf USING btree (user_id, tree_id)
+INDEX	notification_dispatch_receipts.idx_notification_dispatch_receipts_created_at	CREATE INDEX idx_notification_dispatch_receipts_created_at ON app.notification_dispatch_receipts USING btree (created_at)
+INDEX	notification_dispatch_receipts.notification_dispatch_receipts_pkey	CREATE UNIQUE INDEX notification_dispatch_receipts_pkey ON app.notification_dispatch_receipts USING btree (event_id, user_id)
+INDEX	notification_templates.notification_templates_pkey	CREATE UNIQUE INDEX notification_templates_pkey ON app.notification_templates USING btree (template_key)
+INDEX	notifications.idx_notifications_created_at	CREATE INDEX idx_notifications_created_at ON app.notifications USING btree (created_at)
+INDEX	notifications.idx_notifications_read_at	CREATE INDEX idx_notifications_read_at ON app.notifications USING btree (read_at) WHERE (read_at IS NOT NULL)
+INDEX	notifications.idx_notifications_user_created	CREATE INDEX idx_notifications_user_created ON app.notifications USING btree (user_id, created_at DESC, id DESC)
+INDEX	notifications.idx_notifications_user_subject_unread	CREATE INDEX idx_notifications_user_subject_unread ON app.notifications USING btree (user_id, subject_type, subject_id) WHERE (read_at IS NULL)
+INDEX	notifications.idx_notifications_user_unread	CREATE INDEX idx_notifications_user_unread ON app.notifications USING btree (user_id, created_at DESC) WHERE (read_at IS NULL)
+INDEX	notifications.notifications_pkey	CREATE UNIQUE INDEX notifications_pkey ON app.notifications USING btree (id)
 INDEX	org_logo.org_logo_pkey	CREATE UNIQUE INDEX org_logo_pkey ON app.org_logo USING btree (id)
 INDEX	organization_staff.idx_organization_staff_org_id	CREATE INDEX idx_organization_staff_org_id ON app.organization_staff USING btree (org_id)
 INDEX	organization_staff.organization_staff_org_user_unique	CREATE UNIQUE INDEX organization_staff_org_user_unique ON app.organization_staff USING btree (org_id, user_id)
 INDEX	organization_staff.organization_staff_pkey	CREATE UNIQUE INDEX organization_staff_pkey ON app.organization_staff USING btree (id)
 INDEX	organization_staff.uq_organization_staff_user	CREATE UNIQUE INDEX uq_organization_staff_user ON app.organization_staff USING btree (user_id)
+INDEX	organizations.idx_organizations_form_version_id	CREATE INDEX idx_organizations_form_version_id ON app.organizations USING btree (form_version_id)
 INDEX	organizations.idx_organizations_org_name_trgm	CREATE INDEX idx_organizations_org_name_trgm ON app.organizations USING gin (org_name gin_trgm_ops)
 INDEX	organizations.idx_organizations_region_id	CREATE INDEX idx_organizations_region_id ON app.organizations USING btree (region_id)
 INDEX	organizations.organizations_pkey	CREATE UNIQUE INDEX organizations_pkey ON app.organizations USING btree (org_id)
@@ -2294,6 +2763,14 @@ INDEX	products.idx_products_translation_key	CREATE INDEX idx_products_translatio
 INDEX	products.products_pkey	CREATE UNIQUE INDEX products_pkey ON app.products USING btree (product_id)
 INDEX	products.products_product_code_key	CREATE UNIQUE INDEX products_product_code_key ON app.products USING btree (product_code)
 INDEX	products.products_translation_key_key	CREATE UNIQUE INDEX products_translation_key_key ON app.products USING btree (translation_key)
+INDEX	reference_dictionaries.idx_reference_dictionaries_is_active	CREATE INDEX idx_reference_dictionaries_is_active ON app.reference_dictionaries USING btree (is_active)
+INDEX	reference_dictionaries.idx_reference_dictionaries_owner_id	CREATE INDEX idx_reference_dictionaries_owner_id ON app.reference_dictionaries USING btree (owner_id) WHERE (owner_id IS NOT NULL)
+INDEX	reference_dictionaries.reference_dictionaries_pkey	CREATE UNIQUE INDEX reference_dictionaries_pkey ON app.reference_dictionaries USING btree (dictionary_id)
+INDEX	reference_dictionaries.uq_reference_dictionaries_code	CREATE UNIQUE INDEX uq_reference_dictionaries_code ON app.reference_dictionaries USING btree (code)
+INDEX	reference_dictionary_items.idx_reference_dictionary_items_dict_sort	CREATE INDEX idx_reference_dictionary_items_dict_sort ON app.reference_dictionary_items USING btree (dictionary_id, sort_order, code)
+INDEX	reference_dictionary_items.idx_reference_dictionary_items_parent	CREATE INDEX idx_reference_dictionary_items_parent ON app.reference_dictionary_items USING btree (parent_item_id) WHERE (parent_item_id IS NOT NULL)
+INDEX	reference_dictionary_items.reference_dictionary_items_pkey	CREATE UNIQUE INDEX reference_dictionary_items_pkey ON app.reference_dictionary_items USING btree (item_id)
+INDEX	reference_dictionary_items.uq_reference_dictionary_items_code	CREATE UNIQUE INDEX uq_reference_dictionary_items_code ON app.reference_dictionary_items USING btree (dictionary_id, code)
 INDEX	regions.regions_pkey	CREATE UNIQUE INDEX regions_pkey ON app.regions USING btree (region_id)
 INDEX	regions.regions_region_name_key	CREATE UNIQUE INDEX regions_region_name_key ON app.regions USING btree (region_name)
 INDEX	regions_taxable_categories.idx_regions_taxable_categories_region_id	CREATE INDEX idx_regions_taxable_categories_region_id ON app.regions_taxable_categories USING btree (region_id)
@@ -2338,6 +2815,12 @@ INDEX	services.idx_services_owner_user_id	CREATE INDEX idx_services_owner_user_i
 INDEX	services.services_pkey	CREATE UNIQUE INDEX services_pkey ON app.services USING btree (id)
 INDEX	services.uq_services_id_lower	CREATE UNIQUE INDEX uq_services_id_lower ON app.services USING btree (lower((service_id)::text))
 INDEX	services.uq_services_translation_key	CREATE UNIQUE INDEX uq_services_translation_key ON app.services USING btree (translation_key)
+INDEX	user_notification_channels.idx_user_notification_channels_user	CREATE INDEX idx_user_notification_channels_user ON app.user_notification_channels USING btree (user_id)
+INDEX	user_notification_channels.uq_user_notification_channels_user_channel	CREATE UNIQUE INDEX uq_user_notification_channels_user_channel ON app.user_notification_channels USING btree (user_id, channel_type)
+INDEX	user_notification_channels.user_notification_channels_pkey	CREATE UNIQUE INDEX user_notification_channels_pkey ON app.user_notification_channels USING btree (id)
+INDEX	user_notification_mutes.idx_user_notification_mutes_user	CREATE INDEX idx_user_notification_mutes_user ON app.user_notification_mutes USING btree (user_id, created_at DESC)
+INDEX	user_notification_mutes.uq_user_notification_mutes_target	CREATE UNIQUE INDEX uq_user_notification_mutes_target ON app.user_notification_mutes USING btree (user_id, subject_type, subject_id)
+INDEX	user_notification_mutes.user_notification_mutes_pkey	CREATE UNIQUE INDEX user_notification_mutes_pkey ON app.user_notification_mutes USING btree (id)
 INDEX	users.idx_users_expires_at_active	CREATE INDEX idx_users_expires_at_active ON app.users USING btree (expires_at) WHERE ((account_status = 'active'::app.account_status) AND (expires_at IS NOT NULL))
 INDEX	users.idx_users_id_active	CREATE INDEX idx_users_id_active ON app.users USING btree (user_id, is_active)
 INDEX	users.idx_users_username_trgm	CREATE INDEX idx_users_username_trgm ON app.users USING gin (username gin_trgm_ops)
@@ -2347,26 +2830,33 @@ INDEX	users.users_pkey	CREATE UNIQUE INDEX users_pkey ON app.users USING btree (
 INDEX	users_bot_profiles.idx_users_bot_profiles_accountable_user	CREATE INDEX idx_users_bot_profiles_accountable_user ON app.users_bot_profiles USING btree (accountable_user_id)
 INDEX	users_bot_profiles.users_bot_profiles_pkey	CREATE UNIQUE INDEX users_bot_profiles_pkey ON app.users_bot_profiles USING btree (user_id)
 INDEX	users_standard_profiles.idx_users_standard_profiles_email_trgm	CREATE INDEX idx_users_standard_profiles_email_trgm ON app.users_standard_profiles USING gin (email gin_trgm_ops)
+INDEX	users_standard_profiles.idx_users_standard_profiles_form_version_id	CREATE INDEX idx_users_standard_profiles_form_version_id ON app.users_standard_profiles USING btree (form_version_id)
 INDEX	users_standard_profiles.idx_users_standard_profiles_gender	CREATE INDEX idx_users_standard_profiles_gender ON app.users_standard_profiles USING btree (gender)
 INDEX	users_standard_profiles.idx_users_standard_profiles_manager	CREATE INDEX idx_users_standard_profiles_manager ON app.users_standard_profiles USING btree (manager_user_id) WHERE (manager_user_id IS NOT NULL)
 INDEX	users_standard_profiles.idx_users_standard_profiles_mobile_phone	CREATE INDEX idx_users_standard_profiles_mobile_phone ON app.users_standard_profiles USING btree (mobile_phone)
 INDEX	users_standard_profiles.unique_users_standard_profile_email	CREATE UNIQUE INDEX unique_users_standard_profile_email ON app.users_standard_profiles USING btree (email)
 INDEX	users_standard_profiles.unique_users_standard_profile_mobile_phone	CREATE UNIQUE INDEX unique_users_standard_profile_mobile_phone ON app.users_standard_profiles USING btree (mobile_phone)
 INDEX	users_standard_profiles.users_standard_profiles_pkey	CREATE UNIQUE INDEX users_standard_profiles_pkey ON app.users_standard_profiles USING btree (user_id)
+INDEX	webhook_log.idx_webhook_log_created_at	CREATE INDEX idx_webhook_log_created_at ON app.webhook_log USING btree (created_at)
+INDEX	webhook_log.uq_webhook_log_idempotency	CREATE UNIQUE INDEX uq_webhook_log_idempotency ON app.webhook_log USING btree (idempotency_key)
+INDEX	webhook_log.webhook_log_pkey	CREATE UNIQUE INDEX webhook_log_pkey ON app.webhook_log USING btree (id)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_form	CREATE INDEX idx_work_item_form_catalog_tr_form ON app.work_item_form_catalog_translations USING btree (form_id)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_lang	CREATE INDEX idx_work_item_form_catalog_tr_lang ON app.work_item_form_catalog_translations USING btree (language_code)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_title_trgm	CREATE INDEX idx_work_item_form_catalog_tr_title_trgm ON app.work_item_form_catalog_translations USING gin (lower((title)::text) gin_trgm_ops)
 INDEX	work_item_form_catalog_translations.uq_wif_catalog_tr_one_per_lang	CREATE UNIQUE INDEX uq_wif_catalog_tr_one_per_lang ON app.work_item_form_catalog_translations USING btree (form_id, language_code)
 INDEX	work_item_form_catalog_translations.work_item_form_catalog_translations_pkey	CREATE UNIQUE INDEX work_item_form_catalog_translations_pkey ON app.work_item_form_catalog_translations USING btree (translation_id)
+INDEX	work_item_form_version_dictionaries.idx_wif_version_dictionaries_dict_id	CREATE INDEX idx_wif_version_dictionaries_dict_id ON app.work_item_form_version_dictionaries USING btree (dictionary_id)
+INDEX	work_item_form_version_dictionaries.work_item_form_version_dictionaries_pkey	CREATE UNIQUE INDEX work_item_form_version_dictionaries_pkey ON app.work_item_form_version_dictionaries USING btree (form_version_id, field_key)
 INDEX	work_item_form_versions.idx_wif_versions_form_number	CREATE INDEX idx_wif_versions_form_number ON app.work_item_form_versions USING btree (form_id, version_number DESC)
 INDEX	work_item_form_versions.uq_wit_versions_single_draft	CREATE UNIQUE INDEX uq_wit_versions_single_draft ON app.work_item_form_versions USING btree (form_id) WHERE (status = 'draft'::app.work_item_form_version_status)
 INDEX	work_item_form_versions.uq_work_item_form_versions_number	CREATE UNIQUE INDEX uq_work_item_form_versions_number ON app.work_item_form_versions USING btree (form_id, version_number)
 INDEX	work_item_form_versions.work_item_form_versions_pkey	CREATE UNIQUE INDEX work_item_form_versions_pkey ON app.work_item_form_versions USING btree (id)
 INDEX	work_item_forms.idx_work_item_forms_kind	CREATE INDEX idx_work_item_forms_kind ON app.work_item_forms USING btree (work_item_kind)
 INDEX	work_item_forms.idx_work_item_forms_owner	CREATE INDEX idx_work_item_forms_owner ON app.work_item_forms USING btree (owner_user_id)
-INDEX	work_item_forms.idx_work_item_forms_service_visible_order	CREATE INDEX idx_work_item_forms_service_visible_order ON app.work_item_forms USING btree (service_id, catalog_visible, catalog_order)
+INDEX	work_item_forms.idx_work_item_forms_service_status_order	CREATE INDEX idx_work_item_forms_service_status_order ON app.work_item_forms USING btree (service_id, catalog_status, catalog_order)
 INDEX	work_item_forms.uq_work_item_forms_id_lower	CREATE UNIQUE INDEX uq_work_item_forms_id_lower ON app.work_item_forms USING btree (lower((form_id)::text))
 INDEX	work_item_forms.uq_work_item_forms_region_id	CREATE UNIQUE INDEX uq_work_item_forms_region_id ON app.work_item_forms USING btree (region_id) WHERE (region_id IS NOT NULL)
+INDEX	work_item_forms.uq_work_item_forms_single_user	CREATE UNIQUE INDEX uq_work_item_forms_single_user ON app.work_item_forms USING btree (work_item_kind) WHERE ((work_item_kind)::text = 'user'::text)
 INDEX	work_item_forms.work_item_forms_pkey	CREATE UNIQUE INDEX work_item_forms_pkey ON app.work_item_forms USING btree (id)
 INDEX	work_item_history_events.idx_work_item_history_entity	CREATE INDEX idx_work_item_history_entity ON app.work_item_history_events USING btree (entity_type, entity_id, occurred_at DESC)
 INDEX	work_item_history_events.idx_work_item_history_occurred	CREATE INDEX idx_work_item_history_occurred ON app.work_item_history_events USING btree (occurred_at DESC)
@@ -2424,17 +2914,21 @@ PERMISSION_KEY	adminProducts:module:access	1
 PERMISSION_KEY	adminProducts:settings:access	1
 PERMISSION_KEY	adminProducts:settings:read:all	1
 PERMISSION_KEY	adminProducts:settings:update:all	1
+PERMISSION_KEY	adminReference:dictionaries:change_owner:all	1
+PERMISSION_KEY	adminReference:dictionaries:create:all	1
+PERMISSION_KEY	adminReference:dictionaries:delete:all	1
+PERMISSION_KEY	adminReference:dictionaries:read:all	1
+PERMISSION_KEY	adminReference:dictionaries:read:own	1
+PERMISSION_KEY	adminReference:dictionaries:update:all	1
+PERMISSION_KEY	adminReference:dictionaries:update:own	1
 PERMISSION_KEY	adminReference:module:access	1
 PERMISSION_KEY	adminReference:read:all	1
 PERMISSION_KEY	adminReference:settings:access	1
 PERMISSION_KEY	adminReference:update:all	1
 PERMISSION_KEY	adminServices:items:create:all	1
 PERMISSION_KEY	adminServices:items:delete:all	1
-PERMISSION_KEY	adminServices:items:delete:own	1
 PERMISSION_KEY	adminServices:items:read:all	1
-PERMISSION_KEY	adminServices:items:read:own	1
 PERMISSION_KEY	adminServices:items:update:all	1
-PERMISSION_KEY	adminServices:items:update:own	1
 PERMISSION_KEY	adminServices:module:access	1
 PERMISSION_KEY	adminServices:settings:access	1
 PERMISSION_KEY	adminServices:settings:read:all	1
@@ -2485,7 +2979,6 @@ ROLE_GROUP	role.adminReference.admin	1
 ROLE_GROUP	role.adminReference.auditor	1
 ROLE_GROUP	role.adminReference.editor	1
 ROLE_GROUP	role.adminServices.admin	1
-ROLE_GROUP	role.adminServices.auditor	1
 ROLE_GROUP	role.kb.admin	1
 ROLE_GROUP	role.kb.auditor	1
 ROLE_GROUP	role.referencePricing.admin	1
@@ -2569,6 +3062,8 @@ SETTING_KEY	Application.Notifications.Email|smtp.host|all	false|false|346cd666f1
 SETTING_KEY	Application.Notifications.Email|smtp.port|all	false|false|41d607c5410dd9b4235f86381d618a2e
 SETTING_KEY	Application.Notifications.Email|smtp.tls.mode|all	false|false|83114425d0138943d77a924192fec895
 SETTING_KEY	Application.Notifications.Email|smtp.tls.skip.verify|all	false|false|ab678747d1d8d0bcf93576dfe6bfeede
+SETTING_KEY	Application.Notifications.Webhook|enabled|all	false|false|ab678747d1d8d0bcf93576dfe6bfeede
+SETTING_KEY	Application.Notifications.Webhook|timeout.seconds|all	false|false|32363505c87d886860332b5a80d03acd
 SETTING_KEY	Application.RegionalSettings|allowed.languages|all	true|false|17de12fc7a91e056c1fd823cedbae8ac
 SETTING_KEY	Application.RegionalSettings|current.timezone|all	true|false|b95b3cfc47ec7413597b4e82b2d640dc
 SETTING_KEY	Application.RegionalSettings|default.date.format|all	true|false|00e11405834e32d8ff9f5b088fd69ff5
@@ -2629,6 +3124,10 @@ SETTING_KEY	Application.System.Modules|reports.module.enabled|all	true|false|ab6
 SETTING_KEY	Application.System.Modules|services.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	Application.System.Modules|work.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	Application.System.Onboarding|admin.modules.initial.setup.completed|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
+SETTING_KEY	Communications.Fs.Quotas|entity.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
+SETTING_KEY	Communications.Fs.Quotas|entity.max.count|all	false|false|3a44535b1f0a2ec2694c5682fb4dd760
+SETTING_KEY	Communications.Fs.Quotas|module.total.storage.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
+SETTING_KEY	Communications.Fs.Quotas|user.per.day.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
 SETTING_KEY	KnowledgeBase.Fs.Quotas|entity.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
 SETTING_KEY	KnowledgeBase.Fs.Quotas|entity.max.count|all	false|false|3043e22f04acf91373875950b9882ce4
 SETTING_KEY	KnowledgeBase.Fs.Quotas|module.total.storage.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
@@ -2655,6 +3154,12 @@ TABLE	api_keys	r
 TABLE	app_settings	r
 TABLE	catalog_section_translations	r
 TABLE	catalog_sections	r
+TABLE	comm_call_participants	r
+TABLE	comm_calls	r
+TABLE	comm_conversation_members	r
+TABLE	comm_conversations	r
+TABLE	comm_message_reactions	r
+TABLE	comm_messages	r
 TABLE	currencies	r
 TABLE	email_log	r
 TABLE	entity_acl	r
@@ -2681,9 +3186,13 @@ TABLE	kb_articles	r
 TABLE	kb_history_events	r
 TABLE	kb_node_translations	r
 TABLE	kb_nodes	r
+TABLE	kb_subscriptions	r
 TABLE	kb_tree_translations	r
 TABLE	kb_trees	r
 TABLE	kb_user_tree_shelf	r
+TABLE	notification_dispatch_receipts	r
+TABLE	notification_templates	r
+TABLE	notifications	r
 TABLE	org_logo	r
 TABLE	organization_staff	r
 TABLE	organizations	r
@@ -2712,6 +3221,8 @@ TABLE	product_regions	r
 TABLE	product_translations	r
 TABLE	product_users	r
 TABLE	products	r
+TABLE	reference_dictionaries	r
+TABLE	reference_dictionary_items	r
 TABLE	regions	r
 TABLE	regions_taxable_categories	r
 TABLE	schema_migrations	r
@@ -2724,10 +3235,14 @@ TABLE	service_requests	r
 TABLE	service_translations	r
 TABLE	service_users	r
 TABLE	services	r
+TABLE	user_notification_channels	r
+TABLE	user_notification_mutes	r
 TABLE	users	r
 TABLE	users_bot_profiles	r
 TABLE	users_standard_profiles	r
+TABLE	webhook_log	r
 TABLE	work_item_form_catalog_translations	r
+TABLE	work_item_form_version_dictionaries	r
 TABLE	work_item_form_versions	r
 TABLE	work_item_forms	r
 TABLE	work_item_history_events	r
@@ -2744,6 +3259,11 @@ TRIGGER	activity_manual_tasks.tgr_activity_manual_tasks_stamp_immutable	CREATE T
 TRIGGER	app_settings.validate_module_allowed_languages_trigger	CREATE TRIGGER validate_module_allowed_languages_trigger BEFORE INSERT OR UPDATE ON app.app_settings FOR EACH ROW WHEN (new.setting_name::text = 'allowed.languages'::text AND new.section_path::text <> 'Application.RegionalSettings'::text) EXECUTE FUNCTION app.validate_module_allowed_languages()
 TRIGGER	app_settings.validate_regional_settings_trigger	CREATE TRIGGER validate_regional_settings_trigger BEFORE INSERT OR UPDATE ON app.app_settings FOR EACH ROW WHEN (new.section_path::text = 'Application.RegionalSettings'::text AND (new.setting_name::text = ANY (ARRAY['current.timezone'::character varying, 'default.language'::character varying, 'languages.scope'::character varying]::text[]))) EXECUTE FUNCTION app.validate_regional_settings()
 TRIGGER	catalog_section_translations.tgr_catalog_section_translations_set_updated_at	CREATE TRIGGER tgr_catalog_section_translations_set_updated_at BEFORE UPDATE ON app.catalog_section_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	comm_call_participants.tgr_comm_call_participants_set_updated_at	CREATE TRIGGER tgr_comm_call_participants_set_updated_at BEFORE UPDATE ON app.comm_call_participants FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	comm_calls.tgr_comm_calls_set_updated_at	CREATE TRIGGER tgr_comm_calls_set_updated_at BEFORE UPDATE ON app.comm_calls FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	comm_conversation_members.tgr_comm_conversation_members_set_updated_at	CREATE TRIGGER tgr_comm_conversation_members_set_updated_at BEFORE UPDATE ON app.comm_conversation_members FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	comm_conversations.tgr_comm_conversations_set_updated_at	CREATE TRIGGER tgr_comm_conversations_set_updated_at BEFORE UPDATE ON app.comm_conversations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	comm_messages.tgr_comm_messages_set_updated_at	CREATE TRIGGER tgr_comm_messages_set_updated_at BEFORE UPDATE ON app.comm_messages FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	entity_acl.tgr_entity_acl_set_updated_at	CREATE TRIGGER tgr_entity_acl_set_updated_at BEFORE UPDATE ON app.entity_acl FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	event_object_schemas.tgr_event_object_schemas_guard_delete	CREATE TRIGGER tgr_event_object_schemas_guard_delete BEFORE DELETE ON app.event_object_schemas FOR EACH ROW EXECUTE FUNCTION app.tgr_event_object_schemas_guard_delete()
 TRIGGER	event_outbox.trg_event_outbox_notify	CREATE TRIGGER trg_event_outbox_notify AFTER INSERT ON app.event_outbox FOR EACH ROW EXECUTE FUNCTION app.notify_event_outbox()
@@ -2771,6 +3291,9 @@ TRIGGER	kb_tree_translations.tgr_kb_tree_translations_set_updated_at	CREATE TRIG
 TRIGGER	kb_tree_translations.tgr_kb_tree_translations_validate_lang	CREATE TRIGGER tgr_kb_tree_translations_validate_lang BEFORE INSERT OR UPDATE ON app.kb_tree_translations FOR EACH ROW EXECUTE FUNCTION app.validate_kb_translation_language_code()
 TRIGGER	kb_trees.tgr_kb_trees_set_updated_at	CREATE TRIGGER tgr_kb_trees_set_updated_at BEFORE UPDATE ON app.kb_trees FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	kb_user_tree_shelf.tgr_kb_user_tree_shelf_set_updated_at	CREATE TRIGGER tgr_kb_user_tree_shelf_set_updated_at BEFORE UPDATE ON app.kb_user_tree_shelf FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	notification_templates.tgr_notification_templates_prevent_system_delete	CREATE TRIGGER tgr_notification_templates_prevent_system_delete BEFORE DELETE ON app.notification_templates FOR EACH ROW EXECUTE FUNCTION app.prevent_system_notification_template_deletion()
+TRIGGER	notification_templates.tgr_notification_templates_set_updated_at	CREATE TRIGGER tgr_notification_templates_set_updated_at BEFORE UPDATE ON app.notification_templates FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	notifications.tgr_notifications_set_updated_at	CREATE TRIGGER tgr_notifications_set_updated_at BEFORE UPDATE ON app.notifications FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	org_logo.tgr_org_logo_set_updated_at	CREATE TRIGGER tgr_org_logo_set_updated_at BEFORE UPDATE ON app.org_logo FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	organization_staff.tgr_organization_staff_after	CREATE TRIGGER tgr_organization_staff_after AFTER INSERT OR DELETE OR UPDATE ON app.organization_staff FOR EACH ROW EXECUTE FUNCTION app.tgr_organization_staff_after()
 TRIGGER	organization_staff.tgr_organization_staff_guard	CREATE TRIGGER tgr_organization_staff_guard BEFORE INSERT OR DELETE OR UPDATE ON app.organization_staff FOR EACH ROW EXECUTE FUNCTION app.tgr_organization_staff_guard()
@@ -2803,15 +3326,19 @@ TRIGGER	product_options.trg_product_options_updated_at	CREATE TRIGGER trg_produc
 TRIGGER	product_regions.trg_product_regions_updated_at	CREATE TRIGGER trg_product_regions_updated_at BEFORE UPDATE ON app.product_regions FOR EACH ROW EXECUTE FUNCTION app.update_updated_at_column()
 TRIGGER	product_translations.tgr_product_translations_set_updated_at	CREATE TRIGGER tgr_product_translations_set_updated_at BEFORE UPDATE ON app.product_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	products.tgr_products_set_updated_at	CREATE TRIGGER tgr_products_set_updated_at BEFORE UPDATE ON app.products FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	reference_dictionaries.tgr_reference_dictionaries_set_updated_at	CREATE TRIGGER tgr_reference_dictionaries_set_updated_at BEFORE UPDATE ON app.reference_dictionaries FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	reference_dictionary_items.tgr_reference_dictionary_items_set_updated_at	CREATE TRIGGER tgr_reference_dictionary_items_set_updated_at BEFORE UPDATE ON app.reference_dictionary_items FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	regions.trg_regions_updated_at	CREATE TRIGGER trg_regions_updated_at BEFORE UPDATE ON app.regions FOR EACH ROW EXECUTE FUNCTION app.update_updated_at_column()
 TRIGGER	regions_taxable_categories.trg_regions_taxable_categories_updated_at	CREATE TRIGGER trg_regions_taxable_categories_updated_at BEFORE UPDATE ON app.regions_taxable_categories FOR EACH ROW EXECUTE FUNCTION app.update_updated_at_column()
 TRIGGER	section_products.tgr_section_products_single_placement	CREATE TRIGGER tgr_section_products_single_placement BEFORE INSERT OR UPDATE ON app.section_products FOR EACH ROW EXECUTE FUNCTION app.tgr_catalog_product_single_placement()
+TRIGGER	section_services.tgr_section_services_demote_service_status	CREATE TRIGGER tgr_section_services_demote_service_status AFTER DELETE ON app.section_services FOR EACH ROW EXECUTE FUNCTION app.tgr_section_services_demote_service_status()
 TRIGGER	service_orders.tgr_service_orders_assign_number	CREATE TRIGGER tgr_service_orders_assign_number BEFORE INSERT ON app.service_orders FOR EACH ROW EXECUTE FUNCTION app.tgr_service_orders_assign_number()
 TRIGGER	service_requests.tgr_service_requests_answer_lengths	CREATE TRIGGER tgr_service_requests_answer_lengths BEFORE INSERT OR UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_answer_lengths()
 TRIGGER	service_requests.tgr_service_requests_assign_number	CREATE TRIGGER tgr_service_requests_assign_number BEFORE INSERT ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_assign_number()
 TRIGGER	service_requests.tgr_service_requests_set_updated_at	CREATE TRIGGER tgr_service_requests_set_updated_at BEFORE UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	service_requests.tgr_service_requests_stamp_immutable	CREATE TRIGGER tgr_service_requests_stamp_immutable BEFORE UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_stamp_immutable()
 TRIGGER	service_translations.tgr_service_translations_set_updated_at	CREATE TRIGGER tgr_service_translations_set_updated_at BEFORE UPDATE ON app.service_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	user_notification_channels.tgr_user_notification_channels_set_updated_at	CREATE TRIGGER tgr_user_notification_channels_set_updated_at BEFORE UPDATE ON app.user_notification_channels FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	users.tgr_users_reattribute_completed_activities	CREATE TRIGGER tgr_users_reattribute_completed_activities BEFORE DELETE ON app.users FOR EACH ROW EXECUTE FUNCTION app.tgr_users_reattribute_completed_activities()
 TRIGGER	users_bot_profiles.tgr_users_bot_profiles_org_sync	CREATE TRIGGER tgr_users_bot_profiles_org_sync AFTER INSERT OR UPDATE OF accountable_user_id ON app.users_bot_profiles FOR EACH ROW EXECUTE FUNCTION app.tgr_users_bot_profiles_org_sync()
 TRIGGER	users_bot_profiles.tgr_users_bot_profiles_set_updated_at	CREATE TRIGGER tgr_users_bot_profiles_set_updated_at BEFORE UPDATE ON app.users_bot_profiles FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
@@ -2820,6 +3347,7 @@ TRIGGER	users_standard_profiles.tgr_users_standard_profiles_staff_mirror	CREATE 
 TRIGGER	work_item_form_catalog_translations.tgr_work_item_form_catalog_translations_set_updated_at	CREATE TRIGGER tgr_work_item_form_catalog_translations_set_updated_at BEFORE UPDATE ON app.work_item_form_catalog_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	work_item_form_versions.tgr_work_item_form_versions_frozen	CREATE TRIGGER tgr_work_item_form_versions_frozen BEFORE UPDATE ON app.work_item_form_versions FOR EACH ROW EXECUTE FUNCTION app.tgr_frozen_version_immutable()
 TRIGGER	work_item_form_versions.tgr_work_item_form_versions_set_updated_at	CREATE TRIGGER tgr_work_item_form_versions_set_updated_at BEFORE UPDATE ON app.work_item_form_versions FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	work_item_forms.tgr_work_item_forms_demote_catalog_status	CREATE TRIGGER tgr_work_item_forms_demote_catalog_status BEFORE UPDATE OF service_id, current_version_id ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_forms_demote_catalog_status()
 TRIGGER	work_item_forms.tgr_work_item_forms_set_updated_at	CREATE TRIGGER tgr_work_item_forms_set_updated_at BEFORE UPDATE ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	work_item_forms.tgr_work_item_forms_validate_current_version	CREATE TRIGGER tgr_work_item_forms_validate_current_version BEFORE INSERT OR UPDATE OF current_version_id ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_forms_validate_current_version()
 TRIGGER	worker_jobs.trg_worker_jobs_notify	CREATE TRIGGER trg_worker_jobs_notify AFTER INSERT ON app.worker_jobs FOR EACH ROW EXECUTE FUNCTION app.notify_worker_new_job()

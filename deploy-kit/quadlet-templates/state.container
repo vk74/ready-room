@@ -1,9 +1,12 @@
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for state store (Valkey in-memory store).
 # Deployment file: state.container
 # Logic: Runs Valkey on internal network only (no host port). Persistent: /data is
 #       the named volume state_data (AOF). Password and maxmemory are written at
 #       start into /tmp/valkey-auth.conf from the Podman secret and APP_LIMIT_MEM_STATE.
+#
+# Changes in v0.28.11:
+# - Add a quote-free HealthCmd that treats valkey-cli ping PONG or NOAUTH as healthy, without putting the password in process args.
 #
 # Changes in v0.28.9:
 # - Move the memory limit into [Service] as MemoryMax=. Add RestartSec=5s.
@@ -67,6 +70,13 @@ Volume=state_data:/data:Z
 PodmanArgs=--secret={{APP_VALKEY_SECRET_NAME}},type=mount,target=/run/secrets/valkey_password
 Environment=APP_LIMIT_MEM_STATE={{APP_LIMIT_MEM_STATE}}
 Exec=/bin/sh -c "pct=$(printf '%%s' \"${APP_LIMIT_MEM_STATE:-10}\" | tr -dc '0-9'); [ -z \"$pct\" ] && pct=10; maxmb=$(awk -v p=\"$pct\" '/^MemTotal:/ { m=int($2*p/100/2/1024); if (m<50) m=50; print m; exit }' /proc/meminfo); printf 'requirepass %%s\nmaxmemory %%smb\n' \"$(cat /run/secrets/valkey_password)\" \"${maxmb:-50}\" > /tmp/valkey-auth.conf && exec valkey-server /etc/valkey/valkey.conf --include /tmp/valkey-auth.conf"
+
+# Healthcheck - verify Valkey responds on its configured port without exposing password in process args
+HealthCmd=(valkey-cli -p {{APP_VALKEY_PORT}} ping | grep -q PONG || valkey-cli -p {{APP_VALKEY_PORT}} ping | grep -q NOAUTH) && echo valkey:{{APP_VALKEY_PORT}} ok || (echo valkey:{{APP_VALKEY_PORT}} ping failed && exit 1)
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=20s
 
 [Service]
 Restart=always

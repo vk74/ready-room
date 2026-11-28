@@ -1,9 +1,9 @@
 {
   "name": "evi",
-  "version": "0.28.10",
+  "version": "0.28.11-beta",
   "installRepo": "vk74/ready-room",
   "updateCompatibility": {
-    "minVersion": "0.28.1"
+    "minVersion": "0.28.10"
   },
   "infrastructure": {
     "reverse-proxy": "docker.io/caddy:2.8-alpine",

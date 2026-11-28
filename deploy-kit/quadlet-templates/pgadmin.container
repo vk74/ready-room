@@ -1,9 +1,12 @@
-# Version: 0.26.2
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for pgAdmin 4.
 # Deployment file: pgadmin.container
 # Logic: Runs pgAdmin web interface, connected to internal network.
 #        Enabled only if APP_PGADMIN_ENABLED=true.
 #        Bind address from APP_PGADMIN_HOST (0.0.0.0 = access from any computer on port APP_PGADMIN_PORT).
+#
+# Changes in v0.28.11:
+# - Add a quote-free HealthCmd for pgAdmin /misc/ping.
 #
 # Changes in v0.26.2:
 # - Rename EVI_* configuration keys and template placeholders to APP_* (EVI_APP_DB_PASSWORD becomes APP_DB_PASSWORD).
@@ -82,6 +85,13 @@ Volume={{APP_STATE_DIR}}/pgadmin/servers.json:/pgadmin4/servers.json:ro,Z
 
 # Persistent storage for pgAdmin data (sessions, config db, user files)
 Volume={{APP_STATE_DIR}}/pgadmin/data:/var/lib/pgadmin:Z
+
+# Healthcheck - verify pgAdmin web server responds on /misc/ping
+HealthCmd=wget -qO /dev/null -T 4 http://127.0.0.1:80/misc/ping && echo pgadmin:80/misc/ping ok || (echo pgadmin:80/misc/ping failed && exit 1)
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=90s
 
 [Service]
 Restart=always

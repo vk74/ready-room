@@ -1,7 +1,10 @@
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for evi frontend (SPA static files).
 # Deployment file: fe.container
 # Logic: Runs frontend on internal network only; exposed externally via reverse-proxy (Caddy) over HTTPS.
+#
+# Changes in v0.28.11:
+# - Add a quote-free HealthCmd that checks the Nginx SPA on APP_FE_PORT.
 #
 # Changes in v0.28.9:
 # - Move the memory limit into [Service] as MemoryMax=.
@@ -46,6 +49,13 @@ LogDriver=journald
 
 # Internal network
 Network={{APP_NETWORK}}
+
+# Healthcheck - verify Nginx SPA server responds on internal port
+HealthCmd=wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_FE_PORT}}/ && echo http:{{APP_FE_PORT}} ok || (echo fe:{{APP_FE_PORT}} failed && exit 1)
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=15s
 
 [Service]
 Restart=always

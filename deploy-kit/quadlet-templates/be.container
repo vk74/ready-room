@@ -1,7 +1,10 @@
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for evi backend API.
 # Deployment file: be.container
 # Logic: Runs backend only on internal network; exposed externally via reverse-proxy (Caddy) as /api over HTTPS.
+#
+# Changes in v0.28.11:
+# - Add a quote-free HealthCmd for GET /api/public/health on APP_BE_PORT.
 #
 # Changes in v0.28.9:
 # - Move the memory limit into [Service] as MemoryMax=.
@@ -126,6 +129,13 @@ Environment=FS_S3_PUBLIC_BASE=https://{{APP_DOMAIN}}/objects
 Environment=FS_BUCKET={{APP_FS_BUCKET}}
 Environment=FS_ACCESS_KEY={{APP_FS_ACCESS_KEY}}
 Environment=FS_SECRET_KEY={{APP_FS_SECRET_KEY}}
+
+# Healthcheck - verify backend HTTP server and DB connectivity via /api/public/health
+HealthCmd=wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_BE_PORT}}/api/public/health && echo api/public/health ok || (echo be:{{APP_BE_PORT}}/api/public/health failed && exit 1)
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=30s
 
 [Service]
 Restart=always

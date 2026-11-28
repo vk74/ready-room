@@ -1,8 +1,11 @@
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for worker (Go background job processor).
 # Deployment file: worker.container
 # Logic: Runs on internal network only. Connects to db, fs, and state (Valkey).
 #        Starts after DB, Valkey, and fs store are available.
+#
+# Changes in v0.28.11:
+# - Add a quote-free HealthCmd for the worker HTTP health server on port 6060.
 #
 # Changes in v0.28.9:
 # - Move the memory limit into [Service] as MemoryMax=. Add RestartSec=5s and CPUWeight=50.
@@ -94,6 +97,13 @@ Environment=FS_S3_ENDPOINT=http://fs:{{APP_FS_S3_PORT}}
 Environment=FS_BUCKET={{APP_FS_BUCKET}}
 Environment=FS_ACCESS_KEY={{APP_FS_ACCESS_KEY}}
 Environment=FS_SECRET_KEY={{APP_FS_SECRET_KEY}}
+
+# Healthcheck - verify worker built-in HTTP health server responds on port 6060
+HealthCmd=wget -qO /dev/null -T 4 http://127.0.0.1:6060/health && echo worker:6060/health ok || (echo worker:6060/health failed && exit 1)
+HealthInterval=30s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=20s
 
 [Service]
 Restart=always

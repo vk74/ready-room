@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Dispatcher for application admin tools Cockpit package.
 # Routes commands from the Cockpit UI to the appropriate deployment scripts.
 # The {{DEPLOYMENT_DIR}} placeholder is replaced during install.sh with the
 # actual deployment directory path.
 # Cockpit package; filename: admin-dispatch.sh
+# File: admin-dispatch.sh
+#
+# Changes in v0.28.11:
+# - health-status, health-host-privileged, health-secrets, and health-action run the admin health scripts.
+# - verify-sudo checks one password from stdin with sudo -S -k.
 #
 # Changes in v0.28.9:
 # - disk-status, disk-cleanup, and disk-storage-apply run the admin disk scripts.
@@ -111,9 +116,29 @@ case "$CMD" in
   disk-storage-apply)
     exec "${SCRIPTS_DIR}/admin/admin-storage-apply.sh" "$@"
     ;;
+  health-status)
+    exec "${SCRIPTS_DIR}/admin/admin-health-status.sh" "${DEPLOYMENT_DIR}" "$@"
+    ;;
+  health-host-privileged)
+    exec "${SCRIPTS_DIR}/admin/admin-health-status.sh" "${DEPLOYMENT_DIR}" --privileged-host
+    ;;
+  health-secrets)
+    exec "${SCRIPTS_DIR}/admin/admin-health-status.sh" "${DEPLOYMENT_DIR}" --secrets
+    ;;
+  health-action)
+    exec "${SCRIPTS_DIR}/admin/admin-health-action.sh" "${DEPLOYMENT_DIR}" "$@"
+    ;;
+  verify-sudo)
+    IFS= read -r -t 2 SUDO_PASSWORD 2>/dev/null || SUDO_PASSWORD=""
+    if [[ -n "${SUDO_PASSWORD}" ]] && printf '%s\n' "${SUDO_PASSWORD}" | sudo -S -k true 2>/dev/null; then
+      echo '{"status":"ok"}'
+    else
+      echo '{"status":"fail"}'
+    fi
+    ;;
   *)
     echo "ERROR: Unknown command: ${CMD}" >&2
-    echo "Available commands: backup-create, backup-estimate, backup-verify, get-defaults, admin-set-password, env-load, env-apply, env-regen-cert, disk-status, disk-cleanup, disk-storage-apply" >&2
+    echo "Available commands: backup-create, backup-estimate, backup-verify, get-defaults, admin-set-password, env-load, env-apply, env-regen-cert, disk-status, disk-cleanup, disk-storage-apply, health-status, health-host-privileged, health-secrets, health-action, verify-sudo" >&2
     exit 1
     ;;
 esac

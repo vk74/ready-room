@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.11
 # Purpose: Add UFW allow rules for cockpit (9090) and pgadmin (5445) from app.env. Does not remove any rules.
+# File: ufw-add-rules.sh
 # Backend script, called from install.sh after ufw-delete-rules.sh (guided setup or restore).
 # Logic: Read APP_FIREWALL_ADMIN_ACCESS and APP_FIREWALL_ADMIN_ALLOWED from app.env; if skip or ufw missing/inactive, exit; otherwise add allow rules only.
+# Optional --sudo-mode=nopasswd|password|interactive (default interactive) selects how
+# privileged ufw commands run. The env file path and --sudo-mode may appear in any order.
+#
+# Changes in v0.28.11:
+# - Accept optional --sudo-mode=nopasswd|password|interactive, defaulting to interactive.
+# - Run ufw commands through do_sudo and pass --sudo-mode to ufw-ensure-active.sh.
 #
 # Changes in v0.26.3:
 # - DEPLOYMENT_DIR is the kit root, two levels above this script (scripts/host/).
@@ -28,9 +35,24 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOYMENT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 CONFIG_DIR="${DEPLOYMENT_DIR}/config"
-if [[ -n "${1:-}" ]]; then
-  TARGET_ENV="$1"
-else
+
+SUDO_MODE="interactive"
+TARGET_ENV=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --sudo-mode=*)
+      SUDO_MODE="${1#--sudo-mode=}"
+      shift
+      ;;
+    *)
+      if [[ -z "${TARGET_ENV}" ]]; then
+        TARGET_ENV="$1"
+      fi
+      shift
+      ;;
+  esac
+done
+if [[ -z "${TARGET_ENV}" ]]; then
   TARGET_ENV="${CONFIG_DIR}/app.env"
 fi
 
@@ -42,6 +64,28 @@ NC=$'\033[0m'
 log() { printf "${CYAN}[app]${NC} %s\n" "$*"; }
 info() { printf "info: %s\n" "$*"; }
 warn() { printf "${YELLOW}warn:${NC} %s\n" "$*"; }
+
+# Privileged command wrapper. password reads SUDO_PASSWORD; nopasswd refuses a prompt;
+# interactive is a normal sudo (prompt allowed).
+do_sudo() {
+  case "$SUDO_MODE" in
+    password)
+      if [[ -z "${SUDO_PASSWORD:-}" ]]; then
+        return 1
+      fi
+      echo "${SUDO_PASSWORD}" | sudo -S "$@" 2>/dev/null
+      ;;
+    nopasswd)
+      sudo -n "$@"
+      ;;
+    interactive)
+      sudo "$@"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
 
 validate_ip() {
   local ip="$1"
@@ -77,15 +121,15 @@ add_rules() {
     warn "ufw not found; skipping firewall rules for cockpit."
     return 0
   fi
-  if ! "${SCRIPT_DIR}/ufw-ensure-active.sh"; then
+  if ! "${SCRIPT_DIR}/ufw-ensure-active.sh" --sudo-mode="${SUDO_MODE}"; then
     warn "ufw could not be enabled; skipping firewall rules for cockpit."
     return 0
   fi
 
   case "${access}" in
     localhost)
-      sudo ufw allow from 127.0.0.1 to any port 9090 proto tcp 2>/dev/null || true
-      sudo ufw allow from 127.0.0.1 to any port 5445 proto tcp 2>/dev/null || true
+      do_sudo ufw allow from 127.0.0.1 to any port 9090 proto tcp 2>/dev/null || true
+      do_sudo ufw allow from 127.0.0.1 to any port 5445 proto tcp 2>/dev/null || true
       info "firewall: cockpit/pgadmin allowed from this server only (127.0.0.1)."
       ;;
     allowed_ips)
@@ -97,8 +141,8 @@ add_rules() {
         ip=$(echo "${ip}" | tr -d ' ')
         [[ -z "${ip}" ]] && continue
         if validate_ip "${ip}"; then
-          sudo ufw allow from "${ip}" to any port 9090 proto tcp 2>/dev/null || true
-          sudo ufw allow from "${ip}" to any port 5445 proto tcp 2>/dev/null || true
+          do_sudo ufw allow from "${ip}" to any port 9090 proto tcp 2>/dev/null || true
+          do_sudo ufw allow from "${ip}" to any port 5445 proto tcp 2>/dev/null || true
         fi
       done <<< "${allowed}"
       info "firewall: cockpit/pgadmin allowed from ${allowed}."
@@ -109,16 +153,16 @@ add_rules() {
         return 0
       fi
       if validate_cidr "${allowed}"; then
-        sudo ufw allow from "${allowed}" to any port 9090 proto tcp 2>/dev/null || true
-        sudo ufw allow from "${allowed}" to any port 5445 proto tcp 2>/dev/null || true
+        do_sudo ufw allow from "${allowed}" to any port 9090 proto tcp 2>/dev/null || true
+        do_sudo ufw allow from "${allowed}" to any port 5445 proto tcp 2>/dev/null || true
         info "firewall: cockpit/pgadmin allowed from ${allowed}."
       else
         warn "firewall: invalid CIDR ${allowed}; skipping."
       fi
       ;;
     any)
-      sudo ufw allow 9090/tcp 2>/dev/null || true
-      sudo ufw allow 5445/tcp 2>/dev/null || true
+      do_sudo ufw allow 9090/tcp 2>/dev/null || true
+      do_sudo ufw allow 5445/tcp 2>/dev/null || true
       info "firewall: cockpit/pgadmin allowed from any computer (not recommended)."
       ;;
     *)
@@ -126,5 +170,13 @@ add_rules() {
       ;;
   esac
 }
+
+case "${SUDO_MODE}" in
+  nopasswd|password|interactive) ;;
+  *)
+    warn "unknown sudo mode: ${SUDO_MODE}"
+    exit 1
+    ;;
+esac
 
 add_rules

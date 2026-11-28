@@ -1,9 +1,12 @@
-# Version: 0.26.2
+# Version: 0.28.11
 # Purpose: Podman Quadlet volume for PostgreSQL data persistence.
 # Deployment file: db.volume
 # Logic: Creates a named volume used by the db container.
 #        When APP_DATA_PATH is set, bind-mounts from the external data directory
-#        via {{APP_DATA_VOLUME_OPTIONS_DB}} (Driver=local, Options=type=none,...).
+#        via APP_DATA_VOLUME_OPTIONS_DB (Driver=local, Type=none, Device=..., Options=bind).
+#
+# Changes in v0.28.11:
+# - Remove template placeholder braces from the header comment so multi-line volume options do not inject uncommented lines before [Unit].
 #
 # Changes in v0.26.2:
 # - Rename EVI_* configuration keys and template placeholders to APP_* (EVI_APP_DB_PASSWORD becomes APP_DB_PASSWORD).

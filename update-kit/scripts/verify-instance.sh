@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.7
+# Version: 0.28.11
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, and manual edits of rendered
@@ -8,6 +8,17 @@
 #   when the instance is clean or warnings are explicitly allowed. Schema drift
 #   against the reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.28.11:
+# - Validate config/app.env keys against the installed env/app.template.env (with a
+#   minVersion-bounded transitional allowance for empty APP_LIMIT_CPU_* keys on
+#   installed versions <= 0.28.10), report missing standard keys (missing_env_key),
+#   and validate config/app.secrets.env keys against app.secrets.template.env.
+# - Check system-locked config/app.env constants (tampered_system_env_key BLOCKER)
+#   and configurable parameter formats (invalid_env_value BLOCKER).
+# - Use deploy_reconcile_env_from_template in the dry-run render when available.
+# - Check state/valkey/valkey.conf drift (manual_rendered_file_edit WARNING) and
+#   extra Quadlet unit files in LIVE_QUADLET_DIR (extra_quadlet_unit WARNING).
 #
 # Changes in v0.28.7:
 # - Missing reference baseline manifest (baseline_manifest_missing) is a BLOCKER.
@@ -157,6 +168,107 @@ append_missing_keys() {
       printf '%s\n' "$line" >> "$target"
     fi
   done < "$template"
+}
+
+# updateCompatibility.minVersion from a package.json. Empty when the file or field is absent.
+read_min_version() {
+  local pkg="$1"
+  local val=""
+  if [[ ! -f "$pkg" ]]; then
+    printf ''
+    return 0
+  fi
+  if command -v jq >/dev/null 2>&1; then
+    val="$(jq -r '.updateCompatibility.minVersion // empty' "$pkg" 2>/dev/null || true)"
+  fi
+  if [[ -z "$val" || "$val" == "null" ]]; then
+    val="$(grep -o '"minVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$pkg" 2>/dev/null | head -1 | sed 's/.*"minVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/' || true)"
+  fi
+  printf '%s' "$val"
+}
+
+# Value of the last KEY= line. Strips a trailing CR and one matching pair of outer quotes.
+get_env_val() {
+  local file="$1"
+  local key="$2"
+  local line=""
+  local val=""
+  line="$(grep "^${key}=" "$file" 2>/dev/null | tail -n 1 || true)"
+  val="${line#"${key}="}"
+  val="${val%$'\r'}"
+  if [[ "$val" == \"*\" ]]; then
+    val="${val#\"}"
+    val="${val%\"}"
+  elif [[ "$val" == \'*\' ]]; then
+    val="${val#\'}"
+    val="${val%\'}"
+  fi
+  printf '%s' "$val"
+}
+
+# 0 when file contains a KEY= line.
+has_env_key() {
+  local file="$1"
+  local key="$2"
+  grep -q "^${key}=" "$file" 2>/dev/null
+}
+
+# 0 when val is accepted for a user-configurable config/app.env key.
+configurable_env_value_ok() {
+  local key="$1"
+  local val="$2"
+  local installed_base="$3"
+  local state_cmp=0
+  case "$key" in
+    APP_TLS_MODE)
+      [[ "$val" == "letsencrypt" || "$val" == "manual" ]]
+      ;;
+    APP_HTTP_PORT|APP_HTTPS_PORT|APP_PGADMIN_PORT)
+      [[ "$val" =~ ^[0-9]+$ ]] && (( 10#$val >= 1 && 10#$val <= 65535 ))
+      ;;
+    APP_FIREWALL_ADMIN_ACCESS)
+      case "$val" in
+        localhost|allowed_ips|allowed_cidr|any|skip) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    APP_SEED_DEMO_DATA|APP_PGADMIN_ENABLED)
+      [[ "$val" == "true" || "$val" == "false" ]]
+      ;;
+    APP_LIMIT_MEM_PROXY|APP_LIMIT_MEM_FE|APP_LIMIT_MEM_BE|APP_LIMIT_MEM_DB|APP_LIMIT_MEM_WORKER|APP_LIMIT_MEM_FS)
+      case "$val" in
+        ""|10%|20%|30%|40%|50%|60%|70%|80%) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+    APP_LIMIT_MEM_STATE)
+      case "$val" in
+        ""|10%|20%|30%|40%|50%|60%|70%|80%) return 0 ;;
+        256m|512m|1g|2g|4g|8g)
+          if [[ -n "$installed_base" && "$installed_base" != "unknown" ]]; then
+            state_cmp=0
+            compare_versions "$installed_base" "0.28.9" || state_cmp=$?
+            [[ "$state_cmp" -eq 2 ]]
+            return
+          fi
+          return 1
+          ;;
+        *) return 1 ;;
+      esac
+      ;;
+    APP_FS_VOLUME_MAX_GB)
+      [[ "$val" =~ ^[0-9]+$ ]] && (( 10#$val >= 1 ))
+      ;;
+    APP_DATA_PATH)
+      [[ -z "$val" ]] || [[ "$val" == /* && "$val" != *..* && ! "$val" =~ [[:space:]] ]]
+      ;;
+    APP_FS_DATA_PATH)
+      [[ -z "$val" || "$val" == "system" ]] || [[ "$val" == /* && "$val" != *..* && ! "$val" =~ [[:space:]] ]]
+      ;;
+    *)
+      return 0
+      ;;
+  esac
 }
 
 psql_query() {
@@ -542,7 +654,10 @@ scan_unreplaced_tokens() {
 }
 
 check_config_and_render_dryrun() {
-  local key known_file template secrets_template dry_root render_rc
+  local key known_file secrets_template dry_root render_rc
+  local installed_base min_ver min_cmp inst_cmp cpu_key
+  local installed_secrets_template secret_known actual_val tpl_val tpl_repo val
+  local reconcile_script reconcile_rc
   printf 'checking configuration and template render...\n'
 
   if [[ ! -f "${CONFIG_DIR}/app.env" ]]; then
@@ -564,11 +679,39 @@ check_config_and_render_dryrun() {
 
   known_file="${TMP_WORK}/known-env-keys"
   : > "$known_file"
-  for template in "${APP_HOME}/env/app.template.env" "${STAGED_DEPLOY_DIR}/env/app.template.env"; do
-    [[ -f "$template" ]] || continue
-    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$template" | cut -d= -f1 >> "$known_file" || true
-  done
+  # Installed template is the catalog. The staged template is used only when
+  # the installed copy is absent, so a not-yet-applied release cannot hide drift.
+  if [[ -f "${APP_HOME}/env/app.template.env" ]]; then
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${APP_HOME}/env/app.template.env" | cut -d= -f1 >> "$known_file" || true
+  elif [[ -f "${STAGED_DEPLOY_DIR}/env/app.template.env" ]]; then
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${STAGED_DEPLOY_DIR}/env/app.template.env" | cut -d= -f1 >> "$known_file" || true
+  fi
   printf 'APP_PGADMIN_IMAGE\n' >> "$known_file"
+
+  # Pre-0.28.11 merge_env left removed APP_LIMIT_CPU_* keys in place. Empty values
+  # stay allowed only while 0.28.10 is still inside this release's minVersion
+  # window and the installed base is <= 0.28.10. A non-empty value is drift.
+  installed_base="${INSTALLED_VERSION%%-*}"
+  min_ver="$(read_min_version "${STAGED_DIR}/package.json")"
+  if [[ -z "$min_ver" ]]; then
+    min_ver="$(read_min_version "${APP_HOME}/package.json")"
+  fi
+  min_cmp=0
+  if [[ -n "$min_ver" ]]; then
+    compare_versions "0.28.10" "$min_ver" || min_cmp=$?
+  fi
+  inst_cmp=1
+  if [[ -n "$installed_base" && "$installed_base" != "unknown" ]]; then
+    inst_cmp=0
+    compare_versions "$installed_base" "0.28.10" || inst_cmp=$?
+  fi
+  if [[ "$min_cmp" -ne 2 && "$inst_cmp" -ne 1 ]]; then
+    for cpu_key in APP_LIMIT_CPU_PROXY APP_LIMIT_CPU_FE APP_LIMIT_CPU_BE APP_LIMIT_CPU_DB APP_LIMIT_CPU_STATE APP_LIMIT_CPU_WORKER APP_LIMIT_CPU_FS; do
+      if has_env_key "${CONFIG_DIR}/app.env" "$cpu_key" && [[ -z "$(get_env_val "${CONFIG_DIR}/app.env" "$cpu_key")" ]]; then
+        printf '%s\n' "$cpu_key" >> "$known_file"
+      fi
+    done
+  fi
   sort -u "$known_file" -o "$known_file"
   while IFS= read -r key; do
     [[ -n "$key" ]] || continue
@@ -577,11 +720,96 @@ check_config_and_render_dryrun() {
     fi
   done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${CONFIG_DIR}/app.env" | cut -d= -f1 | sort -u)
 
+  if [[ -f "${APP_HOME}/env/app.template.env" ]]; then
+    while IFS= read -r key; do
+      [[ -n "$key" ]] || continue
+      if ! has_env_key "${CONFIG_DIR}/app.env" "$key"; then
+        add_finding "WARNING" "missing_env_key" "config/app.env:${key}" "Standard key ${key} is missing from config/app.env and will be restored from app.template.env"
+      fi
+    done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${APP_HOME}/env/app.template.env" | cut -d= -f1 | sort -u)
+  fi
+
+  installed_secrets_template=""
+  if [[ -f "${APP_HOME}/env/app.secrets.template.env" ]]; then
+    installed_secrets_template="${APP_HOME}/env/app.secrets.template.env"
+  elif [[ -f "${APP_HOME}/app.secrets.template.env" ]]; then
+    installed_secrets_template="${APP_HOME}/app.secrets.template.env"
+  elif [[ -f "${STAGED_DEPLOY_DIR}/env/app.secrets.template.env" ]]; then
+    installed_secrets_template="${STAGED_DEPLOY_DIR}/env/app.secrets.template.env"
+  elif [[ -f "${STAGED_DEPLOY_DIR}/app.secrets.template.env" ]]; then
+    installed_secrets_template="${STAGED_DEPLOY_DIR}/app.secrets.template.env"
+  fi
+  if [[ -n "$installed_secrets_template" ]]; then
+    secret_known="${TMP_WORK}/known-secret-keys"
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$installed_secrets_template" | cut -d= -f1 | sort -u > "$secret_known" || true
+    while IFS= read -r key; do
+      [[ -n "$key" ]] || continue
+      if ! grep -Fxq "$key" "$secret_known"; then
+        add_finding "WARNING" "unknown_env_key" "config/app.secrets.env:${key}" "Custom key ${key} in config/app.secrets.env is not defined in app.secrets.template.env"
+      fi
+    done < <(grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "${CONFIG_DIR}/app.secrets.env" | cut -d= -f1 | sort -u)
+  fi
+
+  if [[ -f "${APP_HOME}/env/app.template.env" ]]; then
+    for key in APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_FE_API_URL APP_POSTGRES_DB APP_POSTGRES_USER APP_INSTALL_REPO APP_PROXY_IMAGE APP_STATE_IMAGE APP_FS_IMAGE APP_PGADMIN_IMAGE; do
+      if has_env_key "${APP_HOME}/env/app.template.env" "$key" && has_env_key "${CONFIG_DIR}/app.env" "$key"; then
+        actual_val="$(get_env_val "${CONFIG_DIR}/app.env" "$key")"
+        tpl_val="$(get_env_val "${APP_HOME}/env/app.template.env" "$key")"
+        if [[ "$actual_val" != "$tpl_val" ]]; then
+          add_finding "BLOCKER" "tampered_system_env_key" "config/app.env:${key}" "System key ${key} in config/app.env ('${actual_val}') differs from the standard value '${tpl_val}'"
+        fi
+      fi
+    done
+    for key in APP_FE_IMAGE APP_BE_IMAGE APP_DB_IMAGE APP_WORKER_IMAGE; do
+      if has_env_key "${APP_HOME}/env/app.template.env" "$key" && has_env_key "${CONFIG_DIR}/app.env" "$key"; then
+        actual_val="$(get_env_val "${CONFIG_DIR}/app.env" "$key")"
+        tpl_val="$(get_env_val "${APP_HOME}/env/app.template.env" "$key")"
+        tpl_repo="${tpl_val%:*}"
+        if [[ "$actual_val" == "$tpl_val" ]]; then
+          continue
+        fi
+        if [[ -n "$INSTALLED_VERSION" && "$INSTALLED_VERSION" != "unknown" && "$actual_val" == "${tpl_repo}:${INSTALLED_VERSION}" ]]; then
+          continue
+        fi
+        add_finding "BLOCKER" "tampered_system_env_key" "config/app.env:${key}" "System key ${key} in config/app.env ('${actual_val}') differs from the standard image '${tpl_val}'"
+      fi
+    done
+  fi
+
+  for key in APP_TLS_MODE APP_HTTP_PORT APP_HTTPS_PORT APP_PGADMIN_PORT APP_FIREWALL_ADMIN_ACCESS APP_SEED_DEMO_DATA APP_PGADMIN_ENABLED APP_LIMIT_MEM_PROXY APP_LIMIT_MEM_FE APP_LIMIT_MEM_BE APP_LIMIT_MEM_DB APP_LIMIT_MEM_WORKER APP_LIMIT_MEM_FS APP_LIMIT_MEM_STATE APP_FS_VOLUME_MAX_GB APP_DATA_PATH APP_FS_DATA_PATH; do
+    if has_env_key "${CONFIG_DIR}/app.env" "$key"; then
+      val="$(get_env_val "${CONFIG_DIR}/app.env" "$key")"
+      if ! configurable_env_value_ok "$key" "$val" "$installed_base"; then
+        add_finding "BLOCKER" "invalid_env_value" "config/app.env:${key}" "Invalid value '${val}' for ${key} in config/app.env"
+      fi
+    fi
+  done
+
   dry_root="${TMP_WORK}/dryrun"
   mkdir -p "$dry_root"
   cp "${CONFIG_DIR}/app.env" "${dry_root}/app.env"
   cp "${CONFIG_DIR}/app.secrets.env" "${dry_root}/app.secrets.env"
-  append_missing_keys "${STAGED_DEPLOY_DIR}/env/app.template.env" "${dry_root}/app.env"
+  reconcile_script="${STAGED_DEPLOY_DIR}/scripts/lib/render-templates.sh"
+  if [[ ! -f "$reconcile_script" ]]; then
+    reconcile_script="${STAGED_DEPLOY_DIR}/scripts/render-templates.sh"
+  fi
+  reconcile_rc=3
+  if [[ -f "$reconcile_script" ]]; then
+    reconcile_rc=0
+    (
+      # shellcheck disable=SC1090
+      source "$reconcile_script"
+      if ! declare -F deploy_reconcile_env_from_template >/dev/null 2>&1; then
+        exit 3
+      fi
+      deploy_reconcile_env_from_template "${STAGED_DEPLOY_DIR}/env/app.template.env" "${dry_root}/app.env"
+    ) || reconcile_rc=$?
+  fi
+  # rc 3: render script missing or deploy_reconcile_env_from_template is not defined.
+  # A reconcile that ran and failed is not replaced with append_missing_keys.
+  if [[ "$reconcile_rc" -eq 3 ]]; then
+    append_missing_keys "${STAGED_DEPLOY_DIR}/env/app.template.env" "${dry_root}/app.env"
+  fi
   secrets_template=""
   if [[ -f "${STAGED_DEPLOY_DIR}/env/app.secrets.template.env" ]]; then
     secrets_template="${STAGED_DEPLOY_DIR}/env/app.secrets.template.env"
@@ -604,6 +832,7 @@ check_config_and_render_dryrun() {
 
 check_rendered_files_drift() {
   local render_script current_root render_rc f base live_file rendered_caddy live_caddy
+  local rendered_valkey live_valkey
   printf 'checking rendered file drift...\n'
 
   render_script="${APP_HOME}/scripts/lib/render-templates.sh"
@@ -639,6 +868,22 @@ check_rendered_files_drift() {
   if [[ -f "$live_caddy" && -f "$rendered_caddy" ]] && ! cmp -s "$rendered_caddy" "$live_caddy"; then
     add_finding "WARNING" "manual_rendered_file_edit" "state/reverse-proxy/Caddyfile" "Live Caddyfile has manual modifications and will be overwritten by the update"
   fi
+
+  rendered_valkey="${current_root}/state/valkey/valkey.conf"
+  live_valkey="${CONFIG_DIR}/state/valkey/valkey.conf"
+  if [[ -f "$live_valkey" && -f "$rendered_valkey" ]] && ! cmp -s "$rendered_valkey" "$live_valkey"; then
+    add_finding "WARNING" "manual_rendered_file_edit" "state/valkey/valkey.conf" "Live valkey.conf has manual modifications and will be overwritten by the update"
+  fi
+
+  shopt -s nullglob
+  for live_file in "${LIVE_QUADLET_DIR}"/*.container "${LIVE_QUADLET_DIR}"/*.volume "${LIVE_QUADLET_DIR}"/*.network "${LIVE_QUADLET_DIR}/network"; do
+    [[ -f "$live_file" ]] || continue
+    base="$(basename "$live_file")"
+    if [[ ! -f "${current_root}/quadlets/${base}" ]]; then
+      add_finding "WARNING" "extra_quadlet_unit" "quadlets/${base}" "Extra quadlet file ${base} is not part of the standard deployment and will be removed by the update"
+    fi
+  done
+  shopt -u nullglob
 }
 
 write_report() {

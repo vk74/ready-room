@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Shared template rendering functions for application deploy and update processes.
 # Deployment file: render-templates.sh
 # Logic: Sourced by install.sh and apply-update.sh. Provides functions to render quadlet templates,
 #        Caddyfile, compute MemoryMax blocks, apply the state memory percentage, and render valkey.conf.
-#        All APP_* env vars must be loaded before calling.
+#        deploy_reconcile_env_from_template rebuilds an env file from a template skeleton, preserving
+#        configured values for keys the template still defines. All APP_* env vars must be loaded
+#        before calling the render functions.
 #
 # Required variables before source (contract):
 #   TPL_DIR         — path to quadlet-templates/ directory
@@ -14,6 +16,11 @@
 #   APP_QUADLET_DIR — path to ~/.config/containers/systemd/
 #   APP_STATE_DIR   — path to config/state/ directory
 #   TLS_DIR         — path to config/tls/ directory
+#
+# Changes in v0.28.11:
+# - After rendering Quadlet units, chmod 600 the .container files and config/app.secrets.env so Environment credentials stay owner-readable.
+# - deploy_reconcile_env_from_template rebuilds an env file from the template line skeleton, preserving configured values for keys the template still defines and recording added and retired keys.
+# - Emit separate Quadlet [Volume] keys (Driver=local, Type=none, Device=..., Options=bind) in APP_DATA_VOLUME_OPTIONS_DB, APP_DATA_VOLUME_OPTIONS_STATE, and APP_DATA_VOLUME_OPTIONS_FS.
 #
 # Changes in v0.28.9:
 # - APP_FS_DATA_PATH=system renders the file-storage volume as the default named volume, even when APP_DATA_PATH is an external disk.
@@ -382,11 +389,11 @@ deploy_render_quadlets() {
   # "system" places fs_data on the default named volume while db/state stay on APP_DATA_PATH.
   [[ "${fs_data_path}" == "system" ]] && fs_data_path=""
   if [[ -n "${APP_DATA_PATH:-}" ]]; then
-    APP_DATA_VOLUME_OPTIONS_DB=$'Driver=local\nOptions=type=none,device='"${APP_DATA_PATH:-}/db"$',o=bind'
-    APP_DATA_VOLUME_OPTIONS_STATE=$'Driver=local\nOptions=type=none,device='"${APP_DATA_PATH:-}/state"$',o=bind'
+    APP_DATA_VOLUME_OPTIONS_DB=$'Driver=local\nType=none\nDevice='"${APP_DATA_PATH:-}/db"$'\nOptions=bind'
+    APP_DATA_VOLUME_OPTIONS_STATE=$'Driver=local\nType=none\nDevice='"${APP_DATA_PATH:-}/state"$'\nOptions=bind'
   fi
   if [[ -n "${fs_data_path}" ]]; then
-    APP_DATA_VOLUME_OPTIONS_FS=$'Driver=local\nOptions=type=none,device='"${fs_data_path}/fs"$',o=bind'
+    APP_DATA_VOLUME_OPTIONS_FS=$'Driver=local\nType=none\nDevice='"${fs_data_path}/fs"$'\nOptions=bind'
   fi
   deploy_prepare_proxy_tls_mounts
   deploy_render_template_file "${TPL_DIR}/network.network" "${APP_QUADLET_DIR:-}/network.network"
@@ -413,5 +420,105 @@ deploy_render_quadlets() {
   else
     [[ -f "${APP_QUADLET_DIR:-}/pgadmin.container" ]] && rm "${APP_QUADLET_DIR:-}/pgadmin.container"
   fi
+  # Rendered units and the secrets env carry credentials; keep them owner-only.
+  chmod 600 "${APP_QUADLET_DIR:-}"/*.container 2>/dev/null || true
+  if [[ -f "${DEPLOY_KIT_DIR}/config/app.secrets.env" ]]; then
+    chmod 600 "${DEPLOY_KIT_DIR}/config/app.secrets.env" 2>/dev/null || true
+  fi
   log "OK: rendered Quadlet files into ${APP_QUADLET_DIR:-}"
+}
+
+# Rebuild target_env_file so template_file is the canonical line skeleton.
+# Comment lines, blank lines, and section headers are copied from the template
+# (trailing CR stripped). A KEY= line keeps the target file's last matching
+# KEY= line when that key exists there; otherwise the template default is
+# written and the key is appended to DEPLOY_RECONCILE_ADDED_KEYS. Keys present
+# only in the target are omitted and recorded, sorted and unique, in
+# DEPLOY_RECONCILE_REMOVED_KEYS. Both globals are newline-separated and have
+# no leading or trailing blank line. Bash 3.2 safe: no associative arrays.
+# Overwrites target_env_file in place so its mode and ownership stay unchanged.
+deploy_reconcile_env_from_template() {
+  local template_file="${1:-}"
+  local target_env_file="${2:-}"
+  [[ -f "$template_file" && -f "$target_env_file" ]] || return 1
+
+  # Caller-visible globals. Intentionally not local.
+  DEPLOY_RECONCILE_ADDED_KEYS=""
+  DEPLOY_RECONCILE_REMOVED_KEYS=""
+
+  local -a target_lines=()
+  local line=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    target_lines+=("$line")
+  done < "$target_env_file"
+
+  local template_keys=$'\n'
+  local key=""
+  local target_line=""
+  local found=0
+  local i=0
+  local tmp=""
+  tmp="$(mktemp)" || return 1
+
+  {
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      line="${line%$'\r'}"
+      if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        key="${line%%=*}"
+        template_keys="${template_keys}${key}"$'\n'
+        target_line=""
+        found=0
+        for ((i=0; i<${#target_lines[@]}; i++)); do
+          if [[ "${target_lines[i]}" == "${key}="* ]]; then
+            target_line="${target_lines[i]}"
+            found=1
+          fi
+        done
+        if [[ "$found" -eq 1 ]]; then
+          printf '%s\n' "$target_line"
+        else
+          printf '%s\n' "$line"
+          if [[ -z "$DEPLOY_RECONCILE_ADDED_KEYS" ]]; then
+            DEPLOY_RECONCILE_ADDED_KEYS="$key"
+          else
+            DEPLOY_RECONCILE_ADDED_KEYS="${DEPLOY_RECONCILE_ADDED_KEYS}"$'\n'"${key}"
+          fi
+        fi
+      else
+        printf '%s\n' "$line"
+      fi
+    done < "$template_file"
+  } > "$tmp"
+
+  local raw_keys=""
+  local sorted_keys=""
+  for ((i=0; i<${#target_lines[@]}; i++)); do
+    line="${target_lines[i]}"
+    if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      key="${line%%=*}"
+      raw_keys="${raw_keys}${key}"$'\n'
+    fi
+  done
+  sorted_keys="$(printf '%s' "$raw_keys" | LC_ALL=C sort -u)"
+  while IFS= read -r key || [[ -n "$key" ]]; do
+    [[ -z "$key" ]] && continue
+    case "$template_keys" in
+      *$'\n'"${key}"$'\n'*) ;;
+      *)
+        if [[ -z "$DEPLOY_RECONCILE_REMOVED_KEYS" ]]; then
+          DEPLOY_RECONCILE_REMOVED_KEYS="$key"
+        else
+          DEPLOY_RECONCILE_REMOVED_KEYS="${DEPLOY_RECONCILE_REMOVED_KEYS}"$'\n'"${key}"
+        fi
+        ;;
+    esac
+  done <<< "${sorted_keys}"
+
+  if ! cat "${tmp}" > "${target_env_file}"; then
+    rm -f "${tmp}"
+    return 1
+  fi
+  rm -f "${tmp}"
+  return 0
 }

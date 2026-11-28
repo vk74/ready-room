@@ -1,4 +1,4 @@
-# Version: 0.28.9
+# Version: 0.28.11
 # Purpose: Podman Quadlet container unit for fs store (SeaweedFS object storage / file storage).
 # Deployment file: fs.container
 # Logic: Runs SeaweedFS single-node (master+volume+filer+S3 gateway) on internal network only.
@@ -8,6 +8,9 @@
 #        Up to {{APP_FS_VOLUME_MAX}} volume files per server (-volume.max); LevelDB index reduces memory vs in-memory.
 #        -volume.preStopSeconds=1 and StopTimeout=30 flush LevelDB volume indexes before the stop timeout.
 #        Exec passes only subcommand args (no "weed" prefix): entrypoint.sh adds /usr/bin/weed automatically.
+#
+# Changes in v0.28.11:
+# - Replace the quoted /bin/sh -c HealthCmd with a quote-free shell pipeline so Quadlet does not strip a trailing quote and break the healthcheck.
 #
 # Changes in v0.28.9:
 # - Add -volume.preStopSeconds=1 and StopTimeout=30 so SeaweedFS flushes LevelDB volume indexes cleanly before stop timeout instead of receiving SIGKILL after 10s.
@@ -105,7 +108,7 @@ Exec=server -filer -s3 -s3.port={{APP_FS_S3_PORT}} -s3.config=/run/secrets/{{APP
 StopTimeout=30
 
 # Healthcheck - verify Master topology (includes Volume Server registration), Filer, and S3 gateway
-HealthCmd=/bin/sh -c "wget -qO- -T 4 http://127.0.0.1:9333/dir/status | grep -q Topology && wget -qO /dev/null -T 4 http://127.0.0.1:8888/healthz && wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_FS_S3_PORT}}/healthz"
+HealthCmd=(wget -qO- -T 4 http://127.0.0.1:9333/dir/status | grep -q Topology || (echo master:9333/dir/status failed && exit 1)) && (wget -qO /dev/null -T 4 http://127.0.0.1:8888/healthz || (echo filer:8888/healthz failed && exit 1)) && (wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_FS_S3_PORT}}/healthz || (echo s3:{{APP_FS_S3_PORT}}/healthz failed && exit 1)) && echo master, filer, s3 ok
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3
