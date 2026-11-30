@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 1.1.1
+# version: 0.28.13
 # Update one KB article content/metadata.
 # File: kb-articles-update.sh
+#
+# Changes in v0.28.13:
+# - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
 #
 # Changes in v1.1.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
@@ -38,7 +41,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Resolve the shared auth wrapper: env override, vendored copy, monorepo path.
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

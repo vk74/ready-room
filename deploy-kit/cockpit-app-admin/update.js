@@ -1,4 +1,4 @@
-/* Version: 0.28.8
+/* Version: 0.28.13
  * Purpose: Main logic for the Cockpit updates panel.
  * Handles check for updates (list releases), download of the selected release, delete of the staged kit,
  * the pre-update instance check, and install of the staged kit (detached + polling).
@@ -7,6 +7,9 @@
  * State machine: IDLE | INSTALLING | FINISHED_SUCCESS | FINISHED_FAILED.
  * On init, calls update-progress first to reconnect to an in-progress update if any.
  * Cockpit package; filename: update.js
+ *
+ * Changes in v0.28.13:
+ * - A closed instance gate shows the updates-disabled notice, disables the beta checkbox, and turns off check, download, install, and re-check through updatePanelActions.
  *
  * Changes in v0.28.8:
  * - refreshUI marks exactly one of Check, Download, and Start update as primary from primaryAction.
@@ -291,7 +294,8 @@
       hasList: hasList,
       busy: state.operationRunning === true
         || state.uiState === 'INSTALLING',
-      precheckStatus: (d && d.precheck && typeof d.precheck.status === 'string') ? d.precheck.status : ''
+      precheckStatus: (d && d.precheck && typeof d.precheck.status === 'string') ? d.precheck.status : '',
+      updatesAllowed: d ? d.updatesAllowed !== false : true
     });
   }
 
@@ -399,6 +403,12 @@
 
     els.btnCheck.disabled = !actions.checkEnabled;
     els.btnCheck.textContent = actions.checkLabel;
+    if (els.updatesGatedWarning) {
+      els.updatesGatedWarning.classList.toggle('hidden', !(d && d.updatesAllowed === false));
+    }
+    if (els.chkBeta) {
+      els.chkBeta.disabled = !!(d && d.updatesAllowed === false);
+    }
   }
 
   // Returns precheck items whose code is a master-schema drift finding.
@@ -1475,6 +1485,7 @@
     els.releaseNotesWrapper = document.getElementById('release-notes-wrapper');
     els.releaseNotes = document.getElementById('release-notes');
     els.compatibilityWarning = document.getElementById('compatibility-warning');
+    els.updatesGatedWarning = document.getElementById('updates-gated-warning');
     els.chkBeta = document.getElementById('chk-beta');
     els.betaModal = document.getElementById('beta-modal');
     els.btnBetaCancel = document.getElementById('btn-beta-cancel');

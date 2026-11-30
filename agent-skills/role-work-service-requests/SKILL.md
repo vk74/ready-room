@@ -6,7 +6,7 @@ description: >
   fulfillment group, support tier, service owner, technical owner, dispatcher,
   practice manager, coordinator, or auditor. Use when working the request
   queue, the work tab, watchers, escalation, or AdminApp.Practices settings.
-last_release: "0.28.3"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -15,7 +15,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -27,21 +27,26 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-work-service-requests
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Service-request operations for any Work bot persona.
 File: SKILL.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document kb_article_id on request rows and the work-tab PATCH, including --kb-article.
+- Document reference dictionary answers on service-request answers.
+- Point auth, discussion, and files at role-basic.
 
 Changes in v0.28.3:
 - Initial skill: list, read, work-tab update, assign, status, watchers, cancel, service search, and practices settings.
-- Directory search and the notifications inbox are role-auth scripts. Discussion is role-communications.
+- Directory search and the notifications inbox are role-basic scripts. Discussion is role-basic.
 -->
 
 Work service requests for any bot that can see a request. Read `can_manage` and `can_cancel` on the row before writing. This skill does not decide approvals or acceptances, and it does not execute manual tasks.
@@ -50,11 +55,11 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 
 ## Role composition
 
-- `role-auth` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
-- Pick a user or a group with `role-auth` `scripts/core-search-users.sh` and `scripts/core-search-groups.sh`.
-- The in-app inbox is `role-auth`: `notifications-inbox-list.sh`, `notifications-inbox-get.sh`, `notifications-inbox-read.sh`, `notifications-inbox-unread.sh`, `notifications-inbox-read-all.sh`, `notifications-inbox-read-by-subject.sh`, `notifications-inbox-delete.sh`, and the mute scripts.
-- Discussion is `role-communications`. On a service request the channel keys are `requester` and `internal`. Read them with `chat-channel-get.sh service_request <request_uuid> requester` or `internal`.
-- Files are `role-attachments` with `entity_type=service_request`. This skill does not upload or replace them. After the request exists, list files and leave the set unchanged.
+- `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
+- Pick a user or a group with `role-basic` `scripts/core-search-users.sh` and `scripts/core-search-groups.sh`.
+- The in-app inbox is `role-basic`: `notifications-inbox-list.sh`, `notifications-inbox-get.sh`, `notifications-inbox-read.sh`, `notifications-inbox-unread.sh`, `notifications-inbox-read-all.sh`, `notifications-inbox-read-by-subject.sh`, `notifications-inbox-delete.sh`, and the mute scripts.
+- Discussion is `role-basic`. On a service request the channel keys are `requester` and `internal`. Read them with `chat-channel-get.sh service_request <request_uuid> requester` or `internal`.
+- Files are `role-basic` with `entity_type=service_request`. This skill does not upload or replace them. After the request exists, list files and leave the set unchanged.
 
 ## Who can see a request
 
@@ -95,7 +100,7 @@ A requester, beneficiary, or watcher who holds none of those has `can_manage` fa
 
 ## Personas
 
-**Requester or beneficiary.** List with `--scope mine`. Cancel only when `can_cancel` is true. Discussion is the `requester` channel in `role-communications`. `service:requests:read:all` alone does not grant posting there. Do not PATCH `/work`.
+**Requester or beneficiary.** List with `--scope mine`. Cancel only when `can_cancel` is true. Discussion is the `requester` channel in `role-basic`. `service:requests:read:all` alone does not grant posting there. Do not PATCH `/work`.
 
 **Assigned engineer, fulfillment group, support tier 1..3, dispatcher, technical owner, or service owner.** `can_manage` is true on the matching requests. Discussion uses both `requester` and `internal`. `internal` requires `can_manage` (`canManageRequest`) to read or post. Update the work tab with the scripts below. They GET the row first so omitted assignment and notes are not cleared.
 
@@ -105,7 +110,7 @@ A requester, beneficiary, or watcher who holds none of those has `can_manage` fa
 
 ## Work-tab safety
 
-`PATCH /api/work/requests/:id/work` clears `assigned_group_id`, `assigned_user_id`, and `work_notes` when those keys are omitted. `work-requests-update-work.sh`, `work-requests-assign.sh`, `work-requests-status.sh`, and `work-requests-watchers-add.sh` GET the request and send the current values for every overwrite field the command does not change.
+`PATCH /api/work/requests/:id/work` replaces `kb_article_id` on every call (`kb_article_id = $15`). Omitting it stores null and clears the linked article. The same PATCH clears `assigned_group_id`, `assigned_user_id`, and `work_notes` when those keys are omitted. `work-requests-update-work.sh`, `work-requests-assign.sh`, `work-requests-status.sh`, and `work-requests-watchers-add.sh` GET the request and send the current values, including `kb_article_id`, for every overwrite field the command does not change.
 
 The GET body names the assigned group `group_id`. The PATCH body names it `assigned_group_id`. The scripts copy `group_id` into `assigned_group_id`.
 
@@ -114,6 +119,19 @@ The GET body names the assigned group `group_id`. The PATCH body names it `assig
 `pause_reason` while `status` is `paused`: `awaiting_requester`, `awaiting_third_party`, `scheduled`, `other`.
 
 Read `AdminApp.Practices` with `work-practices-settings-get.sh` before escalating or closing: `escalation.practice_manager.policy`, `escalation.company_head.policy`, `priority.matrix`, `time_tracking.require_actual_on_close`.
+
+## Knowledge-base article and dictionary answers
+
+`GET /api/work/requests` and `GET /api/work/requests/:id` include `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. Those four are response fields. The work PATCH accepts only `kb_article_id` (UUID string, `null`, or `""`, all of which store null when empty).
+
+`work-requests-update-work.sh` keeps the current `kb_article_id` unless the patch sets it or you pass `--kb-article <uuid>|none`. `none` and `""` send null. The other three work scripts always copy `kb_article_id` from the GET row.
+
+`data.answers` holds the stamped form. A custom field with `type: "reference"` is a dictionary answer:
+
+- `bindingMode: "linked"` and `multiple: false` stores one item UUID string. `multiple: true` stores an array of item UUID strings.
+- `bindingMode: "snapshot"` stores the selected item's `id`, `code`, and `label` (one object, or an array of those objects). A caller may submit a UUID string or an array of UUID strings; the server copies the label from the active dictionary item.
+
+Discover dictionaries with `role-basic` `scripts/reference-dictionaries-options.sh` (`GET /api/reference/dictionaries/options`) and item UUIDs with `scripts/reference-dictionary-items.sh <dictionary_id>` (`GET /api/reference/dictionaries/:id/items`).
 
 ## Scope
 
@@ -130,11 +148,11 @@ Explicitly out of this skill: creating a request, manual tasks, approvals, accep
 
 ## JWT contract
 
-Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-auth` caches the token, refreshes it, and retries once on `401`. Resolution order:
+Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-basic` caches the token, refreshes it, and retries once on `401`. Resolution order:
 
 1. `REQUEST_SCRIPT`
 2. `scripts/_lib/role-request.sh` (vendored when the skill pack is built)
-3. `../../role-auth/scripts/role-request.sh` (this repository layout)
+3. `../../role-basic/scripts/role-request.sh` (this repository layout)
 
 Every JSON body script sends `Content-Type: application/json`. Credentials are read from the environment or from the `role.env` file written by `role-setup.sh` (default directory `~/.agent-skills`, override with `AGENT_HOME`). Do not print `API_KEY` or the JWT.
 
@@ -142,7 +160,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 - `scripts/work-requests-list.sh [--scope mine|assigned|team|unassigned|all] [--search "<text>"] [--status <status>]... [--urgency low|medium|high|critical]... [--service-id <uuid>] [--assignee all|me|unassigned|user] [--assigned-user-id <uuid>] [--assigned-group-id <uuid>] [--requester all|me|user] [--requester-user-id <uuid>] [--language english|russian] [--page N] [--items-per-page N] [--sort-by <key>] [--sort-desc [true|false]]`
 - `scripts/work-requests-get.sh <request_uuid> [--language english|russian]`
-- `scripts/work-requests-update-work.sh <request_uuid> <patch.json>`
+- `scripts/work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <uuid>|none]`
 - `scripts/work-requests-assign.sh <request_uuid> [--group-id <uuid>|none] [--user-id <uuid>|none] [--priority 1..5]`
 - `scripts/work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>] [--actual-minutes <N>] [--work-notes "<text>"]`
 - `scripts/work-requests-watchers-add.sh <request_uuid> <user_uuid> [<user_uuid>...]`
@@ -155,6 +173,4 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
-- [Attachments skill](../role-attachments/SKILL.md)
-- [Communications skill](../role-communications/SKILL.md)
+- [role-basic](../role-basic/SKILL.md)

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.12
+# Version: 0.28.13
 # Purpose: Shared paths, logging, and helpers for the update orchestrator and the
 #          five phase scripts. Sourceable library: no set -euo pipefail at top level.
 #          init_update_context sets APP_HOME, sources lib/version.sh (the only
 #          compare_versions definition) and lib/github-auth.sh, and derives staging paths.
 # File: update-common.sh
+#
+# Changes in v0.28.13:
+# - Added check_instance_updates_allowed to gate CLI update scripts on registration_status = 'registered' and service_accepted = true in app.instance.
 #
 # Changes in v0.28.12:
 # - start_services leaves pgAdmin stopped unless it was active before this update stopped the stack. The unit is disabled so boot does not start it.
@@ -159,6 +162,41 @@ get_postgres_db_name() {
     [[ -n "$env_db" ]] && db_name="$env_db"
   fi
   printf '%s' "$db_name"
+}
+
+# Returns 0 when updates are allowed for APP_HOME (or $1), 1 when blocked.
+# When neither config/app.env nor config/updates/instance-gate.json exists
+# (synthetic test fixtures), returns 0.
+check_instance_updates_allowed() {
+  local app_home="${1:-${APP_HOME:-}}"
+  [[ -z "$app_home" ]] && return 1
+  local config_dir="${app_home}/config"
+  local updates_dir="${config_dir}/updates"
+  local env_file="${config_dir}/app.env"
+  local gate_file="${updates_dir}/instance-gate.json"
+
+  if [[ ! -f "$env_file" ]] && [[ ! -f "$gate_file" ]]; then
+    return 0
+  fi
+
+  if [[ -f "$gate_file" ]] && command -v jq >/dev/null 2>&1; then
+    local allowed
+    allowed=$(jq -r 'if .updatesAllowed == false then "false" else "true" end' "$gate_file" 2>/dev/null || echo "false")
+    [[ "$allowed" == "true" ]]
+    return $?
+  fi
+
+  local db_name="maindb"
+  if [[ -f "$env_file" ]]; then
+    local env_db
+    env_db=$(grep '^APP_POSTGRES_DB=' "$env_file" 2>/dev/null | head -1 | cut -d'=' -f2 | tr -d '"' | tr -d "'" || echo "")
+    [[ -n "$env_db" ]] && db_name="$env_db"
+  fi
+
+  local row=""
+  row=$(podman exec db psql -U postgres -d "$db_name" -tAc \
+    "SELECT CASE WHEN registration_status = 'registered' AND service_accepted THEN 'true' ELSE 'false' END FROM app.instance WHERE id = 1" 2>/dev/null | tr -d '[:space:]' || true)
+  [[ "$row" == "true" ]]
 }
 
 # Count words in APPLIED_MIG_LIST (filenames have no spaces).

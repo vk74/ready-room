@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Create a work item form and its first draft from the kind skeleton.
 # File: admin-forms-create.sh
+#
+# Changes in v0.28.13:
+# - Accept workItemKind user and omit regionId for that kind.
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: POST /api/admin/app/forms/create with a JSON body.
@@ -16,8 +20,8 @@ die() {
 
 usage() {
   echo "Usage: admin-forms-create.sh <payload.json>" >&2
-  echo 'Payload: { "workItemKind": "service_request", "name": "...", "regionId": 1 }' >&2
-  echo "regionId is only for workItemKind organization." >&2
+  echo 'Payload: { "workItemKind": "service_request"|"organization"|"user", "name": "..." }' >&2
+  echo "regionId is for workItemKind organization. Omit it for user (this script drops regionId when the kind is user)." >&2
   exit 1
 }
 
@@ -28,7 +32,7 @@ PAYLOAD_FILE="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -37,6 +41,25 @@ if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
 fi
 [[ -n "$AUTH_REQUEST_SCRIPT" && -f "$AUTH_REQUEST_SCRIPT" ]] || die "cannot locate role-request.sh (set REQUEST_SCRIPT or restore scripts/_lib/)"
 
+command -v jq >/dev/null 2>&1 || die "required command not found: jq"
+jq -e 'type == "object" and (.workItemKind | type) == "string"' "$PAYLOAD_FILE" >/dev/null || die "payload must be a JSON object with workItemKind"
+KIND="$(jq -r '.workItemKind' "$PAYLOAD_FILE")"
+BODY_FILE="$PAYLOAD_FILE"
+cleanup() {
+  if [[ -n "${TMP_BODY:-}" && -f "$TMP_BODY" ]]; then
+    rm -f "$TMP_BODY"
+  fi
+}
+if [[ "$KIND" == "user" ]]; then
+  if jq -e 'has("regionId") and .regionId != null' "$PAYLOAD_FILE" >/dev/null; then
+    echo "admin-forms-create: warning: workItemKind user does not take regionId; omitting it" >&2
+  fi
+  TMP_BODY="$(mktemp)"
+  trap cleanup EXIT
+  jq 'del(.regionId)' "$PAYLOAD_FILE" > "$TMP_BODY" || die "could not omit regionId"
+  BODY_FILE="$TMP_BODY"
+fi
+
 bash "$AUTH_REQUEST_SCRIPT" POST /api/admin/app/forms/create \
   -H "Content-Type: application/json" \
-  --data-binary "@${PAYLOAD_FILE}"
+  --data-binary "@${BODY_FILE}"

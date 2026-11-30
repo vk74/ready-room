@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.5
+# Version: 0.28.13
 # Purpose: Download one application release and the container images it needs.
 #          Phase 1 fetches or reuses the release kit. Phase 2 pulls images.
 #          updates.json is marked downloaded only after both phases succeed.
@@ -8,6 +8,9 @@
 #          result is recorded for the panel and does not fail the download.
 #          Usage: update-download-orchestrator.sh <APP_HOME> [--version <ver>]
 # File: update-download-orchestrator.sh
+#
+# Changes in v0.28.13:
+# - Refuses to download an update when check_instance_updates_allowed fails (instance not registered or Service Agreement not accepted).
 #
 # Changes in v0.28.5:
 # - Phases are numbered 1/3, 2/3, and 3/3.
@@ -58,6 +61,11 @@ CONFIG_DIR="${APP_HOME}/config"
 UPDATES_DIR="${CONFIG_DIR}/updates"
 UPDATES_JSON="${UPDATES_DIR}/updates.json"
 PACKAGE_JSON="${APP_HOME}/package.json"
+
+if ! check_instance_updates_allowed "$APP_HOME"; then
+  err "Updates are disabled: complete instance registration and accept the Service Agreement in Application Settings -> System -> System and updates."
+  exit 1
+fi
 
 read_json_field() {
   local field="$1"

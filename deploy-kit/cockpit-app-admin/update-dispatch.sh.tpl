@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.5
+# Version: 0.28.13
 # Purpose: Dispatcher for application update Cockpit package.
 # Routes commands from the Cockpit UI to the appropriate update scripts.
 # read-status reports the staged kit version and, when config/app.env exists,
@@ -14,6 +14,13 @@
 # The {{DEPLOYMENT_DIR}} placeholder is replaced during install.sh with the
 # actual deployment directory path.
 # Cockpit package. File: update-dispatch.sh
+#
+# Changes in v0.28.13:
+# - list-releases, download-update, and start-update refuse when instance
+#   registration is incomplete or the Service Agreement is not accepted.
+# - read-status adds updatesAllowed, registrationStatus, and serviceAccepted
+#   from the instance gate when config/app.env or instance-gate.json exists.
+#   Those fields are not written into updates.json.
 #
 # Changes in v0.28.5:
 # - read-status adds precheck from precheck-report.json to the response when a
@@ -175,6 +182,80 @@ fail_json() {
   exit 1
 }
 
+# Prints updatesAllowed|registrationStatus|serviceAccepted.
+# When config/app.env is absent, prints true|registered|true so fixtures that
+# never create that file keep update commands enabled.
+# When config/app.env exists, an override file config/updates/instance-gate.json
+# supplies the three fields. Otherwise the row is read from app.instance.
+# A failed or empty query defaults to false|unregistered|false.
+read_instance_updates_gate() {
+  local gate_file="${UPDATES_DIR}/instance-gate.json"
+  if [[ ! -f "${CONFIG_DIR}/app.env" ]]; then
+    printf 'true|registered|true\n'
+    return 0
+  fi
+  local raw=""
+  if [[ -f "$gate_file" ]]; then
+    raw=$(/usr/bin/jq -r '
+      (if .updatesAllowed == true then "true" else "false" end)
+      + "|"
+      + (if ((.registrationStatus | type) == "string") and (.registrationStatus != "") then .registrationStatus else "unregistered" end)
+      + "|"
+      + (if .serviceAccepted == true then "true" else "false" end)
+    ' "$gate_file" 2>/dev/null || true)
+  else
+    local db_name="maindb" env_db=""
+    env_db=$(grep '^APP_POSTGRES_DB=' "${CONFIG_DIR}/app.env" 2>/dev/null | head -1 | cut -d'=' -f2 | tr -d '"' | tr -d "'" || true)
+    if [[ -n "$env_db" ]]; then
+      db_name="$env_db"
+    fi
+    raw=$(podman exec db psql -U postgres -d "$db_name" -tAc "SELECT CASE WHEN registration_status = 'registered' AND service_accepted THEN 'true' ELSE 'false' END || '|' || COALESCE(registration_status, 'unregistered') || '|' || CASE WHEN service_accepted THEN 'true' ELSE 'false' END FROM app.instance WHERE id = 1" 2>/dev/null || true)
+  fi
+  raw=$(printf '%s' "$raw" | tr -d '[:space:]')
+  if [[ -z "$raw" || "$raw" != *"|"* ]]; then
+    printf 'false|unregistered|false\n'
+    return 0
+  fi
+  printf '%s\n' "$raw"
+}
+
+# Stop check, download, and install when the instance gate is closed.
+require_updates_allowed() {
+  local gate allowed
+  gate=$(read_instance_updates_gate)
+  allowed="${gate%%|*}"
+  if [[ "$allowed" != "true" ]]; then
+    fail_json "Updates are disabled: complete instance registration and accept the Service Agreement in Application Settings -> System -> System and updates."
+  fi
+}
+
+# Attach gate fields to a read-status JSON object. Skipped when neither
+# config/app.env nor instance-gate.json exists. Never writes updates.json.
+emit_read_status() {
+  local json="$1"
+  if [[ ! -f "${CONFIG_DIR}/app.env" && ! -f "${UPDATES_DIR}/instance-gate.json" ]]; then
+    printf '%s\n' "$json"
+    return 0
+  fi
+  local gate rest allowed reg_status service allowed_json="false" service_json="false"
+  gate=$(read_instance_updates_gate)
+  allowed="${gate%%|*}"
+  rest="${gate#*|}"
+  reg_status="${rest%%|*}"
+  service="${rest#*|}"
+  if [[ "$allowed" == "true" ]]; then
+    allowed_json="true"
+  fi
+  if [[ "$service" == "true" ]]; then
+    service_json="true"
+  fi
+  printf '%s\n' "$json" | /usr/bin/jq -c \
+    --argjson updatesAllowed "$allowed_json" \
+    --arg registrationStatus "$reg_status" \
+    --argjson serviceAccepted "$service_json" \
+    '. + {updatesAllowed:$updatesAllowed,registrationStatus:$registrationStatus,serviceAccepted:$serviceAccepted}'
+}
+
 # Version string from a package.json, or empty when the file or field is missing.
 read_package_version() {
   local pkg="$1"
@@ -266,12 +347,13 @@ sync_instance_dates_with_jq() {
 }
 
 cmd_read_status() {
-  local installed downloaded download_path staged
+  local installed downloaded download_path staged body
   if [[ ! -f "$UPDATES_JSON" ]]; then
     installed=$(get_installed_version)
-    /usr/bin/jq -nc \
+    body=$(/usr/bin/jq -nc \
       --arg currentVersion "$installed" \
-      '{currentVersion:$currentVersion,latestVersion:"unknown",available:false,compatible:true,minVersion:"",downloaded:false,downloadPath:"",releaseNotes:"",lastCheck:"",stagedVersion:""}'
+      '{currentVersion:$currentVersion,latestVersion:"unknown",available:false,compatible:true,minVersion:"",downloaded:false,downloadPath:"",releaseNotes:"",lastCheck:"",stagedVersion:""}')
+    emit_read_status "$body"
     return 0
   fi
   sync_current_version_with_jq
@@ -288,10 +370,11 @@ cmd_read_status() {
     fi
   fi
   if [[ -n "$staged" && -f "$PRECHECK_REPORT_JSON" ]] && /usr/bin/jq -e 'type == "object" and (.status | type) == "string"' "$PRECHECK_REPORT_JSON" >/dev/null 2>&1; then
-    /usr/bin/jq -c --arg stagedVersion "$staged" --slurpfile precheck "$PRECHECK_REPORT_JSON" '. + {stagedVersion: $stagedVersion, precheck: $precheck[0]}' "$UPDATES_JSON"
+    body=$(/usr/bin/jq -c --arg stagedVersion "$staged" --slurpfile precheck "$PRECHECK_REPORT_JSON" '. + {stagedVersion: $stagedVersion, precheck: $precheck[0]}' "$UPDATES_JSON")
   else
-    /usr/bin/jq -c --arg stagedVersion "$staged" '. + {stagedVersion: $stagedVersion}' "$UPDATES_JSON"
+    body=$(/usr/bin/jq -c --arg stagedVersion "$staged" '. + {stagedVersion: $stagedVersion}' "$UPDATES_JSON")
   fi
+  emit_read_status "$body"
 }
 
 # Refuse start-update unless the argument matches the staged kit version.
@@ -402,9 +485,11 @@ resolve_verify_script() {
 
 case "$CMD" in
   list-releases)
+    require_updates_allowed
     exec "${UPDATE_SCRIPTS_DIR}/update-check-orchestrator.sh" "$DEPLOYMENT_DIR" "$@"
     ;;
   download-update)
+    require_updates_allowed
     exec "${UPDATE_SCRIPTS_DIR}/update-download-orchestrator.sh" "$DEPLOYMENT_DIR" "$@"
     ;;
   discard-download)
@@ -434,6 +519,7 @@ case "$CMD" in
     cmd_read_status
     ;;
   start-update)
+    require_updates_allowed
     if [[ -f "$PID_FILE" ]]; then
       OLD_PID=$(cat "$PID_FILE")
       if kill -0 "$OLD_PID" 2>/dev/null; then

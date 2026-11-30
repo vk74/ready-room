@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.23.12
+# version: 0.28.13
 # Update KB tree ACL for read or update action.
 # File: kb-acl-update.sh
+#
+# Changes in v0.28.13:
+# - Reject UUID-shaped allowed_users and denied_users before POST. Those fields are usernames.
+# - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
 #
 # Changes in v0.23.12:
 # - Payload audience replaces is_public. Allowed values: custom, staff,
@@ -27,6 +31,7 @@ die() {
 usage() {
   echo "Usage: kb-acl-update.sh <tree_id> <read|update> <payload.json>" >&2
   echo "  payload.json requires audience: custom | staff | registered | public" >&2
+  echo "  allowed_users and denied_users are usernames; allowed_groups and denied_groups are group names" >&2
   exit 1
 }
 
@@ -50,6 +55,18 @@ case "$AUDIENCE" in
   *) die "payload audience must be custom, staff, registered, or public" ;;
 esac
 
+# User lists are resolved with WHERE username = ANY(...). A UUID is not a login
+# and is dropped. Group lists are group_name values, not group UUIDs.
+UUID_RE='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+if jq -e --arg re "$UUID_RE" '
+  [(.allowed_users // []), (.denied_users // [])]
+  | flatten
+  | map(select(type == "string" and test($re)))
+  | length > 0
+' "$PAYLOAD_FILE" >/dev/null; then
+  die "allowed_users and denied_users require usernames (logins), not user UUIDs; allowed_groups and denied_groups take group names, not group UUIDs"
+fi
+
 REQUEST_BODY="$(jq -c --arg entityId "$TREE_ID" --arg action "$ACTION" --arg audience "$AUDIENCE" '
   {
     entity_id: $entityId,
@@ -67,7 +84,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Resolve the shared auth wrapper: env override, vendored copy, monorepo path.
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

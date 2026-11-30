@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Set one region's taxable category without dropping other region bindings.
 # File: admin-products-regions-set-category.sh
+#
+# Changes in v0.28.13:
+# - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
+# - Calls live routes under /api/admin/app/products or /api/admin/app/product-lines.
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
@@ -52,7 +56,7 @@ command -v jq >/dev/null 2>&1 || die "required command not found: jq"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -61,7 +65,7 @@ if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
 fi
 [[ -n "$AUTH_REQUEST_SCRIPT" && -f "$AUTH_REQUEST_SCRIPT" ]] || die "cannot locate role-request.sh (set REQUEST_SCRIPT or restore scripts/_lib/)"
 
-LIST_BODY="$(bash "$AUTH_REQUEST_SCRIPT" GET "/api/admin/products/${PRODUCT_ID}/regions")" \
+LIST_BODY="$(bash "$AUTH_REQUEST_SCRIPT" GET "/api/admin/app/products/${PRODUCT_ID}/regions")" \
   || die "failed to list regions for product ${PRODUCT_ID}"
 
 REGIONS_JSON="$(printf '%s' "$LIST_BODY" | jq -c '.data // []')" \
@@ -113,6 +117,6 @@ else
   echo "admin-products-regions-set-category: setting region ${TARGET_REGION_ID} to category ${TARGET_CATEGORY_ID}, preserving ${BINDING_COUNT} total binding(s) in PUT payload" >&2
 fi
 
-printf '%s' "$PAYLOAD" | bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/products/${PRODUCT_ID}/regions" \
+printf '%s' "$PAYLOAD" | bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/app/products/${PRODUCT_ID}/regions" \
   -H "Content-Type: application/json" \
   --data-binary @-

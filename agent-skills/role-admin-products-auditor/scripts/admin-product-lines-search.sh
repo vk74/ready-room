@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Search admin product lines for read-only lookup flows.
 # File: admin-product-lines-search.sh
+#
+# Changes in v0.28.13:
+# - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
+# - Calls live routes under /api/admin/app/products or /api/admin/app/product-lines.
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
 #
 # Changes in v1.0.0:
-# - Initial script: GET /api/admin/product-lines/search with q, limit, and language.
+# - Initial script: GET /api/admin/app/product-lines/search with q, limit, and language.
 
 set -euo pipefail
 
@@ -56,7 +60,7 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -73,4 +77,4 @@ if [[ -n "$LANGUAGE" ]]; then
   CURL_ARGS+=(--data-urlencode "language=${LANGUAGE}")
 fi
 
-bash "$AUTH_REQUEST_SCRIPT" GET /api/admin/product-lines/search ${CURL_ARGS[@]+"${CURL_ARGS[@]}"}
+bash "$AUTH_REQUEST_SCRIPT" GET /api/admin/app/product-lines/search ${CURL_ARGS[@]+"${CURL_ARGS[@]}"}

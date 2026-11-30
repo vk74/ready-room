@@ -3,7 +3,7 @@ name: role-kb-author
 description: >
   Knowledge Base author skill for evi. Covers node and article write operations
   for users/bots that already have author-level access on target KB trees.
-last_release: "0.27.3"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -12,7 +12,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -24,17 +24,21 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-kb-author
 
 <!--
-version: 0.27.3
+version: 0.28.13
 Short description: Author-level KB write operations for nodes and articles.
 File: SKILL.md
-Last release: 0.27.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Auth and file helpers are role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
+- Documented that ACL allowed_users and denied_users are usernames, and allowed_groups and denied_groups are group names.
 
 Changes in v0.27.3:
 - Documented the shared object-container attributes (`layout`, `align`, `width`) on `fileImage` and `mermaidDiagram`, and that vertical order is the node's place in the parent `content` array.
@@ -44,7 +48,7 @@ Changes in v0.26.2:
 - Renamed frontmatter key `last_evi_release` to `last_release` and set it to 0.26.2.
 
 Changes in v0.23.12:
-- Documented that a successful article PUT does not return attachment_file_ids; confirm the set with role-attachments fs-files-list.sh (data.items).
+- Documented that a successful article PUT does not return attachment_file_ids; confirm the set with role-basic fs-files-list.sh (data.items).
 - Renamed skill directory and shared scripts from evi-* to role-*; dropped EVI_ prefix from env vars (BASE_URL, API_KEY, …).
 - Renamed API key format prefix from evik_ to bkey_ in API_KEY prompt.
 - Updated last_evi_release marker to 0.23.12.
@@ -98,15 +102,15 @@ Changes in v1.3.0:
 
 Changes in v1.2.0:
 - Skill is now self-contained: auth helpers vendored in scripts/_lib with
-  REQUEST_SCRIPT override support; role-auth co-location no longer required.
+  REQUEST_SCRIPT override support; role-basic co-location no longer required.
 - Corrected attachment_file_ids semantics: present = authoritative full
   replace, omitted = server preserves currently stored files.
 - Documented that environment variables must be exported.
 
 Changes in v1.1.0:
 - Added explicit composition guidance for KB author workflows with attachments.
-- Clarified that generic file lifecycle is delegated to role-attachments skill.
-- Added cross-reference to role-attachments in References.
+- Clarified that generic file lifecycle is delegated to role-basic skill.
+- Added cross-reference to role-basic in References.
 
 Changes in v1.0.0:
 - Initial KB author skill with strict-author scope.
@@ -123,7 +127,7 @@ This skill is **strict-author scope**: it includes node/article mutations only a
 
 - For **KB reader** role: load `role-kb-reader`.
 - For **KB author** role: load `role-kb-reader` + `role-kb-author`.
-- For **KB author with files**: load `role-kb-reader` + `role-kb-author` + `role-attachments`.
+- For **KB author with files**: load `role-kb-reader` + `role-kb-author` + `role-basic`.
 - For **KB admin** role: load `role-kb-reader` + `role-kb-author` + `role-kb-admin`.
 
 ## Scope
@@ -201,8 +205,8 @@ Attachment note:
   lists the current ids, unions in the new ones and sends the merged set.
   Manual recipe in `references/api-contract.md`.
 - A successful `PUT /api/kb/articles/:id` does not return `attachment_file_ids`.
-  Confirm the stored set with `role-attachments` `fs-files-list.sh`: `data.items[].file_id`.
-- Upload/list/delete lifecycle for those file ids is handled by `role-attachments`
+  Confirm the stored set with `role-basic` `fs-files-list.sh`: `data.items[].file_id`.
+- Upload/list/delete lifecycle for those file ids is handled by `role-basic`
   (this skill stays KB-domain only and does not duplicate `/api/fs` wrappers).
 
 Related-articles note (evi 0.21.2+):
@@ -263,9 +267,7 @@ Explicitly excluded:
 Tree discovery workflow (evi 0.20.17+; trees `accessible` in evi 0.23.11):
 
 - Use `role-kb-reader` → `kb.library.list` to find readable KB trees, `on_shelf`, and `canExport`.
-- `kb.trees.list` now accepts `scope=shelf|accessible` (see `role-kb-reader`). Pass
-  `accessible` to load full payloads for every readable tree without adding them
-  to the shelf first. Default `shelf` remains the personal shelf only.
+- `kb.trees.list` accepts `scope=shelf|accessible` (see `role-kb-reader`). `shelf` is the personal shelf only. `accessible` returns every node of every readable tree (about 860 KB on a large instance). Prefer `kb.library.list`, then `kb-trees-get.sh <tree_id>`.
 - Use `kb.library.addToShelf` when the agent needs the tree on the personal shelf.
 - Tree export/import stay in `role-kb-admin`.
 - Author mutations (`kb.nodes.*`, `kb.articles.*`) still require update access on the target tree.
@@ -278,7 +280,7 @@ Every protected backend request is executed with:
 Authorization: Bearer <JWT>
 ```
 
-JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`; canonical copies in the `role-auth` skill). Resolution order: `REQUEST_SCRIPT` env override → vendored `scripts/_lib/` copy → `../../role-auth/scripts/` (monorepo layout):
+JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`; canonical copies in the `role-basic` skill). Resolution order: `REQUEST_SCRIPT` env override → vendored `scripts/_lib/` copy → `../../role-basic/scripts/` (monorepo layout):
 
 - missing/expired token -> re-auth
 - `AUT-ERR-401` on request -> one re-auth + retry
@@ -316,9 +318,18 @@ bash scripts/kb-articles-related-add.sh "article-uuid" "related-article-uuid"
 bash scripts/core-link-preview.sh "https://example.com/docs"
 ```
 
+## ACL names (when calling `role-kb-admin` `kb-acl-update.sh`)
+
+`POST /api/core/visibility/update` resolves people and groups by name (`back/src/core/visibility/routes_visibility.go`):
+
+- `allowed_users` and `denied_users` are **usernames (logins)**. The query is `WHERE username = ANY(...)`. A user UUID matches no username and is silently dropped.
+- `allowed_groups` and `denied_groups` are **group names** (`group_name`), not group UUIDs. A group UUID is silently dropped the same way.
+- `GET /api/core/visibility/fetch` returns those same names.
+
+`kb-acl-update.sh` refuses a payload whose `allowed_users` or `denied_users` contain a UUID.
+
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [Basic skill](../role-basic/SKILL.md) — JWT and file attachments
 - [Reader skill](../role-kb-reader/SKILL.md)
-- [Attachments skill](../role-attachments/SKILL.md)

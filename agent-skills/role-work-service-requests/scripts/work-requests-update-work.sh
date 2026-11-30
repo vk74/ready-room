@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Destructive-safe PATCH of service-request work fields. Reads the current row, merges the caller's patch, and sends the full overwrite set.
 # File: work-requests-update-work.sh
+#
+# Changes in v0.28.13:
+# - Preserve kb_article_id from the GET payload unless --kb-article sets or clears it.
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: GET the request, merge patch.json over priority, status, pause_reason, assignment, and work_notes, then PATCH /work.
@@ -16,12 +20,15 @@ die() {
 
 usage() {
   cat >&2 <<'EOF'
-Usage: work-requests-update-work.sh <request_uuid> <patch.json>
+Usage: work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <uuid>|none]
 
 patch.json is a JSON object of snake_case work fields merged over the current row:
   priority, status, pause_reason, assigned_group_id, assigned_user_id, work_notes,
-  watch_list, estimated_minutes, actual_minutes.
-Omitted assigned_group_id, assigned_user_id, and work_notes are filled from the current request.
+  kb_article_id, watch_list, estimated_minutes, actual_minutes.
+Omitted assigned_group_id, assigned_user_id, work_notes, and kb_article_id are filled from the current request.
+Omitting kb_article_id from both the patch and --kb-article keeps the current article.
+--kb-article <uuid> sets kb_article_id. --kb-article none, or an empty value, sets kb_article_id to null.
+The flag wins over kb_article_id in the patch.
 Omitted watch_list, estimated_minutes, and actual_minutes stay omitted so the server keeps them.
 watch_list, when present, replaces the whole watcher set.
 status paused requires pause_reason: awaiting_requester, awaiting_third_party, scheduled, or other.
@@ -34,7 +41,7 @@ resolve_auth() {
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
   if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
       if [[ -f "$candidate" ]]; then
         AUTH_REQUEST_SCRIPT="$candidate"
         break
@@ -94,7 +101,8 @@ request_work_baseline() {
         pause_reason: .data.pause_reason,
         assigned_group_id: (if .data.group_id != null then .data.group_id else .data.assigned_group_id end),
         assigned_user_id: .data.assigned_user_id,
-        work_notes: .data.work_notes
+        work_notes: .data.work_notes,
+        kb_article_id: .data.kb_article_id
       }
     end
   '
@@ -111,6 +119,7 @@ assert_work_payload() {
     and ((.assigned_group_id == null) or ((.assigned_group_id | type) == "string" and (.assigned_group_id | uuid)))
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
     and ((.work_notes == null) or (.work_notes | type) == "string")
+    and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
     and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
     and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
@@ -127,24 +136,50 @@ send_work() {
     --data-binary "@${TMP_BODY}"
 }
 
-[[ $# -eq 2 ]] || usage
+[[ $# -ge 2 ]] || usage
 case "$1" in
   --help|-h) usage ;;
 esac
 REQUEST_ID="$(trim "$1")"
 PATCH_FILE="$2"
+shift 2
 [[ -n "$REQUEST_ID" ]] || usage
 is_uuid "$REQUEST_ID" || die "not a UUID: $REQUEST_ID"
 [[ -f "$PATCH_FILE" ]] || die "patch file not found: $PATCH_FILE"
+
+KB_MODE="keep"
+KB_VALUE=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --help|-h) usage ;;
+    --kb-article)
+      shift
+      [[ $# -gt 0 ]] || die "missing value after --kb-article"
+      raw="$(trim "$1")"
+      lowered="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
+      if [[ -z "$raw" || "$lowered" == "none" ]]; then
+        KB_MODE="clear"
+        KB_VALUE=""
+      else
+        is_uuid "$raw" || die "kb-article must be a UUID, none, or empty"
+        KB_MODE="set"
+        KB_VALUE="$raw"
+      fi
+      ;;
+    *) die "unknown argument: $1" ;;
+  esac
+  shift
+done
+
 require_jq
 jq -e 'type == "object"' "$PATCH_FILE" >/dev/null || die "patch must be a JSON object"
-if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedMinutes") or has("actualMinutes")' "$PATCH_FILE" >/dev/null; then
+if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedMinutes") or has("actualMinutes") or has("kbArticleId")' "$PATCH_FILE" >/dev/null; then
   echo "work-requests-update-work: warning: work PATCH keys are snake_case. camelCase keys are ignored by the server." >&2
 fi
 if jq -e 'has("watch_list")' "$PATCH_FILE" >/dev/null; then
   echo "work-requests-update-work: warning: watch_list replaces the whole watcher set. Use work-requests-watchers-add.sh to add without dropping current watchers." >&2
 fi
-if jq -e 'length == 0' "$PATCH_FILE" >/dev/null; then
+if jq -e 'length == 0' "$PATCH_FILE" >/dev/null && [[ "$KB_MODE" == "keep" ]]; then
   echo "work-requests-update-work: warning: an empty patch still rewrites the current work fields and the server records an update." >&2
 fi
 
@@ -153,4 +188,8 @@ trap cleanup EXIT
 BODY="$(fetch_request "$REQUEST_ID")" || die "failed to read request ${REQUEST_ID}"
 BASELINE="$(request_work_baseline "$BODY")" || die "could not build the work baseline from GET /api/work/requests/${REQUEST_ID}"
 MERGED="$(jq -nc --argjson base "$BASELINE" --slurpfile patch "$PATCH_FILE" '$base * $patch[0]')" || die "could not merge the patch"
+if [[ "$KB_MODE" != "keep" ]]; then
+  MERGED="$(jq -nc --argjson base "$MERGED" --arg mode "$KB_MODE" --arg value "$KB_VALUE" \
+    '$base | .kb_article_id = (if $mode == "clear" then null else $value end)')" || die "could not apply --kb-article"
+fi
 send_work "$REQUEST_ID" "$MERGED"

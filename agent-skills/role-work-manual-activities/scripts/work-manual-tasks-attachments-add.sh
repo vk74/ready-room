@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Add files to a manual task without dropping the current attachment set.
 # File: work-manual-tasks-attachments-add.sh
+#
+# Changes in v0.28.13:
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: GET /api/fs for entity_type=manual_task, union file ids, then PATCH attachmentFileIds.
@@ -32,7 +35,7 @@ resolve_auth() {
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
   if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
       if [[ -f "$candidate" ]]; then
         AUTH_REQUEST_SCRIPT="$candidate"
         break

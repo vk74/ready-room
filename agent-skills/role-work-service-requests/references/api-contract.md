@@ -1,14 +1,18 @@
 # Work service requests API contract
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Service-request endpoint contract for role-work-service-requests.
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document kb_article fields, the full-replacement kb_article_id rule, and reference answers.
+- Point directory search, inbox, discussion, and files at role-basic.
 
 Changes in v0.28.3:
 - Initial contract: visibility, can_manage, can_cancel, work-tab PATCH, cancel, service search, and practices settings.
-- Directory search and the notifications inbox point at role-auth. Discussion points at role-communications.
+- Directory search and the notifications inbox point at role-basic. Discussion points at role-basic.
 -->
 
 Reference for `role-work-service-requests`.
@@ -63,6 +67,7 @@ Without `service:requests:read:all`, list and detail include a request when the 
 | `assigned_group_id` | UUID or null. Omitted, null, and `""` all clear the group. |
 | `assigned_user_id` | UUID or null. Omitted, null, and `""` all clear the user. |
 | `work_notes` | String or null. Omitted clears the notes. |
+| `kb_article_id` | UUID string, `null`, or `""`. Always written. Omitted, `null`, and `""` store null and clear the article. |
 | `watch_list` | UUID string array. Omitted keeps the current list. Present, including `[]`, replaces the list. |
 | `estimated_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
 | `actual_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
@@ -77,13 +82,13 @@ Closed, cancelled, and failed requests are not updated (`VAL-ERR-400`). A missin
 
 ## Destructive-safe scripts
 
-`work-requests-update-work.sh` loads the current row and builds priority, status, pause_reason, assigned_group_id (from `group_id`), assigned_user_id, and work_notes, then merges the caller's snake_case patch on top. `watch_list`, `estimated_minutes`, and `actual_minutes` stay off the wire unless the patch contains them. An empty patch still rewrites the overwrite fields.
+`work-requests-update-work.sh` loads the current row and builds priority, status, pause_reason, assigned_group_id (from `group_id`), assigned_user_id, work_notes, and kb_article_id, then merges the caller's snake_case patch on top. `--kb-article <uuid>` sets `kb_article_id`. `--kb-article none` or `""` sets it to null and wins over the patch. Omitting both keeps `$cur.kb_article_id`. `watch_list`, `estimated_minutes`, and `actual_minutes` stay off the wire unless the patch contains them. An empty patch still rewrites the overwrite fields, including `kb_article_id`.
 
-`work-requests-assign.sh` changes only the flags you pass. `--group-id none` and `--user-id none` send null. An omitted flag keeps the current id.
+`work-requests-assign.sh` changes only the flags you pass. `--group-id none` and `--user-id none` send null. An omitted flag keeps the current id. `kb_article_id` is copied from the GET row.
 
 `work-requests-status.sh` sets `status`. For `paused` it sends `pause_reason` (the flag, or the current reason when the request is already paused). `--actual-minutes` and `--work-notes` are optional.
 
-`work-requests-watchers-add.sh` unions `data.watch_list` with the new user ids, preserving order and dropping case-insensitive duplicates, and sends that array together with the current overwrite fields.
+`work-requests-watchers-add.sh` unions `data.watch_list` with the new user ids, preserving order and dropping case-insensitive duplicates, and sends that array together with the current overwrite fields, including `kb_article_id`.
 
 ## Escalation targets
 
@@ -123,13 +128,23 @@ List status values include `cancelled` and `failed`. The work PATCH does not acc
 
 `sortBy` keys the server orders by: `created_at`, `request_number`, `status`, `urgency`, `title`, `service`, `requester`, `assignee`, `form`, `impact`, `priority`, `requested_for`, `group`, `quantity`, `pause_reason`, `updated_at`, `resolved_at`, `closed_at`, `estimated_minutes`, `actual_minutes`, `total_estimated_minutes`, `total_actual_minutes`. The script also accepts `activities_estimated_minutes` and `activities_actual_minutes`. Those two have no order expression and sort as `created_at`. The response still includes them as fields. `total_estimated_minutes` and `total_actual_minutes` are the keys that include activity minutes.
 
-Success `WORK-SUC-001`. Rows are `data.requests`, including `can_cancel` and the minute fields.
+Success `WORK-SUC-001`. Rows are `data.requests`, including `can_cancel`, the minute fields, and `kb_article_id`, `kb_article_short_id`, `kb_article_title`, `kb_article_tree_id`.
 
 ### `GET /api/work/requests/:id`
 
 Script: `work-requests-get.sh`. Optional `language`.
 
-Success `WORK-SUC-002`. `data` adds `answers`, `definition`, `can_manage`, `can_cancel`, `process_instance`, `related_items`, `watch_list`, `watch_list_users`, and `escalation_targets`.
+Success `WORK-SUC-002`. `data` adds `answers`, `definition`, `can_manage`, `can_cancel`, `process_instance`, `related_items`, `watch_list`, `watch_list_users`, and `escalation_targets`. The same row also carries `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`.
+
+### Dictionary answers on `data.answers`
+
+A custom `type: "reference"` field is a dictionary answer:
+
+- `bindingMode: "linked"`, `multiple: false`: one item UUID string.
+- `bindingMode: "linked"`, `multiple: true`: an array of item UUID strings.
+- `bindingMode: "snapshot"`: the server stores `{ "id", "code", "label" }` for one item, or an array of those objects. Submit a UUID string or an array of UUID strings; the saved answer keeps the label copied from the active dictionary item.
+
+Item UUIDs come from `role-basic` `scripts/reference-dictionary-items.sh <dictionary_id>`. Dictionary ids come from `scripts/reference-dictionaries-options.sh`.
 
 ### `PATCH /api/work/requests/:id/work`
 
@@ -172,7 +187,7 @@ This skill does not update settings.
 
 ## Discussion and files
 
-Discussion is not called by this skill. `role-communications` owns channel keys `requester` and `internal` on entity type `service_request`.
+Discussion is not called by this skill. `role-basic` owns channel keys `requester` and `internal` on entity type `service_request`.
 
 - `chat-channel-get.sh service_request <request_uuid> requester`
 - `chat-channel-get.sh service_request <request_uuid> internal`
@@ -184,9 +199,9 @@ Discussion is not called by this skill. `role-communications` owns channel keys 
 
 Work-tab notes stay in `work_notes`.
 
-Files use `role-attachments` with `entity_type=service_request`. This skill does not upload or replace them. List with `fs-files-list.sh service_request <request_uuid>`.
+Files use `role-basic` with `entity_type=service_request`. This skill does not upload or replace them. List with `fs-files-list.sh service_request <request_uuid>`.
 
-User and group search is `role-auth` `core-search-users.sh` and `core-search-groups.sh` (`GET /api/core/item-selector/search-users` and `search-groups`). The inbox is `role-auth` `notifications-inbox-list.sh` and the related inbox scripts (`GET /api/notifications/inbox`).
+User and group search is `role-basic` `core-search-users.sh` and `core-search-groups.sh` (`GET /api/core/item-selector/search-users` and `search-groups`). The inbox is `role-basic` `notifications-inbox-list.sh` and the related inbox scripts (`GET /api/notifications/inbox`).
 
 ## Error handling
 

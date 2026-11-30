@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Add files to a KB article's attachments without touching the existing set
 # (safe preserve-and-add wrapper around the full-replace PUT semantics).
 # File: kb-articles-attachments-add.sh
+#
+# Changes in v0.28.13:
+# - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
+# - Upload guidance points at role-basic (files live there with auth).
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
@@ -17,7 +21,7 @@
 #   kb-articles-attachments-add.sh <article_id> <file_id> [<file_id>...]
 #
 # The file ids must already be uploaded and confirmed against this article
-# (entity_type=kb_article, entity_id=<article_id>) — see the role-attachments
+# (entity_type=kb_article, entity_id=<article_id>) — see the role-basic
 # skill. This script only updates the article's authoritative attachment set.
 
 set -euo pipefail
@@ -50,7 +54,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Resolve the shared auth wrapper: env override, vendored copy, monorepo path.
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

@@ -5,7 +5,7 @@ description: >
   them. Use when updating status, outcome, time, WBS or schedule fields, a
   knowledge-base article link, or attachments on a manual_task, including
   completion that resumes a waiting process token.
-last_release: "0.28.3"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -14,7 +14,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -26,17 +26,21 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-work-manual-activities
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Manual-task list, read, update, and preserve-and-add attachments.
 File: SKILL.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document kb_article fields and work-manual-tasks-update.sh --kb-article.
+- Point auth, discussion, and files at role-basic.
 
 Changes in v0.28.3:
 - Initial skill: list, get, update, and attachment preserve-and-add for manual tasks.
@@ -48,9 +52,9 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 
 ## Role composition
 
-- `role-auth` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
-- Upload and confirm files with `role-attachments` (`entity_type=manual_task`, `entity_id` the task uuid), then add them with `work-manual-tasks-attachments-add.sh`. Do not send `attachmentFileIds` on `work-manual-tasks-update.sh` unless the intent is to replace the set.
-- Service-request discussion and the request work tab are `role-work-service-requests` and `role-communications`. This skill does not call them.
+- `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
+- Upload and confirm files with `role-basic` (`entity_type=manual_task`, `entity_id` the task uuid), then add them with `work-manual-tasks-attachments-add.sh`. Do not send `attachmentFileIds` on `work-manual-tasks-update.sh` unless the intent is to replace the set.
+- Service-request discussion and the request work tab are `role-work-service-requests` and `role-basic`. This skill does not call them.
 
 ## Visibility
 
@@ -86,6 +90,10 @@ When `time_tracking.require_actual_on_close` is true, `complete` with `outcome` 
 
 Optional fields: `description`, `kbArticleId`, `estimatedMinutes`, `actualMinutes`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
 
+List and detail rows return `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. The PATCH key is camelCase `kbArticleId`. Omit it to leave the article unchanged. A UUID sets it. `""` stores null. JSON `null` is omitted and does not clear the link.
+
+`work-manual-tasks-update.sh <task_uuid> [<payload.json>] --kb-article <uuid>|none` sends `kbArticleId`. `none` and `""` send `""` so the server clears the article.
+
 Omitted keys stay unchanged. `attachmentFileIds` is the exception: omitted keeps current files, and a present array, including `[]`, replaces them. `work-manual-tasks-update.sh` warns on stderr when that key is present. `work-manual-tasks-attachments-add.sh` loads `GET /api/fs?entity_type=manual_task&entity_id=`, unions the active `file_id`s with the new ids, and PATCHes the merged `attachmentFileIds`.
 
 ## Completion lock
@@ -103,11 +111,11 @@ Omitted keys stay unchanged. `attachmentFileIds` is the exception: omitted keeps
 
 ## JWT contract
 
-Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-auth` caches the token, refreshes it, and retries once on `401`. Resolution order:
+Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-basic` caches the token, refreshes it, and retries once on `401`. Resolution order:
 
 1. `REQUEST_SCRIPT`
 2. `scripts/_lib/role-request.sh` (vendored when the skill pack is built)
-3. `../../role-auth/scripts/role-request.sh` (this repository layout)
+3. `../../role-basic/scripts/role-request.sh` (this repository layout)
 
 Every JSON body script sends `Content-Type: application/json`. Credentials are read from the environment or from the `role.env` file written by `role-setup.sh` (default directory `~/.agent-skills`, override with `AGENT_HOME`). Do not print `API_KEY` or the JWT.
 
@@ -115,7 +123,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 - `scripts/work-manual-tasks-list.sh [--scope assigned|team|unassigned|all] [--search "<text>"] [--status <status>]... [--assignee all|me|unassigned|user] [--assigned-user-id <uuid>] [--assigned-group-id <uuid>] [--page N] [--items-per-page N] [--sort-by <key>] [--sort-desc [true|false]]`
 - `scripts/work-manual-tasks-get.sh <task_uuid>`
-- `scripts/work-manual-tasks-update.sh <task_uuid> <payload.json>`
+- `scripts/work-manual-tasks-update.sh <task_uuid> [<payload.json>] [--kb-article <uuid>|none]`
 - `scripts/work-manual-tasks-attachments-add.sh <task_uuid> <file_uuid> [<file_uuid>...]`
 
 `--sort-by` keys the server orders by: `created_at`, `task_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `estimated_minutes`, `actual_minutes`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`.
@@ -123,5 +131,4 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
-- [Attachments skill](../role-attachments/SKILL.md)
+- [role-basic](../role-basic/SKILL.md)

@@ -1,14 +1,18 @@
 # API contract — services admin
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Endpoint contract for role-service-admin (services, forms, settings).
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document migration_policy, requires_region, allows_catalog_binding, core_rules, the user kind, and reference fields.
+- Point directory search and files at role-basic.
 
 Changes in v0.28.3:
 - Initial contract for the role.adminServices.admin routes wrapped by this skill: services, forms, and settings.
-- User and group search is role-auth (`GET /api/core/item-selector/search-users`, `GET /api/core/item-selector/search-groups`).
+- User and group search is role-basic (`GET /api/core/item-selector/search-users`, `GET /api/core/item-selector/search-groups`).
 -->
 
 Reference for `role-service-admin`.
@@ -307,7 +311,7 @@ List `status` is derived: `draft` when the form has no current version, otherwis
 | `itemsPerPage` | `--items-per-page` | Default 25, clamped to 1–100 |
 | `searchQuery` | `--search` | Matches `name` and `form_id` |
 | `statusFilter` | `--status` | `draft` or `active` |
-| `kindFilter` | `--kind` | `service_request`, `incident`, `problem`, `change`, `organization` |
+| `kindFilter` | `--kind` | `service_request`, `incident`, `problem`, `change`, `organization`, `user`. The server allow-list drops `user`, so that value does not filter the list. |
 | `serviceId` | `--service-id` | UUID. Limits the list to forms bound to that service |
 | `catalog_status` | `--catalog-status` | `draft`, `active`, `on hold`, `discontinued`. The value `on hold` contains a space |
 | `catalogBinding` | `--catalog-binding` | `bound` or `unbound` |
@@ -318,11 +322,13 @@ The server accepts repeated values for the filter params. This skill's list scri
 
 Success `ADM_FRM-SUC-001`: `data.forms[]` plus `data.pagination` (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 
-A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, and `owner`.
+A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, and `owner`.
 
 ### `GET /api/admin/app/forms/<form_uuid>`
 
-Success `ADM_FRM-SUC-002`. `data` is the list row plus `versions[]` and `catalog_translations[]`.
+Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `versions[]`, and `catalog_translations[]`.
+
+`core_rules` is a map of core field key to `{ "required_locked", "enabled_locked", "locked_max_length", "allow_default_value", "forbid_static_options", "widget", "companion_keys" }`.
 
 A version has `id`, `version_number`, `status` (`draft`, `active`, or `retired`), `definition`, `change_note`, and publish/audit timestamps. Catalog translations use `language_code`, `title`, `subject`.
 
@@ -353,7 +359,29 @@ Organization form:
 
 The server creates the identity and the first draft from the kind skeleton. `form_id` is server-assigned.
 
-`regionId` on any kind other than `organization` returns `VAL-ERR-001` with `meta.reason` `region_requires_organization_kind`. An organization form with no `regionId` takes the first free region. No free region: `ADM_FRM-ERR-007` with `meta.reason` `no_free_regions`. A region already bound to a form: `ADM_FRM-ERR-007` with `region_already_bound`. Unknown region: `VAL-ERR-001` `region_not_found`. A kind the server cannot seed: `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
+Implemented kinds:
+
+| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` |
+| --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true |
+| `organization` | `forward_active` | true | false |
+| `user` | `forward_active` | false | false |
+
+`organization` requires core field `org_name`. Omit `regionId` and the server binds the first free region. `user` is a singleton with `region_id` null. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user`. A second user form returns `ADM_FRM-ERR-002` `singleton_form_already_exists`.
+
+`regionId` on a kind that does not require a region returns `VAL-ERR-001` with `meta.reason` `region_requires_organization_kind`. No free region: `ADM_FRM-ERR-007` with `meta.reason` `no_free_regions`. A region already bound to a form: `ADM_FRM-ERR-007` with `region_already_bound`. Unknown region: `VAL-ERR-001` `region_not_found`. A kind the server cannot seed, including `incident`, `problem`, and `change`: `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
+
+### Reference fields in a definition
+
+A custom field may use `type: "reference"`:
+
+- `dictionaryId`: UUID of an active dictionary. Discover ids with `role-basic` `scripts/reference-dictionaries-options.sh` (`GET /api/reference/dictionaries/options`). Item UUIDs: `scripts/reference-dictionary-items.sh <dictionary_id>` (`GET /api/reference/dictionaries/:id/items`).
+- `bindingMode`: `linked` or `snapshot`. Omitted resolves to `linked` (`EffectiveBindingMode`). Set `snapshot` on a frozen form such as `service_request` when the answer must keep `id`, `code`, and `label`. `forward_active` forms (`organization`, `user`) use `linked` unless the field sets `snapshot`.
+- `multiple`: `true` or `false`. Omitted means one value.
+- Do not send `defaultValue` on a custom reference field. Validation returns `default_value_not_applicable`. `defaultValue` is a string option id and only on a core field with `allow_default_value`.
+- Definitions have no `visibilityRules`. A `type: "reference"` field cannot be a condition source.
+
+On a saved service request, a linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }` (or an array of those objects) copied from the active item.
 
 Success `ADM_FRM-SUC-003`. `data` is the form detail.
 
@@ -506,12 +534,12 @@ Another module's section returns `AZN-ERR-403`.
 
 ## Directory search
 
-User and group search is `role-auth`, not a script in this skill:
+User and group search is `role-basic`, not a script in this skill:
 
-- `role-auth/scripts/core-search-users.sh` -> `GET /api/core/item-selector/search-users`
-- `role-auth/scripts/core-search-groups.sh` -> `GET /api/core/item-selector/search-groups`
+- `role-basic/scripts/core-search-users.sh` -> `GET /api/core/item-selector/search-users`
+- `role-basic/scripts/core-search-groups.sh` -> `GET /api/core/item-selector/search-groups`
 
-Use both flags (`--include-bots` and `--exclude-system`) when picking a service owner or dispatcher. Pass `--exclude-system` when picking a support-tier group. The request and response shapes are in the `role-auth` contract.
+Use both flags (`--include-bots` and `--exclude-system`) when picking a service owner or dispatcher. Pass `--exclude-system` when picking a support-tier group. The request and response shapes are in the `role-basic` contract.
 
 ## Non-goals
 
@@ -521,6 +549,6 @@ This skill does not call:
 - product, catalog, knowledge-base, or organization admin routes
 - settings sections other than `AdminApp.Services`, `AdminApp.Services.Fs.Quotas`, `AdminApp.Forms`, and `AdminApp.Practices`
 - `GET /api/public/settings` (public rows such as `allowed.languages` and card visibility are written through `POST /api/admin/settings/update` and are not returned by `GET /api/core/settings`)
-- `GET /api/core/item-selector/search-users` and `search-groups` (`role-auth`)
+- `GET /api/core/item-selector/search-users` and `search-groups` (`role-basic`)
 - `GET /api/core/item-selector/search-organizations` and `search-participants`
-- attachment upload (`role-attachments` owns `/api/fs`)
+- attachment upload (`role-basic` owns `/api/fs`)

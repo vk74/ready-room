@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Add watchers to a service request without dropping the current watch list, and keep the other work fields.
 # File: work-requests-watchers-add.sh
+#
+# Changes in v0.28.13:
+# - Preserve kb_article_id from the GET payload on every work-tab PATCH.
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: GET the request, union watch_list with the given user UUIDs, and PATCH /work.
@@ -22,6 +26,7 @@ Preserves the current watch_list order, appends new ids, and drops duplicates
 (comparison is case-insensitive). Use this to escalate by adding user ids from
 data.escalation_targets (practice_manager.users[].user_id or company_head.user_id).
 The server returns WORK-ERR-002 when the escalation policy refuses the addition.
+kb_article_id is copied from the current row so this PATCH does not clear it.
 EOF
   exit 1
 }
@@ -30,7 +35,7 @@ resolve_auth() {
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
   if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
       if [[ -f "$candidate" ]]; then
         AUTH_REQUEST_SCRIPT="$candidate"
         break
@@ -107,6 +112,7 @@ assert_work_payload() {
     and ((.assigned_group_id == null) or ((.assigned_group_id | type) == "string" and (.assigned_group_id | uuid)))
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
     and ((.work_notes == null) or (.work_notes | type) == "string")
+    and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
     and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
     and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
@@ -162,6 +168,7 @@ MERGED="$(printf '%s' "$BODY" | jq -c --argjson add "$NEW_JSON" '
         assigned_group_id: (if .data.group_id != null then .data.group_id else .data.assigned_group_id end),
         assigned_user_id: .data.assigned_user_id,
         work_notes: .data.work_notes,
+        kb_article_id: .data.kb_article_id,
         watch_list: (($cur + $add) | dedupe)
       }
   end

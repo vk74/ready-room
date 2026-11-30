@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # List work item forms with optional pagination, search, filters, and sort.
 # File: admin-forms-list.sh
+#
+# Changes in v0.28.13:
+# - Accept --kind user.
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: GET /api/admin/app/forms/fetch-all.
@@ -17,7 +21,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"]
        [--status draft|active]
-       [--kind service_request|incident|problem|change|organization]
+       [--kind service_request|incident|problem|change|organization|user]
        [--service-id <uuid>]
        [--catalog-status "draft|active|on hold|discontinued"]
        [--catalog-binding bound|unbound]
@@ -97,7 +101,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -gt 0 ]] || die "missing value after --kind"
       KIND="$1"
       case "$KIND" in
-        service_request|incident|problem|change|organization) ;;
+        service_request|incident|problem|change|organization|user) ;;
         *) die "invalid --kind: ${KIND}" ;;
       esac
       ;;
@@ -150,7 +154,7 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -173,6 +177,9 @@ if [[ -n "$STATUS" ]]; then
   CURL_ARGS+=(--data-urlencode "statusFilter=${STATUS}")
 fi
 if [[ -n "$KIND" ]]; then
+  if [[ "$KIND" == "user" ]]; then
+    echo "admin-forms-list: warning: the server kindFilter allow-list does not include user, so this value is dropped and the list is not limited to user forms." >&2
+  fi
   CURL_ARGS+=(--data-urlencode "kindFilter=${KIND}")
 fi
 if [[ -n "$SERVICE_ID" ]]; then

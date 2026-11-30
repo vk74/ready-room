@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Update one app setting via POST /api/admin/settings/update.
 # File: admin-products-settings-update.sh
+#
+# Changes in v0.28.13:
+# - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
+# - Settings section path is AdminApp.Products. File quotas use AdminApp.Products.Fs.Quotas.
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
@@ -18,7 +22,8 @@ die() {
 
 usage() {
   echo "Usage: admin-products-settings-update.sh <payload.json>" >&2
-  echo 'Payload: { "sectionPath": "AdminProducts", "settingName": "allowed.languages", "value": [...] }' >&2
+  echo 'Payload: { "sectionPath": "AdminApp.Products", "settingName": "allowed.languages", "value": [...] }' >&2
+  echo 'Quotas: { "sectionPath": "AdminApp.Products.Fs.Quotas", "settingName": "entity.max.bytes", "value": 104857600 }' >&2
   exit 1
 }
 
@@ -29,7 +34,7 @@ PAYLOAD_FILE="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

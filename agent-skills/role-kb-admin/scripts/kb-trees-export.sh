@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# version: 1.0.2
+# version: 0.28.13
 # Export a KB tree as a raw .kbz zip (not the {success,code,data} envelope).
 # Streams the body to disk with curl -o. No client time limit.
 # File: kb-trees-export.sh
+#
+# Changes in v0.28.13:
+# - JSON error inspection runs only when the body is not a PK zip, so a successful
+#   .kbz export does not feed NUL bytes into command substitution.
+# - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
 #
 # Changes in v1.0.2:
 # - Removed curl --max-time 300. The zip is still written with -o.
@@ -49,7 +54,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Resolve the shared auth wrapper: env override, vendored copy, monorepo path.
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -83,29 +88,33 @@ set -e
 
 [[ -f "$TMPFILE" ]] || die "export request failed (no response body written)"
 
-MAGIC="$(dd if="$TMPFILE" bs=1 count=2 2>/dev/null || true)"
-HEAD="$(dd if="$TMPFILE" bs=1 count=64 2>/dev/null || true)"
-TRIMMED="$(printf '%s' "$HEAD" | sed 's/^[[:space:]]*//')"
+# First two bytes of a zip are "PK" and contain no NUL. Do not read the rest
+# of a successful archive into a command substitution: local headers contain NULs.
+MAGIC="$(dd if="$TMPFILE" bs=1 count=2 2>/dev/null | tr -d '\0' || true)"
 
-if [[ "$MAGIC" == "PK" ]]; then
-  [[ "$REQ_RC" -eq 0 ]] || die "export request failed (HTTP non-2xx) but body looks like zip"
-  mv -f "$TMPFILE" "$DEST"
-  TMPFILE=""
-  BYTES="$(wc -c < "$DEST" | xargs)"
-  [[ "$BYTES" =~ ^[0-9]+$ ]] || die "cannot determine exported file size"
-  jq -nc --arg path "$DEST" --argjson bytes "$BYTES" '{path:$path,bytes:$bytes}'
-  exit 0
+if [[ "$MAGIC" != "PK" ]]; then
+  ERR_CODE="$(jq -r '.code // empty' "$TMPFILE" 2>/dev/null || true)"
+  HEAD="$(dd if="$TMPFILE" bs=1 count=64 2>/dev/null | tr -d '\0' || true)"
+  TRIMMED="$(printf '%s' "$HEAD" | sed 's/^[[:space:]]*//')"
+  case "$TRIMMED" in
+    \{*)
+      cat "$TMPFILE"
+      printf '\n'
+      exit 1
+      ;;
+  esac
+  if [[ "$REQ_RC" -ne 0 ]]; then
+    if [[ -n "$ERR_CODE" ]]; then
+      die "export request failed (${ERR_CODE})"
+    fi
+    die "export request failed"
+  fi
+  die "unexpected export body (not zip, not JSON)"
 fi
 
-case "$TRIMMED" in
-  \{*)
-    cat "$TMPFILE"
-    printf '\n'
-    exit 1
-    ;;
-esac
-
-if [[ "$REQ_RC" -ne 0 ]]; then
-  die "export request failed"
-fi
-die "unexpected export body (not zip, not JSON)"
+[[ "$REQ_RC" -eq 0 ]] || die "export request failed (HTTP non-2xx) but body looks like zip"
+mv -f "$TMPFILE" "$DEST"
+TMPFILE=""
+BYTES="$(wc -c < "$DEST" | xargs)"
+[[ "$BYTES" =~ ^[0-9]+$ ]] || die "cannot determine exported file size"
+jq -nc --arg path "$DEST" --argjson bytes "$BYTES" '{path:$path,bytes:$bytes}'

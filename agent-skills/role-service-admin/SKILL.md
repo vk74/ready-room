@@ -5,8 +5,8 @@ description: >
   administration, owner assignment, catalog binding, and AdminApp.Services,
   AdminApp.Forms, and AdminApp.Practices settings for bots mapped to
   role.adminServices.admin.
-last_release: "0.28.3"
-compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-auth/scripts/role-request.sh (set REQUEST_SCRIPT to override).
+last_release: "0.28.13"
+compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
     prompt: evi instance base URL (e.g. https://evi.example.com or http://localhost:7070)
@@ -14,7 +14,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -26,22 +26,26 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-service-admin
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Full-scope admin role skill for services and work item forms.
 File: SKILL.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document work item kinds including user, form policy fields, and reference field definitions.
+- Point auth and directory search at role-basic.
 
 Changes in v0.28.3:
 - Initial skill for role.adminServices.admin: service CRUD, form lifecycle,
   catalog binding, owner assignment, and settings.
-- Directory user and group search is role-auth (`role-auth/scripts/core-search-users.sh`, `role-auth/scripts/core-search-groups.sh`).
+- Directory user and group search is role-basic (`role-basic/scripts/core-search-users.sh`, `role-basic/scripts/core-search-groups.sh`).
 -->
 
 Standalone services admin skill for bots assigned to `role.adminServices.admin`
@@ -70,8 +74,8 @@ Permissions held by that group:
 
 ## Role composition
 
-- `role-auth` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
-- Directory search is not in this skill. Pick a user or a group with `role-auth/scripts/core-search-users.sh` and `role-auth/scripts/core-search-groups.sh` before create, update, or assign-owner. Queries must be at least 2 characters. `--include-bots` sends `include_bots=true`. `--exclude-system` sends `exclude_system=true`. Omitted flags are not sent. Owner and dispatcher accept an active standard or bot username. Support tiers accept an active non-system group name.
+- `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
+- Directory search is not in this skill. Pick a user or a group with `role-basic/scripts/core-search-users.sh` and `role-basic/scripts/core-search-groups.sh` before create, update, or assign-owner. Queries must be at least 2 characters. `--include-bots` sends `include_bots=true`. `--exclude-system` sends `exclude_system=true`. Omitted flags are not sent. Owner and dispatcher accept an active standard or bot username. Support tiers accept an active non-system group name.
 
 ## Scope
 
@@ -143,11 +147,31 @@ Update requires `"id": "<service-uuid>"`.
 
 ## Form write rules
 
-Create body: `{"workItemKind": "service_request", "name": "...", "regionId": 1}`.
+Create body: `{"workItemKind": "service_request", "name": "..."}`.
 
-- `workItemKind` is `service_request`, `incident`, `problem`, `change`, or `organization`.
-- `regionId` is only for `organization`. Other kinds must omit it. An organization form with no `regionId` is bound to the first free region.
-- Identity update omits a field to leave it unchanged. `name` and `regionId` use that rule. `regionId` on a non-organization form is rejected.
+Registered kinds the server can seed (`IsKindImplemented`):
+
+| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | Notes |
+| --- | --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true | Catalog binding. Do not send `regionId`. |
+| `organization` | `forward_active` | true | false | Required core field `org_name`. Bound to one region. Omit `regionId` to take the first free region. |
+| `user` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = user` and `region_id` null. Omit `regionId`. `admin-forms-create.sh` drops it. A second user form returns `ADM_FRM-ERR-002` with `meta.reason` `singleton_form_already_exists`. |
+
+`incident`, `problem`, and `change` are accepted by the list filter. They are not registered kinds, so create returns `ADM_FRM-ERR-004` with `meta.reason` `work_item_kind_not_implemented`.
+
+`GET /api/admin/app/forms` and `GET /api/admin/app/forms/:id` add `migration_policy` (`frozen` or `forward_active`), `requires_region`, and `allows_catalog_binding`. Detail also adds `core_rules` (per core field: `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`).
+
+`--kind user` is accepted by `admin-forms-list.sh`. The server allow-list in `validFormKindFilters` does not include `user`, so that query value is dropped and the list is not filtered. The script warns on stderr.
+
+A custom `type: "reference"` field:
+
+- `dictionaryId`: UUID of an active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh` (`GET /api/reference/dictionaries/options`). Item UUIDs: `scripts/reference-dictionary-items.sh <dictionary_id>`.
+- `bindingMode`: `linked` or `snapshot`. Omitted means `linked` for every kind. Set `snapshot` explicitly when a frozen form such as `service_request` must keep the label. The server does not infer `snapshot` from `migration_policy`.
+- `multiple`: `true` or `false`. Omitted means false.
+- Do not send `defaultValue` on a custom reference field. The server rejects it with `default_value_not_applicable`. Design-time `defaultValue` is a string option id and only on a core field whose `core_rules` set `allow_default_value`.
+- Form definitions have no `visibilityRules`. Do not add one, and do not use a `type: "reference"` field as a condition source.
+
+Identity update omits a field to leave it unchanged. `name` and `regionId` use that rule. `regionId` on a form whose kind does not require a region is rejected (`region_requires_organization_kind`).
 
 Catalog update is an authoritative write:
 
@@ -198,7 +222,7 @@ Every protected request uses:
 Authorization: Bearer <JWT>
 ```
 
-JWT lifecycle is delegated to the shared auth scripts. Resolution order: `REQUEST_SCRIPT`, then `scripts/_lib/role-request.sh`, then `../../role-auth/scripts/role-request.sh`.
+JWT lifecycle is delegated to the shared auth scripts. Resolution order: `REQUEST_SCRIPT`, then `scripts/_lib/role-request.sh`, then `../../role-basic/scripts/role-request.sh`.
 
 Environment variables (`BASE_URL`, `API_KEY`, TLS options) must be **exported**. Hosts that start a fresh shell for each command should rely on `${AGENT_HOME:-$HOME/.agent-skills}/role.env` written by `role-setup.sh`.
 
@@ -215,7 +239,7 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-services-update.sh <payload.json>`
 - `scripts/admin-services-delete.sh <payload.json>`
 - `scripts/admin-services-assign-owner.sh <payload.json>`
-- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization] [--service-id <uuid>] [--catalog-status "draft|active|on hold|discontinued"] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
+- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user] [--service-id <uuid>] [--catalog-status "draft|active|on hold|discontinued"] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
 - `scripts/admin-forms-get.sh <form_uuid>`
 - `scripts/admin-forms-regions.sh`
 - `scripts/admin-forms-create.sh <payload.json>`
@@ -239,8 +263,8 @@ bash scripts/admin-services-get.sh "service-uuid"
 bash scripts/admin-services-search.sh "network" --limit 20 --language english
 bash scripts/admin-services-forms-search.sh --unbound --limit 20
 bash scripts/admin-services-catalog-section-options.sh
-bash role-auth/scripts/core-search-users.sh "ann" --limit 10 --include-bots --exclude-system
-bash role-auth/scripts/core-search-groups.sh "support" --exclude-system
+bash role-basic/scripts/core-search-users.sh "ann" --limit 10 --include-bots --exclude-system
+bash role-basic/scripts/core-search-groups.sh "support" --exclude-system
 
 bash scripts/admin-services-create.sh ./payloads/create-service.json
 bash scripts/admin-services-update.sh ./payloads/update-service.json
@@ -340,4 +364,4 @@ Settings payload (`update-setting.json`):
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [role-basic](../role-basic/SKILL.md)

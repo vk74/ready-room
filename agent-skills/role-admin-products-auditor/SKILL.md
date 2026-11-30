@@ -2,9 +2,9 @@
 name: role-admin-products-auditor
 description: >
   Admin Products auditor skill for evi. Covers read-only product routes and
-  read-only AdminProducts settings access for bots mapped to
+  read-only AdminApp.Products settings access for bots mapped to
   role.adminProducts.auditor.
-last_release: "0.26.2"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -13,7 +13,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -25,17 +25,23 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-admin-products-auditor
 
 <!--
-version: 1.7.3
+version: 0.28.13
 Short description: Auditor-scope Admin Products methods for external agents.
 File: SKILL.md
-Last release: 0.26.2
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Routes are under /api/admin/app/products and /api/admin/app/product-lines.
+- Auth references point at role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
+- Settings section is AdminApp.Products. Quotas are AdminApp.Products.Fs.Quotas.
+- Documented the products.module.enabled gate and product-line role inheritance.
 
 Changes in v1.7.3:
 - Renamed frontmatter key `last_evi_release` to `last_release` and set it to 0.26.2.
@@ -62,9 +68,9 @@ Changes in v1.5.0:
 
 Changes in v1.4.0:
 - Updated option-pairs read contract notes to `relationKind`
-  (`optional | required | incompatible`) instead of `isRequired`.
+  (`optional | required | incompatible | list`) instead of `isRequired`.
 - Clarified that pair counts exclude `incompatible` and include only
-  `optional/required` relations.
+  `optional, required, and list` relations.
 
 Changes in v1.3.1:
 - Added last_evi_release frontmatter marker (skills pack sync at evi 0.20.17).
@@ -106,20 +112,20 @@ Allowed permissions in evi:
 
 Included methods:
 
-- `adminProducts.items.list` -> `GET /api/admin/products/fetch-all-products`
-- `adminProducts.items.get` -> `GET /api/admin/products/fetch` (`id`)
-- `adminProducts.items.search` -> `GET /api/admin/products/search`
-- `adminProducts.options.list` -> `GET /api/admin/products/fetch-options`
-- `adminProducts.statuses.list` -> `GET /api/admin/products/fetch-statuses`
-- `adminProducts.catalogSectionOptions.list` -> `GET /api/admin/products/catalog-section-options`
-- `adminProducts.regions.get` -> `GET /api/admin/products/:productId/regions`
-- `adminProducts.linkedKbArticles.get` -> `GET /api/admin/products/:productId/linked-kb-articles`
-- `adminProducts.optionPairs.read` -> `POST /api/admin/products/read-product-option-pairs`
-- `adminProducts.optionPairs.count` -> `POST /api/admin/products/count-product-option-pairs`
-- `adminProducts.taxableCategories.byRegion` -> `GET /api/admin/products/taxable-categories/by-region/:regionId`
-- `adminProducts.productLines.list` -> `GET /api/admin/product-lines/fetch-all`
-- `adminProducts.productLines.get` -> `GET /api/admin/product-lines/fetch`
-- `adminProducts.productLines.search` -> `GET /api/admin/product-lines/search`
+- `adminProducts.items.list` -> `GET /api/admin/app/products/fetch-all-products`
+- `adminProducts.items.get` -> `GET /api/admin/app/products/fetch` (`id`)
+- `adminProducts.items.search` -> `GET /api/admin/app/products/search`
+- `adminProducts.options.list` -> `GET /api/admin/app/products/fetch-options`
+- `adminProducts.statuses.list` -> `GET /api/admin/app/products/fetch-statuses`
+- `adminProducts.catalogSectionOptions.list` -> `GET /api/admin/app/products/catalog-section-options`
+- `adminProducts.regions.get` -> `GET /api/admin/app/products/:productId/regions`
+- `adminProducts.linkedKbArticles.get` -> `GET /api/admin/app/products/:productId/linked-kb-articles`
+- `adminProducts.optionPairs.read` -> `POST /api/admin/app/products/read-product-option-pairs`
+- `adminProducts.optionPairs.count` -> `POST /api/admin/app/products/count-product-option-pairs`
+- `adminProducts.taxableCategories.byRegion` -> `GET /api/admin/app/products/taxable-categories/by-region/:regionId`
+- `adminProducts.productLines.list` -> `GET /api/admin/app/product-lines/fetch-all`
+- `adminProducts.productLines.get` -> `GET /api/admin/app/product-lines/fetch`
+- `adminProducts.productLines.search` -> `GET /api/admin/app/product-lines/search`
 - `adminProducts.settings.read` -> `GET /api/core/settings`
 
 Explicitly excluded:
@@ -136,6 +142,25 @@ Explicitly excluded:
 
 Product/list responses include `status_code`, `member_line_id`, `catalog_section_id`, and `show_as_product_card`. A product is catalog-visible when `status_code` is `active` and it has reachable placement (section or active line in an active section). Use `admin-products-catalog-section-options.sh` to list placement section options.
 
+## Products module gate
+
+`Application.System.Modules` setting `products.module.enabled` is public. Read it with `role-basic` script `core-public-settings-get.sh` (`GET /api/public/settings`, success `STG-SUC-001`). When the value is false, every `/api/admin/app/products/*` and `/api/admin/app/product-lines/*` route is rejected by `RequireProductsModuleEnabled` with HTTP 403 `ADM_PRD-ERR-403-MODULE-DISABLED`. A missing or non-boolean value is treated as enabled.
+
+```bash
+bash ../role-basic/scripts/core-public-settings-get.sh \
+  | jq '.data.settings["Application.System.Modules"]["products.module.enabled"]'
+```
+
+## Product roles and line inheritance
+
+Create and update bodies use camelCase. Product create and update accept optional `technicalOwner` and `commercialOwner` usernames next to `owner`, plus `specialistsGroups` and `specialistsUsers`. Product-line create and update accept optional `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers`.
+
+`GET /api/admin/app/products/fetch` and `GET /api/admin/app/product-lines/fetch` return those roles as camelCase `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers` (usernames and group names). Stored role types are `owner`, `technical_owner`, `commercial_owner`, and `specialist`. Specialist groups use role type `product_specialists`.
+
+A product that belongs to a line does not keep its own role rows. Access checks delegate to the line. A user who is the line `owner`, `technical_owner`, or `commercial_owner`, a direct specialist user, or a member of the line specialist groups inherits specialist access to the products in that line.
+
+`AdminApp.Products` settings `product.roles.require.technical.owner` and `product.roles.require.commercial.owner` default to false. When either is true, product-line create/update and standalone product create/update must send that role. A missing required role is `VAL-ERR-001`.
+
 ## JWT contract
 
 All protected requests use:
@@ -144,7 +169,7 @@ All protected requests use:
 Authorization: Bearer <JWT>
 ```
 
-JWT is obtained and refreshed by shared auth scripts (vendored at `scripts/_lib/`; canonical copies in `role-auth`). Resolution order: `REQUEST_SCRIPT` override -> vendored `scripts/_lib` copy -> `../../role-auth/scripts/` (monorepo layout).
+JWT is obtained and refreshed by shared auth scripts (vendored at `scripts/_lib/`; canonical copies in `role-basic`). Resolution order: `REQUEST_SCRIPT` override -> vendored `scripts/_lib` copy -> `../../role-basic/scripts/` (monorepo layout).
 
 ## Script map
 
@@ -198,10 +223,10 @@ Practical note: for `admin-products-options-list.sh`, provide `--exclude-product
 
 Additional caveat: `POST /read-product-option-pairs` may return `VAL-ERR-001` when the selected main product has no option pairs in some deployments.
 
-In `records` mode, pair entries return `optionProductId`, `relationKind`, `unitsCount`.
-`count-product-option-pairs` includes only `optional/required` pairs (excludes `incompatible`).
+In `records` mode, pair entries return `optionProductId`, `relationKind`, `unitsCount`, and `maxUnitsCount`.
+`count-product-option-pairs` includes `optional`, `required`, and `list`, and excludes `incompatible`.
 
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [Auth skill](../role-basic/SKILL.md)

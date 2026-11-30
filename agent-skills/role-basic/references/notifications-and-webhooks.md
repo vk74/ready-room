@@ -1,0 +1,202 @@
+# Notifications inbox, mutes, and bot webhooks
+
+<!--
+version: 0.28.13
+Short description: Inbox, subject mutes, wake-up payloads, webhook presets, and bot channel configuration for role-basic.
+File: notifications-and-webhooks.md
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Inbox and mute contract moved from role-auth.
+- Bot channel GET/PUT, send-test, and test-status for the admin route and the accountable-user route.
+- Preset header rules and the private-network allowlist from 0.28.8.
+-->
+
+Inbox, mute, and bot-channel calls go through `scripts/role-request.sh`. Request bodies and inbox query keys are camelCase: `subjectType`, `subjectId`, `subjectNumber`, `subjectTitle`, `page`, `itemsPerPage`, `unreadOnly`, `inAppEnabled`, `webhookEnabled`, `preset`, `webhookUrl`, `webhookSecret`, `clearSecret`.
+
+Response fields are snake_case: `subject_type`, `subject_id`, `unread_count`, `read_at`, `in_app_enabled`, `webhook_enabled`, `webhook_url`, `has_secret`. Do not copy those keys into a PUT body. `data.pagination` is the exception and stays camelCase: `totalItems`, `totalPages`, `currentPage`, `itemsPerPage`.
+
+A missing JWT is `AUT-ERR-401`. The wrapper re-authenticates once. `SYS-ERR-500` is a server failure. Do not invent another retry loop. HTTP `429` / `RTE-ERR-429` is handled inside `role-request.sh`.
+
+## Inbox
+
+Every inbox route requires an active principal (standard account or bot).
+
+### GET /api/notifications/inbox
+
+Script: `notifications-inbox-list.sh [--unread-only] [--page N] [--items-per-page N]`.
+
+| Query | Rule |
+| --- | --- |
+| `page` | Integer >= 1. Default 1 |
+| `itemsPerPage` | Integer 1..100. Default 25 |
+| `unreadOnly` | `true` when `--unread-only` is set |
+
+Success `NTF-SUC-009`. `data.unread_count` is the principal's unread total, not the page size. `data.pagination.totalItems` counts the filtered list. Rows are newest first.
+
+Each `data.items[]` row: `id`, `user_id`, `actor_user_id`, `category`, `module`, `event_type`, `subject_type`, `subject_id`, `subject_number`, `title`, `meta`, `event_count`, `read_at`, `created_at`, `updated_at`.
+
+`subject_type` is `service_request`, `manual_task`, `approval`, `acceptance`, `kb_article`, `conversation`, or another communications entity type. `meta` may include `status`, `priority`, `parent_kind`, `parent_id`, `conversation_id`, `channel_key`.
+
+A query the server cannot bind is `VAL-ERR-001`.
+
+### GET /api/notifications/inbox/:id
+
+Script: `notifications-inbox-get.sh <notification_uuid>`. Success `NTF-SUC-010`. The row is `data.notification`. A malformed id is `VAL-ERR-001`. An id that is missing or owned by someone else is HTTP 404 `NTF-ERR-006`. Stop.
+
+### POST /api/notifications/inbox/:id/read
+
+Script: `notifications-inbox-read.sh`. Success `NTF-SUC-011` with `data.notification` and `data.unread_count`. An already-read row stays read and still returns success. Missing row: `NTF-ERR-006`.
+
+### POST /api/notifications/inbox/:id/unread
+
+Script: `notifications-inbox-unread.sh`. Success `NTF-SUC-013` with `read_at` null and `data.unread_count`.
+
+### POST /api/notifications/inbox/read-all
+
+Script: `notifications-inbox-read-all.sh`. No body. Success `NTF-SUC-012` with `data.updated_count` and `data.unread_count` (0).
+
+### POST /api/notifications/inbox/read-by-subject
+
+Script: `notifications-inbox-read-by-subject.sh <subject_type> <subject_uuid>`.
+
+```json
+{"subjectType": "service_request", "subjectId": "<uuid>"}
+```
+
+`subjectType` is 1..64 characters. Success `NTF-SUC-014` with `data.updated_count` and `data.unread_count`. Zero matching unread rows is still success.
+
+### DELETE /api/notifications/inbox/:id
+
+Script: `notifications-inbox-delete.sh`. Success `NTF-SUC-015` with `data.deleted` true and `data.unread_count`. Missing row: `NTF-ERR-006`.
+
+## Subject mutes
+
+### GET /api/notifications/mutes
+
+Script: `notifications-mutes-list.sh`. Success `NTF-SUC-016`. `data.items[]`: `id`, `user_id`, `subject_type`, `subject_id`, `subject_number`, `subject_title`, `created_at`. At most 200 rows, newest first.
+
+### POST /api/notifications/mutes
+
+Script: `notifications-mutes-add.sh <payload.json>`.
+
+```json
+{
+  "subjectType": "service_request",
+  "subjectId": "<uuid>",
+  "subjectNumber": "SR-1001",
+  "subjectTitle": "VPN access"
+}
+```
+
+`subjectType` and `subjectId` are required. `subjectNumber` and `subjectTitle` are optional. Success `NTF-SUC-017` with `data.mute` and `data.unread_count`. Muting the same subject again updates the stored number and title. An empty `subjectTitle` keeps the previous title. A missing `subjectNumber` keeps the previous number. The call deletes unread inbox rows for that subject. Rows that were already read stay.
+
+### DELETE /api/notifications/mutes/:subjectType/:subjectId
+
+Script: `notifications-mutes-remove.sh <subject_type> <subject_uuid>`. `subject_type` is one path segment: 1..64 characters, letters, digits, `.`, `_`, `~`, or `-`. Success `NTF-SUC-018` with `data.unmuted` true, including when the subject was not muted. Removing a mute does not restore deleted inbox rows.
+
+## Wake-up payload
+
+`send_bot_webhook` posts a pointer. Fetch the inbox row before acting.
+
+```json
+{"notification_id": "<uuid>", "bot_user_id": "<uuid>", "occurred_at": "2026-11-16T12:00:00Z"}
+```
+
+The diagnostic job `send_test_bot_webhook` posts a different body. It is not an inbox row:
+
+```json
+{"test": true, "bot_user_id": "<uuid>", "occurred_at": "2026-11-16T12:00:00Z"}
+```
+
+When `test` is true, do not call `notifications-inbox-get.sh`.
+
+Every delivery is `POST` with `Content-Type: application/json`, `User-Agent: Webhook-Transport/1.0`, and `X-Notification-Idempotency-Key`. Redirects are not followed. A repeated idempotency key that the worker already marked sent is not delivered again. Treat a repeated key as already accepted.
+
+| Preset | Headers |
+| --- | --- |
+| `grok` | `Authorization: Bearer <secret>`. The channel must have a secret when the webhook is enabled. This preset does not send an HMAC |
+| `hermes` | `X-Request-ID` (same value as the idempotency key). When a secret is set: `X-Webhook-Timestamp` (Unix seconds) and `X-Webhook-Signature-V2` (lowercase hex HMAC-SHA256 of `<timestamp>.<raw body>`, no `sha256=` prefix) |
+| `custom` | Default. `X-Notification-Timestamp` (Unix seconds). When a secret is set: `X-Webhook-Signature-256` (`sha256=` plus lowercase hex HMAC-SHA256 of `<timestamp>.<raw body>`). No `Authorization: Bearer` header. An endpoint that requires Bearer, such as a Grok listener, returns `401` if this preset is pointed at it |
+
+The signed message is the decimal timestamp, a dot, and the exact raw body. The MAC key is the raw secret bytes. For `grok` that value is the bearer token, not an HMAC secret.
+
+### Private addresses (since 0.28.8)
+
+`ValidateBotWebhookURL` allows public hosts and private ranges `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fc00::/7`. It rejects loopback (`127.0.0.0/8`, `::1`), unspecified addresses, link-local addresses, and these hostnames: `localhost`, `localhost.localdomain`, `metadata.google.internal`, `be`, `fe`, `db`, `worker`, `state`, `fs`, `reverse-proxy`, `pgadmin`. A rejected URL or preset is `NTF-ERR-004` on PUT (`VAL-ERR-400` when the JSON itself is rejected, including unknown fields).
+
+`grok` with `webhookEnabled: true` requires a non-empty URL and a secret. `hermes` and `custom` require a URL and allow an empty secret. A disabled webhook skips that check.
+
+## Bot channel configuration
+
+Two route families share `NTF-SUC-005` through `NTF-SUC-008`.
+
+| Caller | Prefix | Permission |
+| --- | --- | --- |
+| Admin (default) | `/api/admin/org/bot/:id/notifications` | `adminOrg:bots:read` for GET and test status. `adminOrg:bots:update` for PUT and send-test |
+| Accountable standard account (`--self-owner`) | `/api/auth/bots/:id/notifications` | The caller is the bot's `accountable_user_id`. A bot principal on this family receives `PRF-ERR-403` |
+
+The live admin permission keys are `adminOrg:bots:read` and `adminOrg:bots:update`. They are not `adminOrg:users:read:all`.
+
+### GET .../notifications
+
+Script: `notifications-bot-get.sh <bot_user_id> [--self-owner]`. Success `NTF-SUC-005`:
+
+```json
+{
+  "success": true,
+  "code": "NTF-SUC-005",
+  "data": {
+    "in_app_enabled": true,
+    "webhook_enabled": false,
+    "preset": "custom",
+    "webhook_url": "",
+    "has_secret": false
+  }
+}
+```
+
+The signing secret is never returned. An unknown bot is `404` `ADM_ORG-ERR-005` on the admin route.
+
+### PUT .../notifications
+
+Script: `notifications-bot-update.sh`. The body contains only the flags passed on the command line. The server rejects unknown JSON fields (`VAL-ERR-400`).
+
+```json
+{
+  "inAppEnabled": true,
+  "webhookEnabled": true,
+  "preset": "grok",
+  "webhookUrl": "https://hooks.example.com/bot",
+  "webhookSecret": "<secret>",
+  "clearSecret": false
+}
+```
+
+Omit a field to leave the stored value. `clearSecret: true` removes the stored secret. Do not send `clearSecret` together with `webhookSecret`; the script refuses that pair. The secret is piped with `--data-stdin` so it is not a process argument. Success `NTF-SUC-006` returns the same read model as GET. A bad URL, preset, or grok-without-secret enablement is `NTF-ERR-004`.
+
+Presets: `grok`, `hermes`, `custom`. Empty stored preset is `custom`.
+
+### POST .../notifications/send-test
+
+Script: `notifications-bot-test.sh <bot_user_id> [--self-owner]`. No body. Success `NTF-SUC-007`:
+
+```json
+{"success": true, "code": "NTF-SUC-007", "data": {"idempotency_key": "send-test-webhook:<bot_uuid>:<key>"}}
+```
+
+The webhook must already be configured. Otherwise HTTP 409 `NTF-ERR-005`.
+
+### GET .../notifications/test-status?idempotencyKey=
+
+Script: `notifications-bot-test.sh <bot_user_id> --status <idempotency_key> [--self-owner]`. Success `NTF-SUC-008`.
+
+```json
+{"success": true, "code": "NTF-SUC-008", "data": {"status": "pending"}}
+```
+
+`status` is `pending`, `sent`, or `failed`. A row that exists may also include `http_status_code` and `error_msg`. A missing log row is `pending`. The key must start with `send-test-webhook:<bot_uuid>:`. Anything else is `NTF-ERR-001`.
+
+## Not called
+
+`POST /api/notifications/email/send-test`, `GET /api/notifications/email/test-status`, `GET /api/notifications/stream`, and `GET` or `PUT /api/auth/notification-channels` (bots receive `PRF-ERR-403` on that last pair).

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Assign a service request's group, user, and priority without clearing the fields you leave out.
 # File: work-requests-assign.sh
+#
+# Changes in v0.28.13:
+# - Preserve kb_article_id from the GET payload on every work-tab PATCH.
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: GET the request, overlay group, user, and priority, then PATCH /work.
@@ -21,7 +25,7 @@ Usage: work-requests-assign.sh <request_uuid> [--group-id <uuid>|none]
 
 At least one flag is required.
 --group-id none and --user-id none store null. Omitting a flag keeps the current value.
-Other work fields are sent from the current row so this PATCH does not clear them.
+Other work fields, including kb_article_id, are sent from the current row so this PATCH does not clear them.
 EOF
   exit 1
 }
@@ -30,7 +34,7 @@ resolve_auth() {
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
   if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+    for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
       if [[ -f "$candidate" ]]; then
         AUTH_REQUEST_SCRIPT="$candidate"
         break
@@ -90,7 +94,8 @@ request_work_baseline() {
         pause_reason: .data.pause_reason,
         assigned_group_id: (if .data.group_id != null then .data.group_id else .data.assigned_group_id end),
         assigned_user_id: .data.assigned_user_id,
-        work_notes: .data.work_notes
+        work_notes: .data.work_notes,
+        kb_article_id: .data.kb_article_id
       }
     end
   '
@@ -107,6 +112,7 @@ assert_work_payload() {
     and ((.assigned_group_id == null) or ((.assigned_group_id | type) == "string" and (.assigned_group_id | uuid)))
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
     and ((.work_notes == null) or (.work_notes | type) == "string")
+    and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
     and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
     and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))

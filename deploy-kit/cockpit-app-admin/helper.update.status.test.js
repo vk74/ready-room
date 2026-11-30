@@ -1,6 +1,9 @@
-/* Version: 0.28.8
+/* Version: 0.28.13
  * Purpose: Table tests for update panel action flags.
  * File: helper.update.status.test.js
+ *
+ * Changes in v0.28.13:
+ * - updatesAllowed false disables check, download, install, and re-check, and keeps delete enabled for a staged kit that is not busy.
  *
  * Changes in v0.28.8:
  * - Delete label is Delete. deleteVisible and deleteTitle follow whether a kit is staged, including while busy.
@@ -290,4 +293,24 @@ test('precheck warnings keep install enabled and require acknowledgement', funct
   assert.equal(result.installEnabled, true);
   assert.equal(result.requiresWarningAck, true);
   assert.equal(result.recheckEnabled, true);
+});
+
+test('updatesAllowed false disables check, download, install, and re-check, and keeps delete for a staged kit that is not busy', function () {
+  var result = actions({
+    stagedVersion: '0.24.4',
+    latestVersion: '0.24.4',
+    stagedCompatible: true,
+    selectedVersion: '0.24.5',
+    selectedCompatible: true,
+    hasList: true,
+    busy: false,
+    updatesAllowed: false
+  });
+
+  assert.equal(result.checkEnabled, false);
+  assert.equal(result.downloadEnabled, false);
+  assert.equal(result.installEnabled, false);
+  assert.equal(result.recheckEnabled, false);
+  assert.equal(result.deleteEnabled, true);
+  assert.equal(result.deleteVisible, true);
 });

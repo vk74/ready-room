@@ -1,10 +1,14 @@
 # Work manual tasks API contract
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Manual-task endpoint contract for role-work-manual-activities.
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document kb_article fields and kbArticleId on the manual-task PATCH.
+- Point file upload at role-basic.
 
 Changes in v0.28.3:
 - Initial contract: visibility, can_manage, status transitions, time tracking, schedule fields, attachments, and the completion lock.
@@ -66,11 +70,13 @@ Success `WORK_MT-SUC-001`.
 
 Script: `work-manual-tasks-get.sh`. Success `WORK_MT-SUC-002`. Missing id: `WORK_MT-ERR-001`.
 
-The row includes `process_token_id`, `kb_article_id`, minutes, WBS and schedule fields, `outcome`, `pause_reason`, and `can_manage`.
+The row includes `process_token_id`, `kb_article_id`, `kb_article_short_id`, `kb_article_title`, `kb_article_tree_id`, minutes, WBS and schedule fields, `outcome`, `pause_reason`, and `can_manage`. The list uses the same article fields.
 
 ### `PATCH /api/work/activities/manual-tasks/:id`
 
 Script: `work-manual-tasks-update.sh`. CamelCase body. Omitted keys stay unchanged, except `attachmentFileIds`: omitted keeps current files, and a present array (including `[]`) replaces them. The script warns when that key is present.
+
+`kbArticleId` omitted leaves the article unchanged. A UUID sets it. `""` stores null. JSON `null` unmarshals as omitted and does not clear the link. `--kb-article <uuid>|none` writes that key; `none` and `""` send `""`.
 
 ```json
 {
@@ -103,7 +109,7 @@ A task whose status is already `complete` rejects every later PATCH with `WORK_M
 2. Append the new ids, keep order, drop case-insensitive duplicates.
 3. `PATCH /api/work/activities/manual-tasks/:id` with `{"attachmentFileIds": [...]}` and `Content-Type: application/json`.
 
-Each new id must already be uploaded and confirmed through `role-attachments` with `entity_type=manual_task` and the same `entity_id`. File errors (`FILE-ERR-0xx`) are documented in that skill.
+Each new id must already be uploaded and confirmed through `role-basic` with `entity_type=manual_task` and the same `entity_id`. File errors (`FILE-ERR-0xx`) are documented in that skill.
 
 ## Error handling
 
@@ -121,5 +127,5 @@ Each new id must already be uploaded and confirmed through `role-attachments` wi
 
 - Service-request work tab, cancel, and discussion
 - Approvals and acceptances
-- Uploading bytes (that is `role-attachments`)
+- Uploading bytes (that is `role-basic`)
 - Creating a manual task

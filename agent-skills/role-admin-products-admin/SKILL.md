@@ -2,9 +2,9 @@
 name: role-admin-products-admin
 description: >
   Admin Products admin skill for evi. Covers full admin scope: read, create,
-  update, delete, assign-owner, import, clear-all, and AdminProducts settings
+  update, delete, assign-owner, import, clear-all, and AdminApp.Products settings
   governance for bots mapped to role.adminProducts.admin.
-last_release: "0.26.2"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -13,7 +13,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -25,17 +25,25 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-admin-products-admin
 
 <!--
-version: 1.7.3
+version: 0.28.13
 Short description: Full-scope admin role skill for Admin Products.
 File: SKILL.md
-Last release: 0.26.2
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Routes are under /api/admin/app/products and /api/admin/app/product-lines.
+- Auth and file helpers point at role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
+- Settings section is AdminApp.Products. Quotas are AdminApp.Products.Fs.Quotas.
+- Clear-all start and status require adminProducts:settings:update:all, held by role.adminProducts.admin.
+- Create and update scripts accept owner flags. Option-pair scripts accept relationKind list and --max-units-count.
+- Documented the products.module.enabled gate and product-line role inheritance.
 
 Changes in v1.7.3:
 - Renamed frontmatter key `last_evi_release` to `last_release` and set it to 0.26.2.
@@ -65,11 +73,11 @@ Changes in v1.5.0:
 
 Changes in v1.4.0:
 - Updated option-pairs payloads from `isRequired` to `relationKind`
-  (`optional | required | incompatible`) to match current backend contracts.
+  (`optional | required | incompatible | list`) to match current backend contracts.
 - Documented that `incompatible` relations are symmetric and maintained as
   mirrored reverse rows by the service.
 - Clarified that pair counts exclude `incompatible` and include only
-  `optional/required` relations.
+  `optional, required, and list` relations.
 
 Changes in v1.3.1:
 - Added last_evi_release frontmatter marker (skills pack sync at evi 0.20.17).
@@ -111,50 +119,51 @@ Allowed permissions in evi: all `adminProducts:*`.
 
 Included methods:
 
-- `adminProducts.items.list` -> `GET /api/admin/products/fetch-all-products`
-- `adminProducts.items.get` -> `GET /api/admin/products/fetch`
-- `adminProducts.items.search` -> `GET /api/admin/products/search`
-- `adminProducts.options.list` -> `GET /api/admin/products/fetch-options`
-- `adminProducts.statuses.list` -> `GET /api/admin/products/fetch-statuses`
-- `adminProducts.catalogSectionOptions.list` -> `GET /api/admin/products/catalog-section-options`
-- `adminProducts.regions.get` -> `GET /api/admin/products/:productId/regions`
-- `adminProducts.linkedKbArticles.get` -> `GET /api/admin/products/:productId/linked-kb-articles`
-- `adminProducts.optionPairs.read` -> `POST /api/admin/products/read-product-option-pairs`
-- `adminProducts.optionPairs.count` -> `POST /api/admin/products/count-product-option-pairs`
-- `adminProducts.taxableCategories.byRegion` -> `GET /api/admin/products/taxable-categories/by-region/:regionId`
-- `adminProducts.items.create` -> `POST /api/admin/products/create`
-- `adminProducts.items.update` -> `POST /api/admin/products/update`
-- `adminProducts.items.delete` -> `POST /api/admin/products/delete`
-- `adminProducts.items.assignOwner` -> `POST /api/admin/products/assign-owner`
-- `adminProducts.items.import` -> `POST /api/admin/products/import`
-- `adminProducts.items.bulkStatus` -> `POST /api/admin/products/bulk-status`
-- `adminProducts.items.bulkPlacement` -> `POST /api/admin/products/bulk-placement`
-- `adminProducts.items.bulkProductCard` -> `POST /api/admin/products/bulk-product-card`
-- `adminProducts.items.bulkRegions` -> `POST /api/admin/products/bulk-regions`
-- `adminProducts.items.bulkSpecialists` -> `POST /api/admin/products/bulk-specialists`
-- `adminProducts.productLines.list` -> `GET /api/admin/product-lines/fetch-all`
-- `adminProducts.productLines.get` -> `GET /api/admin/product-lines/fetch`
-- `adminProducts.productLines.search` -> `GET /api/admin/product-lines/search`
-- `adminProducts.productLines.create` -> `POST /api/admin/product-lines/create`
-- `adminProducts.productLines.update` -> `POST /api/admin/product-lines/update`
-- `adminProducts.productLines.delete` -> `POST /api/admin/product-lines/delete`
-- `adminProducts.productLines.assignOwner` -> `POST /api/admin/product-lines/assign-owner`
-- `adminProducts.productLines.bulkStatus` -> `POST /api/admin/product-lines/bulk-status`
-- `adminProducts.productLines.bulkPlacement` -> `POST /api/admin/product-lines/bulk-placement`
-- `adminProducts.regions.put` -> `PUT /api/admin/products/:productId/regions`
-- `adminProducts.linkedKbArticles.put` -> `PUT /api/admin/products/:productId/linked-kb-articles`
-- `adminProducts.optionPairs.create` -> `POST /api/admin/products/create-product-option-pairs`
-- `adminProducts.optionPairs.update` -> `POST /api/admin/products/update-product-option-pairs`
-- `adminProducts.optionPairs.delete` -> `POST /api/admin/products/delete-product-option-pairs`
-- `adminProducts.settings.clearAll.start` -> `POST /api/admin/products/clear-all/start`
-- `adminProducts.settings.clearAll.status` -> `GET /api/admin/products/clear-all/status/:operationId`
+- `adminProducts.items.list` -> `GET /api/admin/app/products/fetch-all-products`
+- `adminProducts.items.get` -> `GET /api/admin/app/products/fetch`
+- `adminProducts.items.search` -> `GET /api/admin/app/products/search`
+- `adminProducts.options.list` -> `GET /api/admin/app/products/fetch-options`
+- `adminProducts.statuses.list` -> `GET /api/admin/app/products/fetch-statuses`
+- `adminProducts.catalogSectionOptions.list` -> `GET /api/admin/app/products/catalog-section-options`
+- `adminProducts.regions.get` -> `GET /api/admin/app/products/:productId/regions`
+- `adminProducts.linkedKbArticles.get` -> `GET /api/admin/app/products/:productId/linked-kb-articles`
+- `adminProducts.optionPairs.read` -> `POST /api/admin/app/products/read-product-option-pairs`
+- `adminProducts.optionPairs.count` -> `POST /api/admin/app/products/count-product-option-pairs`
+- `adminProducts.taxableCategories.byRegion` -> `GET /api/admin/app/products/taxable-categories/by-region/:regionId`
+- `adminProducts.items.create` -> `POST /api/admin/app/products/create`
+- `adminProducts.items.update` -> `POST /api/admin/app/products/update`
+- `adminProducts.items.delete` -> `POST /api/admin/app/products/delete`
+- `adminProducts.items.assignOwner` -> `POST /api/admin/app/products/assign-owner`
+- `adminProducts.items.import` -> `POST /api/admin/app/products/import`
+- `adminProducts.items.bulkStatus` -> `POST /api/admin/app/products/bulk-status`
+- `adminProducts.items.bulkPlacement` -> `POST /api/admin/app/products/bulk-placement`
+- `adminProducts.items.bulkProductCard` -> `POST /api/admin/app/products/bulk-product-card`
+- `adminProducts.items.bulkRegions` -> `POST /api/admin/app/products/bulk-regions`
+- `adminProducts.items.bulkSpecialists` -> `POST /api/admin/app/products/bulk-specialists`
+- `adminProducts.productLines.list` -> `GET /api/admin/app/product-lines/fetch-all`
+- `adminProducts.productLines.get` -> `GET /api/admin/app/product-lines/fetch`
+- `adminProducts.productLines.search` -> `GET /api/admin/app/product-lines/search`
+- `adminProducts.productLines.create` -> `POST /api/admin/app/product-lines/create`
+- `adminProducts.productLines.update` -> `POST /api/admin/app/product-lines/update`
+- `adminProducts.productLines.delete` -> `POST /api/admin/app/product-lines/delete`
+- `adminProducts.productLines.assignOwner` -> `POST /api/admin/app/product-lines/assign-owner`
+- `adminProducts.productLines.bulkStatus` -> `POST /api/admin/app/product-lines/bulk-status`
+- `adminProducts.productLines.bulkPlacement` -> `POST /api/admin/app/product-lines/bulk-placement`
+- `adminProducts.regions.put` -> `PUT /api/admin/app/products/:productId/regions`
+- `adminProducts.linkedKbArticles.put` -> `PUT /api/admin/app/products/:productId/linked-kb-articles`
+- `adminProducts.optionPairs.create` -> `POST /api/admin/app/products/create-product-option-pairs`
+- `adminProducts.optionPairs.update` -> `POST /api/admin/app/products/update-product-option-pairs`
+- `adminProducts.optionPairs.delete` -> `POST /api/admin/app/products/delete-product-option-pairs`
+- `adminProducts.settings.clearAll.start` -> `POST /api/admin/app/products/clear-all/start`
+- `adminProducts.settings.clearAll.status` -> `GET /api/admin/app/products/clear-all/status/:operationId`
 - `adminProducts.settings.read` -> `GET /api/core/settings`
-- `adminProducts.settings.update` -> `POST /api/admin/settings/update` (section `AdminProducts`)
+- `adminProducts.settings.update` -> `POST /api/admin/settings/update` (section `AdminApp.Products`)
 
 Explicitly excluded:
 
-- Settings for other modules (`AdminCatalog`, `KnowledgeBase`, …)
-- `AdminProducts.Fs.Quotas` and other system-level quota settings
+- Settings for other modules (`AdminApp.Catalog`, `KnowledgeBase`, and the rest)
+
+`AdminApp.Products.Fs.Quotas` is in scope. There is no separate quotas script. Read it with `admin-products-settings-get.sh` and update it with `admin-products-settings-update.sh`.
 
 
 ## Catalog visibility
@@ -177,8 +186,8 @@ Placement fields on create/update/bulk-placement:
 
 | Operation | Permission |
 |---|---|
-| Clear-all start/status | `adminProducts:settings:update:all` (`role.adminProducts.admin`) |
-| Settings update (`AdminProducts.*`) | `adminProducts:settings:update:all` |
+| `POST /clear-all/start` and `GET /clear-all/status/:operationId` | `adminProducts:settings:update:all` (`role.adminProducts.admin` only among the products roles) |
+| Settings update (`AdminApp.Products.*`) | `adminProducts:settings:update:all` |
 | Settings read (`GET /api/core/settings`) | `adminProducts:settings:read:all` (auditor) or `adminProducts:settings:update:all` (admin) |
 
 Editor and specialist roles do **not** have `adminProducts:settings:update:all`.
@@ -200,15 +209,19 @@ For product writes:
 - `POST /update` requires `productId` (not `id`).
 - `POST /create` and `POST /update` accept scalar placement: `memberLineId` or
   `catalogSectionId` (UUID set / `""` clear / omit unchanged).
-- `POST /api/admin/product-lines/create|update` accept `catalogSectionId` the same way.
-- `POST /api/admin/product-lines/update` treats present `memberProductIds` as
+- `POST /api/admin/app/product-lines/create|update` accept `catalogSectionId` the same way.
+- `POST /api/admin/app/product-lines/update` treats present `memberProductIds` as
   the authoritative member set. Omitted preserves existing line members.
 
 ## Settings constraints
 
-The Products Settings UI manages `AdminProducts.allowed.languages` — an array of language codes that must be a subset of the global `Application.RegionalSettings.allowed.languages`.
+`GET /api/core/settings` returns `AdminApp.Products` and `AdminApp.Products.Fs.Quotas`. The permission prefix for both is `AdminApp.Products`, which maps to `adminProducts:settings`.
 
-Before updating module languages, check scope:
+`AdminApp.Products` keys: `product.card.default.section`, `product.card.visibility.owner`, `product.card.visibility.specialists`, `product.card.visibility.technical.owner`, `product.card.visibility.commercial.owner`, `product.card.visibility.tech.specs`, `product.card.visibility.long.description`, `product.roles.require.technical.owner`, `product.roles.require.commercial.owner`, `auto.link.by.catalog.number.enabled`, `auto.link.by.catalog.number.prefix.length`, `auto.link.by.catalog.number.match.on.update`, `allowed.languages`.
+
+`AdminApp.Products.Fs.Quotas` keys: `entity.max.bytes`, `entity.max.count`, `user.per.day.max.bytes`, `module.total.storage.max.bytes`. `0` means unlimited, except `entity.max.count`.
+
+`allowed.languages` must be a subset of `Application.RegionalSettings` `allowed.languages`. Before updating it, check scope:
 
 ```bash
 bash scripts/admin-products-settings-get.sh \
@@ -237,6 +250,8 @@ The UI polls every 3 seconds. Typical agent flow:
   "productType": "default",
   "translationKey": "product.prd_new_001",
   "owner": "bot_username",
+  "technicalOwner": "tech_user",
+  "commercialOwner": "commercial_user",
   "translations": {
     "english": {
       "name": "New product",
@@ -246,153 +261,11 @@ The UI polls every 3 seconds. Typical agent flow:
 }
 ```
 
-`POST /create` success shape:
+Create success is `ADM_PRD-SUC-002` with `data.id`. Import success is `ADM_PRD-SUC-010` with `imported_count`, `updated_count`, `skipped_count`, `error_count`, `row_results`, and `errors`. Update needs `productId`. Delete and assign-owner need `productIds`; assign-owner also needs `newOwnerUsername`. Full examples are in the API contract.
 
-```json
-{
-  "success": true,
-  "code": "ADM_PRD-SUC-002",
-  "data": {
-    "id": "uuid",
-    "productCode": "PRD-NEW-001",
-    "translationKey": "product.prd_new_001"
-  }
-}
-```
+`technicalOwner` and `commercialOwner` on product create/update are optional usernames. Product-line create/update may also send `owner`, `specialistsGroups`, and `specialistsUsers`. The create/update scripts merge the matching flags into the JSON file.
 
-Practical note: in tested environments `productType` may be required by API validation. Also, `owner` in subsequent read payloads may remain `null` immediately after create.
-
-`POST /update` minimum payload:
-
-```json
-{
-  "productId": "uuid",
-  "productCode": "PRD-NEW-001-UPDATED"
-}
-```
-
-`POST /delete` payload:
-
-```json
-{
-  "productIds": ["uuid"]
-}
-```
-
-`POST /assign-owner` payload:
-
-```json
-{
-  "productIds": ["uuid"],
-  "newOwnerUsername": "username"
-}
-```
-
-`POST /import` payload skeleton:
-
-```json
-{
-  "overwriteExisting": false,
-  "items": [
-    {
-      "productCode": "PRD-IMPORT-001",
-      "translations": {
-        "english": {
-          "name": "Imported product",
-          "shortDesc": "Optional short description"
-        }
-      }
-    }
-  ]
-}
-```
-
-`POST /import` success shape includes batch summary fields:
-
-```json
-{
-  "success": true,
-  "code": "ADM_PRD-SUC-010",
-  "data": {
-    "imported_count": 1,
-    "updated_count": 0,
-    "skipped_count": 0,
-    "error_count": 0,
-    "row_results": [],
-    "errors": []
-  }
-}
-```
-
-`POST /api/admin/product-lines/create` minimum payload:
-
-```json
-{
-  "lineCode": "LINE-001",
-  "statusCode": "draft",
-  "catalogSectionId": "section-uuid",
-  "translations": {
-    "english": {
-      "name": "Product line",
-      "shortDesc": "Grouped products"
-    }
-  },
-  "memberProductIds": ["product-uuid"]
-}
-```
-
-`POST /api/admin/product-lines/update` payload:
-
-```json
-{
-  "lineId": "line-uuid",
-  "statusCode": "active",
-  "catalogSectionId": "section-uuid",
-  "memberProductIds": ["product-uuid-1", "product-uuid-2"]
-}
-```
-
-`memberProductIds` is authoritative when present. To leave membership untouched,
-omit the field.
-
-Make a product catalog-visible (status + standalone section placement):
-
-```json
-{
-  "productId": "product-uuid",
-  "statusCode": "active",
-  "catalogSectionId": "section-uuid",
-  "showAsProductCard": true
-}
-```
-
-Or place it inside a product line:
-
-```json
-{
-  "productId": "product-uuid",
-  "statusCode": "active",
-  "memberLineId": "line-uuid"
-}
-```
-
-Bulk status example (`admin-products-bulk-status.sh`):
-
-```json
-{
-  "productIds": ["uuid-1", "uuid-2"],
-  "statusCode": "active"
-}
-```
-
-Bulk placement example (`admin-products-bulk-placement.sh`):
-
-```json
-{
-  "productIds": ["uuid-1", "uuid-2"],
-  "catalogSectionId": "section-uuid"
-}
-```
+`memberProductIds` on product-line update is authoritative when present. Omit it to keep current members. Bulk status sends `productIds` plus `statusCode`. Bulk placement sends `productIds` plus `catalogSectionId` (`""` clears).
 
 `POST /create-product-option-pairs` payload:
 
@@ -401,7 +274,9 @@ Bulk placement example (`admin-products-bulk-placement.sh`):
   "mainProductId": "uuid",
   "pairs": [
     { "optionProductId": "uuid", "relationKind": "optional" },
-    { "optionProductId": "uuid", "relationKind": "required", "unitsCount": 1 },
+    { "optionProductId": "uuid", "relationKind": "required", "unitsCount": 1, "maxUnitsCount": 4 },
+    { "optionProductId": "uuid", "relationKind": "list" },
+    { "optionProductId": "uuid", "relationKind": "list" },
     { "optionProductId": "uuid", "relationKind": "incompatible" }
   ]
 }
@@ -412,8 +287,28 @@ Practical read notes:
 - `GET /fetch-options`: provide `excludeProductId` in regular workflows.
 - `POST /read-product-option-pairs`: `optionProductIds` is required for `records` (default) and `exists` modes.
 - `POST /read-product-option-pairs`: when the main product has no option pairs, some deployments return `VAL-ERR-001` instead of an empty list.
-- `relationKind` values for pair create/update are `optional`, `required`, `incompatible`; `unitsCount` is used only with `required`.
-- `count-product-option-pairs` returns count for `optional/required` pairs only (excludes `incompatible`).
+- `relationKind` is `optional`, `required`, `incompatible`, or `list`. A request with exactly one `list` pair is `VAL-ERR-001`.
+- `maxUnitsCount` is an optional positive integer. The server stores it only for `required`, and it must be greater than or equal to `unitsCount` (default 1).
+- `count-product-option-pairs` counts `optional`, `required`, and `list`. It excludes `incompatible`.
+
+## Products module gate
+
+`Application.System.Modules` setting `products.module.enabled` is public. Read it with `role-basic` script `core-public-settings-get.sh` (`GET /api/public/settings`, success `STG-SUC-001`). When the value is false, every `/api/admin/app/products/*` and `/api/admin/app/product-lines/*` route is rejected by `RequireProductsModuleEnabled` with HTTP 403 `ADM_PRD-ERR-403-MODULE-DISABLED`. A missing or non-boolean value is treated as enabled.
+
+```bash
+bash ../role-basic/scripts/core-public-settings-get.sh \
+  | jq '.data.settings["Application.System.Modules"]["products.module.enabled"]'
+```
+
+## Product roles and line inheritance
+
+Create and update bodies use camelCase. Product create and update accept optional `technicalOwner` and `commercialOwner` usernames next to `owner`, plus `specialistsGroups` and `specialistsUsers`. Product-line create and update accept optional `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers`.
+
+`GET /api/admin/app/products/fetch` and `GET /api/admin/app/product-lines/fetch` return those roles as camelCase `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers` (usernames and group names). Stored role types are `owner`, `technical_owner`, `commercial_owner`, and `specialist`. Specialist groups use role type `product_specialists`.
+
+A product that belongs to a line does not keep its own role rows. Access checks delegate to the line. A user who is the line `owner`, `technical_owner`, or `commercial_owner`, a direct specialist user, or a member of the line specialist groups inherits specialist access to the products in that line.
+
+`AdminApp.Products` settings `product.roles.require.technical.owner` and `product.roles.require.commercial.owner` default to false. When either is true, product-line create/update and standalone product create/update must send that role. A missing required role is `VAL-ERR-001`.
 
 ## JWT contract
 
@@ -423,7 +318,7 @@ Every protected backend request uses:
 Authorization: Bearer <JWT>
 ```
 
-JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`). Resolution order: `REQUEST_SCRIPT` → vendored `scripts/_lib/` → `../../role-auth/scripts/`.
+JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`). Resolution order: `REQUEST_SCRIPT` → vendored `scripts/_lib/` → `../../role-basic/scripts/`.
 
 Environment variables (`BASE_URL`, `API_KEY`, TLS options) must be **exported**.
 
@@ -444,8 +339,8 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-products-option-pairs-read.sh <payload.json>`
 - `scripts/admin-products-option-pairs-count.sh <payload.json>`
 - `scripts/admin-products-taxable-categories-by-region.sh <region_id>`
-- `scripts/admin-products-create.sh <payload.json>`
-- `scripts/admin-products-update.sh <payload.json>`
+- `scripts/admin-products-create.sh <payload.json> [--technical-owner <username>] [--commercial-owner <username>]`
+- `scripts/admin-products-update.sh <payload.json> [--technical-owner <username>] [--commercial-owner <username>]`
 - `scripts/admin-products-delete.sh <payload.json>`
 - `scripts/admin-products-assign-owner.sh <payload.json>`
 - `scripts/admin-products-import.sh <payload.json>`
@@ -457,8 +352,8 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-product-lines-list.sh [--language english|russian] [--search "<text>"] [--status CODE]`
 - `scripts/admin-product-lines-get.sh <line_id>`
 - `scripts/admin-product-lines-search.sh <query> [--limit N] [--language english|russian]`
-- `scripts/admin-product-lines-create.sh <payload.json>`
-- `scripts/admin-product-lines-update.sh <payload.json>`
+- `scripts/admin-product-lines-create.sh <payload.json> [--owner <username>] [--technical-owner <username>] [--commercial-owner <username>] [--specialists-groups <name,name>] [--specialists-users <username,username>]`
+- `scripts/admin-product-lines-update.sh <payload.json> [--owner <username>] [--technical-owner <username>] [--commercial-owner <username>] [--specialists-groups <name,name>] [--specialists-users <username,username>]`
 - `scripts/admin-product-lines-delete.sh <payload.json>`
 - `scripts/admin-product-lines-assign-owner.sh <payload.json>`
 - `scripts/admin-product-lines-bulk-status.sh <payload.json>`
@@ -468,8 +363,8 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-products-linked-kb-put.sh <product_id> <payload.json>`
 - `scripts/admin-products-linked-kb-add.sh <product_id> <article_id> [<article_id>...]`
 - `scripts/admin-products-specialists-add.sh <product_id> <group_name> [<group_name>...]`
-- `scripts/admin-products-option-pairs-create.sh <payload.json>`
-- `scripts/admin-products-option-pairs-update.sh <payload.json>`
+- `scripts/admin-products-option-pairs-create.sh <payload.json> [--max-units-count <int>]`
+- `scripts/admin-products-option-pairs-update.sh <payload.json> [--max-units-count <int>]`
 - `scripts/admin-products-option-pairs-delete.sh <payload.json>`
 - `scripts/admin-products-settings-get.sh`
 - `scripts/admin-products-settings-update.sh <payload.json>`
@@ -491,7 +386,7 @@ bash scripts/admin-products-bulk-status.sh ./payloads/bulk-status.json
 bash scripts/admin-products-bulk-placement.sh ./payloads/bulk-placement.json
 
 bash scripts/admin-products-settings-get.sh \
-  | jq '.data.settings.AdminProducts["allowed.languages"]'
+  | jq '.data.settings["AdminApp.Products"]["allowed.languages"]'
 
 bash scripts/admin-products-allowed-languages-set.sh english russian
 
@@ -505,7 +400,7 @@ Example settings update payload (`update-setting.json`):
 
 ```json
 {
-  "sectionPath": "AdminProducts",
+  "sectionPath": "AdminApp.Products",
   "settingName": "allowed.languages",
   "value": ["english", "russian"]
 }
@@ -514,5 +409,5 @@ Example settings update payload (`update-setting.json`):
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [Auth skill](../role-basic/SKILL.md)
 - [Editor skill](../role-admin-products-editor/SKILL.md)

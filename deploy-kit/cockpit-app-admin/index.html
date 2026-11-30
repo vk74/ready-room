@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<!-- Version: 0.28.12 -->
+<!-- Version: 0.28.13 -->
 <!-- Cockpit package: application administration panel with left navigation and right content area. -->
 <!-- Provides admin tools: app status, storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
 <!-- Cockpit package; filename: index.html -->
 <!--
+  Changes in v0.28.13:
+  - Updates shows a notice when instance registration or the Service Agreement still blocks check, download, and install.
+
   Changes in v0.28.12:
   - App Status container cards show runtime state, CPU, memory, and disk, with Start, Stop, Restart, Run check, and Logs.
   - Logs open in a dialog. Auto-refresh defaults to 10 seconds.
@@ -662,6 +665,8 @@
         <!-- === Updates Section === -->
         <div id="section-updates" class="admin-section hidden">
           <h2>Updates</h2>
+
+          <div id="updates-gated-warning" class="update-compatibility-warning hidden"><strong>Updates are disabled.</strong> Complete instance registration and accept the Service Agreement in the web application (Admin &rarr; Settings &rarr; System &rarr; System and updates) to check, download, or install updates.</div>
 
           <!-- Compatibility warning (when selected version not compatible) -->
           <div id="compatibility-warning" class="update-compatibility-warning hidden">

@@ -1,10 +1,13 @@
 # Work approvals API contract
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Approval endpoint contract for role-work-approvals.
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Point shared auth at role-basic.
 
 Changes in v0.28.3:
 - Initial contract: assignee-only decision gate, service_order snapshot, status transitions, and the completion lock.

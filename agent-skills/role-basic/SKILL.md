@@ -1,0 +1,196 @@
+---
+name: role-basic
+description: >
+  Authenticates a bot with a bkey_ API key, caches a short-lived JWT per bot
+  and host, and calls the baseline instance API: about/instance, public
+  settings, user/group/organization/participant search, reference dictionary
+  lookups, the in-app notifications inbox and mutes, bot outbound webhook
+  configuration (grok, hermes, custom), entity discussion channels, and file
+  attachments including comm_message and file download. Use at session start,
+  after AUT-ERR-401 or BOT_AUTH-ERR-401, when a webhook wake-up arrives, and
+  before any other role skill.
+last_release: "0.28.13"
+compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
+required_environment_variables:
+  - name: BASE_URL
+    prompt: Instance base URL (for example https://example.com)
+    help: No trailing slash. Scripts strip one trailing slash.
+    required_for: full functionality
+  - name: API_KEY
+    prompt: Bot API key in bkey_<key_id>_<secret> format
+    help: Issued once in Admin, Org, Bot Editor, Credentials. Never paste it into chat.
+    required_for: full functionality
+  - name: TLS_INSECURE
+    prompt: Set to 1 to skip TLS verification
+    help: Optional. When 1/true/yes/on, curl receives -k. Prefer CA_CERT_FILE.
+    required_for: self-signed deployments
+  - name: CA_CERT_FILE
+    prompt: Path to a PEM CA certificate
+    help: Optional. When set, curl receives --cacert and TLS_INSECURE is ignored.
+    required_for: private CA deployments
+  - name: RESOLVE
+    prompt: curl --resolve entries (host:port:address, comma or space separated)
+    help: Optional. Passed as one --resolve per entry on API calls and presigned storage transfers.
+    required_for: split-horizon or lab DNS
+  - name: AGENT_HOME
+    prompt: Directory for role.env and the token cache
+    help: Optional. Defaults to ~/.agent-skills.
+    required_for: non-default home layout
+---
+
+# role-basic
+
+<!--
+version: 0.28.13
+Short description: Baseline bot skill for auth, directory search, notifications, webhooks, discussions, and files.
+File: SKILL.md
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Unified role-auth, role-communications, and role-attachments into role-basic.
+- Per-bot token cache, curl timeouts, resolve mappings, rate-limit retry, and header-file Authorization.
+-->
+
+Baseline skill for an external bot. It exchanges `bkey_<key_id>_<secret>` for a Bearer JWT, then calls the instance APIs that every active principal can use, plus file storage and a bot's outbound webhook channel.
+
+Install by direct download or by decoding `agent-skills/dist/role-basic.tar.gz.b64` and checking `role-basic.sha256`. Do not retype scripts. Hosts that filter `$` and `${...}` will corrupt them.
+
+Only `role-setup.sh`, `role-auth.sh`, and `role-request.sh` are copied into other skills' `scripts/_lib/`. Every other script in this directory stays here. A script finds `role-request.sh` in this order: `REQUEST_SCRIPT`, `scripts/role-request.sh`, `scripts/_lib/role-request.sh`.
+
+## Environment
+
+| Variable | Required | Role |
+| --- | --- | --- |
+| `BASE_URL` | yes | Instance origin, no trailing slash |
+| `API_KEY` | yes | `bkey_<key_id>_<secret>` |
+| `TLS_INSECURE` | no | `1`/`true`/`yes`/`on` sends curl `-k` |
+| `CA_CERT_FILE` | no | PEM path. Wins over `TLS_INSECURE` |
+| `RESOLVE` | no | `host:port:address` entries, commas or spaces |
+| `AGENT_HOME` | no | Defaults to `~/.agent-skills` |
+
+Optional knobs the scripts already read: `ENV_FILE`, `TOKEN_CACHE_FILE`, `CONNECT_TIMEOUT` (default 10), `MAX_TIME` (60 for token exchange, 120 for API calls, 300 for storage PUT/GET), `NET_RETRY_COUNT` (default 3), `MAX_RETRY_AFTER` (default 120). Real environment variables win over `role.env`.
+
+## Quick start
+
+Run this once. Later commands work in a fresh shell.
+
+```bash
+bash scripts/role-setup.sh \
+  --base-url "https://your-host" \
+  --api-key "bkey_..." \
+  --resolve "lab.example.com:443:10.0.0.5"
+# also: --tls-insecure | --ca-cert-file /path/ca.pem | --no-verify
+
+bash scripts/role-request.sh GET /api/auth/permissions
+bash scripts/about-instance-get.sh
+```
+
+`role-setup.sh` writes `${AGENT_HOME:-$HOME/.agent-skills}/role.env` mode `600`, including `RESOLVE` when it is set, then runs `role-auth.sh` unless `--no-verify` is passed.
+
+Migration from older packs: `evi.env` is now `role.env`, `evik_` is now `bkey_`, and `evi-auth` / `role-auth` / `role-communications` / `role-attachments` are this one skill. Delete a leftover `~/.agent-skills/cache/role-auth.json`; it was shared by every bot on the machine.
+
+## Token cache
+
+When `TOKEN_CACHE_FILE` is unset, the cache file is:
+
+```text
+${AGENT_HOME:-$HOME/.agent-skills}/cache/role-auth-<key_id>-<host_slug>.json
+```
+
+`key_id` is the middle segment of `bkey_<key_id>_<secret>`. `host_slug` is `BASE_URL` with every character outside `A-Za-z0-9._-` replaced by `_`. The file is mode `600`. Two bots on one computer no longer overwrite each other's JWT. `role-request.sh` puts `Authorization: Bearer ...` in a mode-`600` temp file and passes `-H @file`, so the token is not a `curl` argument. A body passed with `--data-stdin` or `--data-binary @-` is buffered the same way so a retry still has the bytes.
+
+The wrapper retries curl exits `7`, `28`, `35`, `52`, and `56` up to three times (sleep 1s, 2s, 4s). On HTTP `429` or `RTE-ERR-429` it sleeps `meta.retryAfter` seconds (default 5) when that value is at most `MAX_RETRY_AFTER`, and it does that at most twice. It still re-authenticates once on `401` / `AUT-ERR-401`.
+
+## Permissions
+
+`GET /api/auth/permissions` returns `PRM-SUC-001` and `data.permissions`, the RBAC keys for this principal (for example `settings:read:common`). That list is not module ACL.
+
+These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list.
+
+`GET /api/auth/profile` and `GET /api/auth/notification-channels` return `403` `PRF-ERR-403` for a bot. Do not call them. A bot reads its own API-key metadata with `GET /api/admin/org/bot/self/keys` (`AKEY-SUC-001`). Each key object uses `id`. There is no `key_id` field.
+
+Admin bot-webhook routes require `adminOrg:bots:read` (GET, test status) or `adminOrg:bots:update` (PUT, send test). A standard account that is the bot's `accountable_user_id` uses the same scripts with `--self-owner`, which calls `/api/auth/bots/:id/notifications` instead.
+
+## Instance version and settings
+
+`about-instance-get.sh` calls `GET /api/about/instance` (`ABT-SUC-001`). `data` includes `schema_version`, `instance_id`, `deployed_at`, `last_updated_at`, `postgres_version`, `registration_status`, and also `registered_at`, `organization_name`, and `region`.
+
+`core-public-settings-get.sh` calls `GET /api/public/settings` (`STG-SUC-001`). No session is required; the wrapper still sends the bot JWT. `data.settings` and `data.defaults` are nested maps of section path to setting name. Public bootstrap keys live there, including `Application.System.Modules.*.module.enabled`, `KnowledgeBase.allow.*`, `allowed.languages`, and `languages.scope`.
+
+`GET /api/core/settings` (`STG-SUC-002`) is a different, authenticated route. It returns only sections this principal may read. This skill does not call it. The live public-settings code is `STG-SUC-001`, not `SET-SUC-003`.
+
+## Outbound bot webhook
+
+`notifications-bot-get.sh`, `notifications-bot-update.sh`, and `notifications-bot-test.sh` configure the channel. The PUT body is strict camelCase and contains only the flags you pass: `inAppEnabled`, `webhookEnabled`, `preset`, `webhookUrl`, `webhookSecret`, `clearSecret`. Unknown fields are `VAL-ERR-400`.
+
+| Preset | What the worker sends |
+| --- | --- |
+| `grok` | `Authorization: Bearer <secret>`. A secret is required when the webhook is enabled. No HMAC. |
+| `hermes` | `X-Webhook-Signature-V2` (hex HMAC-SHA256 of `<timestamp>.<body>`) when a secret is set. |
+| `custom` | Default. `X-Webhook-Signature-256` (`sha256=` plus that HMAC) when a secret is set. It does not send `Authorization: Bearer`. Pointing `custom` at an endpoint that expects a Bearer token returns `401`. |
+
+Since `0.28.8`, webhook URLs may use private ranges `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fc00::/7`. `localhost`, loopback, and container names (`be`, `fe`, `db`, `worker`, `state`, `fs`, `reverse-proxy`, `pgadmin`) are rejected. Full header and payload shapes are in the notifications reference.
+
+A wake-up POST is a pointer, not the inbox row. Load it with `notifications-inbox-get.sh`. A body with `"test": true` is the diagnostic ping; do not treat it as an inbox id.
+
+## Discussions and files
+
+Entity chat is `/api/communications`. For a service request, `entity_type` is `service_request` and `channel_key` is `requester` (people involved in the request) or `internal` (people who manage the request). Message files use `entity_type` `comm_message` and the message UUID. That entity type has been accepted since `0.28.5`.
+
+File routes are `/api/fs`. Parent entity types used with these scripts include `kb_article`, `product`, `service_order`, `service_request`, `manual_task`, `acceptance`, and `comm_message`. `fs-file-get.sh` calls `GET /api/fs/:file_id` (`FILE-SUC-004`). The presigned URL is `data.url` (`data.ttl_seconds`, metadata under `data.metadata`). `--output` downloads that URL and then prints the same JSON. The direct storage PUT and the download do not send the JWT.
+
+Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR-400`. User and organization search accept an empty `query` (first page). Group search still needs at least 2 characters. All four searches return `ISL-SUC-001`.
+
+## Script map
+
+| Script | Call |
+| --- | --- |
+| `role-setup.sh` | `--base-url URL --api-key KEY [--resolve H:P:IP] [--tls-insecure] [--ca-cert-file PATH] [--no-verify]` |
+| `role-auth.sh` | no args |
+| `role-request.sh` | `METHOD /path [curl args...]` (`--data-stdin` reads the body) |
+| `about-instance-get.sh` | no args |
+| `core-public-settings-get.sh` | no args |
+| `core-search-users.sh` | `[query] [--limit N] [--include-bots] [--exclude-system] [--organization-id UUID] [--in-system-organization]` |
+| `core-search-groups.sh` | `<query> [--limit N] [--exclude-system]` |
+| `core-search-organizations.sh` | `[query] [--limit N]` |
+| `core-search-participants.sh` | `[query] [--entity-kind order\|service\|product\|catalog\|process] [--limit N]` |
+| `reference-dictionaries-options.sh` | no args |
+| `reference-dictionary-items.sh` | `<dictionary_uuid>` |
+| `notifications-inbox-list.sh` | `[--unread-only] [--page N] [--items-per-page N]` |
+| `notifications-inbox-get.sh` | `<notification_uuid>` |
+| `notifications-inbox-read.sh` | `<notification_uuid>` |
+| `notifications-inbox-unread.sh` | `<notification_uuid>` |
+| `notifications-inbox-read-all.sh` | no args |
+| `notifications-inbox-read-by-subject.sh` | `<subject_type> <subject_uuid>` |
+| `notifications-inbox-delete.sh` | `<notification_uuid>` |
+| `notifications-mutes-list.sh` | no args |
+| `notifications-mutes-add.sh` | `<payload.json>` |
+| `notifications-mutes-remove.sh` | `<subject_type> <subject_uuid>` |
+| `notifications-bot-get.sh` | `<bot_user_id> [--self-owner]` |
+| `notifications-bot-update.sh` | `<bot_user_id> [--preset grok\|hermes\|custom] [--url URL] [--secret SECRET] [--clear-secret] [--webhook-enabled true\|false] [--in-app-enabled true\|false] [--self-owner]` |
+| `notifications-bot-test.sh` | `<bot_user_id> [--status IDEMPOTENCY_KEY] [--self-owner]` |
+| `chat-channel-get.sh` | `<entity_type> <entity_id> <channel_key> [--page N] [--items-per-page N]` |
+| `chat-message-post.sh` | `<entity_type> <entity_id> <channel_key> <payload.json>` |
+| `chat-message-update.sh` | `<message_uuid> <payload.json>` |
+| `chat-message-delete.sh` | `<message_uuid>` |
+| `chat-message-reaction-toggle.sh` | `<message_uuid> <emoji>` |
+| `chat-message-pin.sh` | `<message_uuid>` |
+| `chat-message-unpin.sh` | `<message_uuid>` |
+| `chat-conversation-read.sh` | `<conversation_uuid> [<last_read_message_uuid>]` |
+| `fs-upload-request.sh` | `<entity_type> <entity_id> <file_path> [--content-type MIME]` |
+| `fs-upload-put.sh` | `<upload_url> <file_path> [headers.json]` |
+| `fs-upload-confirm.sh` | `<file_id>` |
+| `fs-files-list.sh` | `<entity_type> <entity_id>` |
+| `fs-file-delete.sh` | `<file_id>` |
+| `fs-file-get.sh` | `<file_id> [--output <file_path>]` |
+| `attachments-upload-flow.sh` | `<entity_type> <entity_id> <file_path> [--content-type MIME]` |
+
+## Not called from here
+
+`POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/profile`, `GET /api/auth/notification-channels`, `GET /api/notifications/stream`, `GET /api/core/settings`, and email test routes. Downstream skills keep their own routes and vendor only the three auth scripts.
+
+## References
+
+- [API contract](references/api-contract.md) — token, permissions, about, public settings, search, dictionaries
+- [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes
+- [Communications and attachments](references/communications-and-attachments.md) — entity chat and `/api/fs`

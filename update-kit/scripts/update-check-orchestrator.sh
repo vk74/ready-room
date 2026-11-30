@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.13
 # Purpose: Check for newer releases. Creates a temporary workspace, fetches
 #          candidate releases, then evaluates compatibility. Logs go to stderr.
 #          The only stdout is one JSON object, which the Cockpit panel parses.
 #          Usage: update-check-orchestrator.sh <APP_HOME> [--include-prerelease]
 # File: update-check-orchestrator.sh
+#
+# Changes in v0.28.13:
+# - Refuses to check for updates when check_instance_updates_allowed fails (instance not registered or Service Agreement not accepted).
 #
 # Changes in v0.26.3:
 # - Check orchestrator. Runs check-1-fetch-releases.sh, then check-2-evaluate-compatibility.sh.
@@ -15,6 +18,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/update-common.sh
+. "${SCRIPT_DIR}/lib/update-common.sh"
 
 APP_HOME="${1:?usage: update-check-orchestrator.sh <APP_HOME> [--include-prerelease]}"
 shift
@@ -42,6 +47,11 @@ read_work_file() {
   fi
   printf '%s' "$value"
 }
+
+if ! check_instance_updates_allowed "$APP_HOME"; then
+  emit_check_error "Updates are disabled: complete instance registration and accept the Service Agreement in Application Settings -> System -> System and updates." "unknown"
+  exit 1
+fi
 
 CHECK_WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/app-check-XXXXXX")
 trap 'rm -rf "$CHECK_WORK_DIR"' EXIT

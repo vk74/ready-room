@@ -1,29 +1,20 @@
 #!/usr/bin/env bash
-# version: 1.1.0
-# Persist connection settings to an env file so every later tool call
-# (often a fresh shell with no exported variables) can authenticate.
+# version: 0.28.13
+# Persist connection settings, including optional curl --resolve mappings, to role.env.
 # File: role-setup.sh
 #
-# Changes in v1.1.0:
-# - Renamed skill/script from evi-setup to role-setup; persisted file evi.env →
-#   role.env; dropped EVI_ prefix from env vars (BASE_URL, API_KEY, etc.).
-#
-# Changes in v1.0.1:
-# - Renamed API key format prefix from evik_ to bkey_ in validation and usage text.
-#
-# Changes in v1.0.0:
-# - Initial setup script: validates inputs, writes
-#   ${AGENT_HOME:-$HOME/.agent-skills}/role.env with 600 permissions, and
-#   verifies the credentials by running role-auth.sh (skippable).
+# Changes in v0.28.13:
+# - Accept --resolve / RESOLVE and write RESOLVE into the mode-600 env file when it is set.
+# - Canonical setup script for role-basic (replaces role-auth/scripts/role-setup.sh).
 #
 # Usage:
-#   role-setup.sh --base-url https://evi.example.com --api-key bkey_xxx_yyy \
-#                [--tls-insecure] [--ca-cert-file /path/ca.pem] [--no-verify]
+#   role-setup.sh --base-url https://example.com --api-key bkey_xxx_yyy \
+#                [--resolve host:port:ip] [--tls-insecure] [--ca-cert-file /path/ca.pem] [--no-verify]
 #
-# Values may also come from already-exported BASE_URL / API_KEY /
+# Values may also come from already-exported BASE_URL / API_KEY / RESOLVE /
 # TLS_INSECURE / CA_CERT_FILE; flags take precedence over them.
-# Target file: ${AGENT_HOME:-$HOME/.agent-skills}/role.env (override with
-# ENV_FILE).
+# RESOLVE may contain comma- or space-separated host:port:address entries.
+# Target file: ${AGENT_HOME:-$HOME/.agent-skills}/role.env (override with ENV_FILE).
 #
 # Exit codes: 0 success, 1 missing/invalid input, 2 verification failed
 
@@ -49,6 +40,7 @@ validate_api_key_format() {
 
 BASE_URL="${BASE_URL:-}"
 API_KEY="${API_KEY:-}"
+RESOLVE="${RESOLVE:-}"
 TLS_INSECURE="${TLS_INSECURE:-}"
 CA_CERT_FILE="${CA_CERT_FILE:-}"
 VERIFY=1
@@ -61,6 +53,9 @@ while [[ $# -gt 0 ]]; do
     --api-key)
       [[ $# -ge 2 ]] || die "--api-key requires a value"
       API_KEY="$2"; shift 2 ;;
+    --resolve)
+      [[ $# -ge 2 ]] || die "--resolve requires a value"
+      RESOLVE="$2"; shift 2 ;;
     --tls-insecure)
       TLS_INSECURE=1; shift ;;
     --ca-cert-file)
@@ -81,6 +76,7 @@ done
 
 BASE_URL="${BASE_URL%/}"
 API_KEY="$(printf '%s' "$API_KEY" | tr -d '[:space:]')"
+RESOLVE="$(printf '%s' "$RESOLVE" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 
 [[ "$BASE_URL" == http://* || "$BASE_URL" == https://* ]] \
   || die "base URL must start with http:// or https://"
@@ -91,7 +87,7 @@ fi
 
 # The env file is sourced by role-auth.sh / role-request.sh; values are written
 # single-quoted, so a quote inside a value would break the file syntax.
-for v in "$BASE_URL" "$API_KEY" "$TLS_INSECURE" "$CA_CERT_FILE"; do
+for v in "$BASE_URL" "$API_KEY" "$RESOLVE" "$TLS_INSECURE" "$CA_CERT_FILE"; do
   case "$v" in
     *"'"*) die "values must not contain single quotes" ;;
   esac
@@ -107,6 +103,9 @@ TMP_FILE="$(mktemp "${ENV_DIR}/role.env.XXXXXX")"
   printf '# BASE_URL / API_KEY are not present in the environment.\n'
   printf "BASE_URL='%s'\n" "$BASE_URL"
   printf "API_KEY='%s'\n" "$API_KEY"
+  if [[ -n "$RESOLVE" ]]; then
+    printf "RESOLVE='%s'\n" "$RESOLVE"
+  fi
   if [[ -n "$TLS_INSECURE" ]]; then
     printf "TLS_INSECURE='%s'\n" "$TLS_INSECURE"
   fi
@@ -123,7 +122,7 @@ if [[ "$VERIFY" -eq 1 ]]; then
   AUTH_SCRIPT="${SCRIPT_DIR}/role-auth.sh"
   [[ -f "$AUTH_SCRIPT" ]] || die "cannot verify: ${AUTH_SCRIPT} not found (use --no-verify)" 2
   echo "role-setup: verifying credentials via role-auth.sh..."
-  if env -u BASE_URL -u API_KEY ENV_FILE="$ENV_FILE" bash "$AUTH_SCRIPT" >/dev/null; then
+  if env -u BASE_URL -u API_KEY -u RESOLVE ENV_FILE="$ENV_FILE" bash "$AUTH_SCRIPT" >/dev/null; then
     echo "role-setup: verification OK — scripts can now authenticate from ${ENV_FILE}"
   else
     die "verification failed — check base URL / API key (file kept at ${ENV_FILE})" 2

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.3
+# version: 0.28.13
 # Make a draft form version the active version and retire the previous active version.
 # File: admin-forms-version-publish.sh
+#
+# Changes in v0.28.13:
+# - Resolve role-request.sh through role-basic instead of role-auth.
 #
 # Changes in v0.28.3:
 # - Initial script: POST /api/admin/app/forms/versions/<version_uuid>/publish.
@@ -40,7 +43,7 @@ require_uuid "version_uuid" "$VERSION_ID"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

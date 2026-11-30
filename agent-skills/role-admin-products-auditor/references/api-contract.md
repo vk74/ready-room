@@ -1,22 +1,30 @@
 # evi API contract - Admin Products auditor
 
 <!--
-version: 1.8.1
+version: 0.28.13
 Short description: Auditor-scope Admin Products endpoint contract for role-admin-products-auditor.
 File: api-contract.md
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Routes are under /api/admin/app/products and /api/admin/app/product-lines.
+- Auth references point at role-basic.
+- Settings section is AdminApp.Products. Quotas are AdminApp.Products.Fs.Quotas on the same read.
+- Pair records include maxUnitsCount. Count includes optional, required, and list.
+- Documented the products.module.enabled gate and product-line role inheritance.
 
 Changes in v1.8.1:
 - Renamed skill/script references evi-* → role-*; env var examples dropped the EVI_ prefix.
 
 Changes in v1.8.0:
 - Documented catalog visibility fields (status_code, placement, show_as_product_card).
-- Added GET /api/admin/products/catalog-section-options read contract.
+- Added GET /api/admin/app/products/catalog-section-options read contract.
 
 Changes in v1.7.0:
 - Updated products and product-lines list contracts for statusFilter-only listing.
 
 Changes in v1.6.0:
-- Documented GET /api/admin/products/regions consumer list (module:access).
+- Documented GET /api/admin/app/products/regions consumer list (module:access).
 
 Changes in v1.5.0:
 - Added read-only product-line list/get/search endpoint contracts.
@@ -24,7 +32,7 @@ Changes in v1.5.0:
 
 Changes in v1.4.0:
 - Updated option-pairs `records` response contract from `isRequired` to
-  `relationKind` (`optional | required | incompatible`).
+  `relationKind` (`optional | required | incompatible | list`).
 - Clarified that `count-product-option-pairs` excludes `incompatible` relations.
 
 Changes in v1.3.0:
@@ -56,7 +64,7 @@ All routes below are protected and require:
 Authorization: Bearer <JWT>
 ```
 
-JWT is acquired via `POST /api/auth/bot/token` (see `role-auth` skill).
+JWT is acquired via `POST /api/auth/bot/token` (see `role-basic` skill).
 
 ## Response envelope
 
@@ -94,7 +102,7 @@ Auditor bots use `adminProducts:items:read:all`, so product read routes are glob
 
 ## Auditor endpoints
 
-### `GET /api/admin/products/fetch-all-products`
+### `GET /api/admin/app/products/fetch-all-products`
 
 - Purpose: paginated product list with search, sort, and filters
 - Permission: `adminProducts:items:read` (`:all` or `:own`)
@@ -134,7 +142,7 @@ Auditor bots use `adminProducts:items:read:all`, so product read routes are glob
 }
 ```
 
-### `GET /api/admin/products/fetch`
+### `GET /api/admin/app/products/fetch`
 
 - Purpose: fetch one product with translations, owner, specialists, and status reference list
 - Permission: `adminProducts:items:read`
@@ -171,7 +179,7 @@ Auditor bots use `adminProducts:items:read:all`, so product read routes are glob
 
 Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 
-### `GET /api/admin/products/fetch-options`
+### `GET /api/admin/app/products/fetch-options`
 
 - Purpose: list candidate option products (all products except one excluded main product)
 - Permission: `adminProducts:module:access`
@@ -184,7 +192,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 - `data` shape: same as list (`products` + `pagination`)
 - Practical note: in many real flows `excludeProductId` should be treated as required input.
 
-### `GET /api/admin/products/fetch-statuses`
+### `GET /api/admin/app/products/fetch-statuses`
 
 - Purpose: list valid `app.product_status` enum values
 - Permission: `adminProducts:module:access`
@@ -197,7 +205,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 }
 ```
 
-### `GET /api/admin/products/:productId/regions`
+### `GET /api/admin/app/products/:productId/regions`
 
 - Purpose: all regions with optional per-product taxable category binding
 - Permission: `adminProducts:items:read`
@@ -215,7 +223,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 ]
 ```
 
-### `GET /api/admin/products/:productId/linked-kb-articles`
+### `GET /api/admin/app/products/:productId/linked-kb-articles`
 
 - Purpose: KB articles linked to the product (preferences tab)
 - Permission: `adminProducts:items:read`
@@ -235,7 +243,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 ]
 ```
 
-### `POST /api/admin/products/read-product-option-pairs`
+### `POST /api/admin/app/products/read-product-option-pairs`
 
 - Purpose: read option-product pairs for a main product
 - Permission: `adminProducts:items:read`
@@ -251,7 +259,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 ```
 
 - `mode` values:
-  - `records` (default) — returns `pairs` array with `optionProductId`, `relationKind`, `unitsCount`; `optionProductIds` required
+  - `records` (default) — returns `pairs` with `optionProductId`, `relationKind`, `unitsCount`, and `maxUnitsCount`; `optionProductIds` required
   - `ids` — returns `optionProductIds` array; `optionProductIds` not required
   - `exists` — returns `existsMap` object keyed by option product id; `optionProductIds` required
 - Practical caveat: when the main product has no option pairs, some deployments return `VAL-ERR-001`.
@@ -286,7 +294,7 @@ Mode-specific payload examples:
 }
 ```
 
-### `POST /api/admin/products/count-product-option-pairs`
+### `POST /api/admin/app/products/count-product-option-pairs`
 
 - Purpose: count option pairs for a main product
 - Permission: `adminProducts:items:read`
@@ -300,9 +308,9 @@ Mode-specific payload examples:
 ```
 
 - `data` shape: `{ "count": 3 }`
-- Count includes only `relationKind` values `optional` and `required`; `incompatible` is excluded.
+- Count includes `relationKind` values `optional`, `required`, and `list`. `incompatible` is excluded.
 
-### `GET /api/admin/products/regions`
+### `GET /api/admin/app/products/regions`
 
 - Purpose: master region list for the regions/VAT editor (consumer read of `app.regions`; does not require `adminReference:read`)
 - Permission: `adminProducts:module:access`
@@ -320,7 +328,7 @@ Mode-specific payload examples:
 ]
 ```
 
-### `GET /api/admin/products/taxable-categories/by-region/:regionId`
+### `GET /api/admin/app/products/taxable-categories/by-region/:regionId`
 
 - Purpose: taxable categories available for a region (regions/VAT editor reference data)
 - Permission: `adminProducts:module:access`
@@ -334,7 +342,7 @@ Mode-specific payload examples:
 ]
 ```
 
-### `GET /api/admin/product-lines/fetch-all`
+### `GET /api/admin/app/product-lines/fetch-all`
 
 - Purpose: read product lines with owner/member counters and placement fields
 - Permission: `adminProducts:items:read`
@@ -342,14 +350,14 @@ Mode-specific payload examples:
 - Query params: `language`, `searchQuery`, `statusFilter`
 - `data` shape: `{ "productLines": [...] }`
 
-### `GET /api/admin/product-lines/fetch`
+### `GET /api/admin/app/product-lines/fetch`
 
 - Purpose: read one product line, translations, members, and statuses
 - Permission: `adminProducts:items:read`
 - Success code: `ADM_PRD-SUC-027`
 - Query params: `id` (required line UUID)
 
-### `GET /api/admin/product-lines/search`
+### `GET /api/admin/app/product-lines/search`
 
 - Purpose: lightweight product-line picker lookup
 - Permission: `adminProducts:items:read`
@@ -358,13 +366,13 @@ Mode-specific payload examples:
 
 ### `GET /api/core/settings`
 
-- Purpose: read app settings, including `AdminProducts.*` section values
+- Purpose: read app settings, including `AdminApp.Products` and `AdminApp.Products.Fs.Quotas` (same permission prefix)
 - Permission: `adminProducts:settings:read:all` (or broader settings read role)
 - Success code: `STG-SUC-002`
 - Typical extraction:
 
 ```bash
-jq '.data.settings.AdminProducts'
+jq '.data.settings["AdminApp.Products"]'
 ```
 
 ## Common auditor-relevant error codes
@@ -382,7 +390,7 @@ jq '.data.settings.AdminProducts'
 
 Product and list rows expose `status_code`, `member_line_id`, `catalog_section_id`, and `show_as_product_card`. Catalog-visible means `status_code` is `active` with reachable placement (section or active line in an active section).
 
-### `GET /api/admin/products/catalog-section-options`
+### `GET /api/admin/app/products/catalog-section-options`
 
 - Success code: `ADM_PRD-SUC-029`
 - `data`: array of `{ "section_id", "name", "status" }`

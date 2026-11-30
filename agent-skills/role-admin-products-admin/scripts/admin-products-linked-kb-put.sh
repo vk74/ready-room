@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Replace all KB article links for a product (authoritative full set).
 # File: admin-products-linked-kb-put.sh
+#
+# Changes in v0.28.13:
+# - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
+# - Calls live routes under /api/admin/app/products or /api/admin/app/product-lines.
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
 #
 # Changes in v1.0.0:
-# - Initial script: PUT /api/admin/products/:productId/linked-kb-articles with JSON payload file.
+# - Initial script: PUT /api/admin/app/products/:productId/linked-kb-articles with JSON payload file.
 # - Warns that PUT is authoritative full replace; prefer admin-products-linked-kb-add.sh.
 
 set -euo pipefail
@@ -32,7 +36,7 @@ PAYLOAD_FILE="$2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -43,6 +47,6 @@ fi
 
 echo "admin-products-linked-kb-put: warning: authoritative full replace — unlisted articles are unlinked; prefer admin-products-linked-kb-add.sh to add without dropping existing links" >&2
 
-bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/products/${PRODUCT_ID}/linked-kb-articles" \
+bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/app/products/${PRODUCT_ID}/linked-kb-articles" \
   -H "Content-Type: application/json" \
   --data-binary "@${PAYLOAD_FILE}"

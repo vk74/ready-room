@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.5
+# Version: 0.28.13
 # Purpose: Phase 1/5 of an application update: validate paths, minVersion, instance state, sudo.pass, and local container images. Takes APP_HOME as $1.
 # File: update-1-preflight.sh
+#
+# Changes in v0.28.13:
+# - validate_inputs refuses the update and removes sudo.pass when check_instance_updates_allowed fails.
 #
 # Changes in v0.28.5:
 # - verify_instance_state runs after the minVersion check and before image pulls.
@@ -58,6 +61,12 @@ validate_inputs() {
   log_tee "   New deploy kit: ${NEW_DEPLOY_DIR}"
   log_tee "   New update kit: ${NEW_UPDATE_DIR}"
   log_tee "   Config dir:     ${CONFIG_DIR}"
+
+  if ! check_instance_updates_allowed "$APP_HOME"; then
+    log_tee " ${SYM_FAIL} updates are disabled: complete instance registration and accept the Service Agreement in Application Settings -> System -> System and updates"
+    rm -f "${UPDATES_DIR}/sudo.pass" || true
+    exit 1
+  fi
 }
 
 # --- Step 2: Check current version >= minVersion from new kit (staging package.json) ---

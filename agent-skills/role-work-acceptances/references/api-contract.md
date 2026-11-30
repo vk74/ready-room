@@ -1,10 +1,13 @@
 # Work acceptances API contract
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Acceptance endpoint contract for role-work-acceptances.
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Point file upload at role-basic.
 
 Changes in v0.28.3:
 - Initial contract: assignee-only decision gate, status transitions, attachments, and the completion lock.
@@ -90,7 +93,7 @@ A row whose status is already `complete` rejects every later PATCH with `WORK_AC
 2. Append the new ids, keep order, drop case-insensitive duplicates.
 3. `PATCH /api/work/activities/acceptances/:id` with `{"attachmentFileIds": [...]}` and `Content-Type: application/json`.
 
-Each new id must already be uploaded and confirmed through `role-attachments` with `entity_type=acceptance` and the same `entity_id`. File errors (`FILE-ERR-0xx`) are documented in that skill.
+Each new id must already be uploaded and confirmed through `role-basic` with `entity_type=acceptance` and the same `entity_id`. File errors (`FILE-ERR-0xx`) are documented in that skill.
 
 ## Error handling
 
@@ -108,7 +111,7 @@ Each new id must already be uploaded and confirmed through `role-attachments` wi
 
 - Service-request work tab and discussion
 - Manual tasks and approvals
-- Uploading bytes (that is `role-attachments`)
+- Uploading bytes (that is `role-basic`)
 - Creating an acceptance
 - Deciding an acceptance assigned to another user or group
 - A paused status

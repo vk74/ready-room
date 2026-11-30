@@ -1,9 +1,18 @@
 # evi API contract - Admin Products admin
 
 <!--
-version: 1.8.1
+version: 0.28.13
 Short description: Full admin-role endpoint contract for role-admin-products-admin.
 File: api-contract.md
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Routes are under /api/admin/app/products and /api/admin/app/product-lines.
+- Auth and file helpers point at role-basic.
+- Settings section is AdminApp.Products. Quotas are AdminApp.Products.Fs.Quotas.
+- Clear-all start and status require adminProducts:settings:update:all on role.adminProducts.admin.
+- relationKind includes list. Pair bodies accept optional maxUnitsCount.
+- Documented the products.module.enabled gate and product-line role inheritance.
 
 Changes in v1.8.1:
 - Renamed skill/script references evi-* → role-*; env var examples dropped the EVI_ prefix.
@@ -28,7 +37,7 @@ Changes in v1.5.0:
 
 Changes in v1.4.0:
 - Updated option-pairs create/update payloads to use `relationKind`
-  (`optional | required | incompatible`) instead of `isRequired`.
+  (`optional | required | incompatible | list`) instead of `isRequired`.
 - Clarified read `records` shape (`relationKind`, `unitsCount`) and that
   `count-product-option-pairs` excludes `incompatible` relations.
 
@@ -101,47 +110,47 @@ Effective scope includes:
 
 Read endpoints:
 
-- `GET /api/admin/products/fetch-all-products`
-- `GET /api/admin/products/fetch`
-- `GET /api/admin/products/fetch-options`
-- `GET /api/admin/products/fetch-statuses`
-- `GET /api/admin/products/catalog-section-options`
-- `GET /api/admin/products/:productId/regions`
-- `GET /api/admin/products/:productId/linked-kb-articles`
-- `POST /api/admin/products/read-product-option-pairs`
-- `POST /api/admin/products/count-product-option-pairs`
-- `GET /api/admin/products/taxable-categories/by-region/:regionId`
+- `GET /api/admin/app/products/fetch-all-products`
+- `GET /api/admin/app/products/fetch`
+- `GET /api/admin/app/products/fetch-options`
+- `GET /api/admin/app/products/fetch-statuses`
+- `GET /api/admin/app/products/catalog-section-options`
+- `GET /api/admin/app/products/:productId/regions`
+- `GET /api/admin/app/products/:productId/linked-kb-articles`
+- `POST /api/admin/app/products/read-product-option-pairs`
+- `POST /api/admin/app/products/count-product-option-pairs`
+- `GET /api/admin/app/products/taxable-categories/by-region/:regionId`
 
 Write endpoints:
 
-- `POST /api/admin/products/create`
-- `POST /api/admin/products/update`
-- `POST /api/admin/products/delete`
-- `POST /api/admin/products/assign-owner`
-- `POST /api/admin/products/import`
-- `POST /api/admin/products/bulk-status`
-- `POST /api/admin/products/bulk-placement`
-- `POST /api/admin/products/bulk-product-card`
-- `POST /api/admin/products/bulk-regions`
-- `POST /api/admin/products/bulk-specialists`
-- `GET /api/admin/product-lines/fetch-all`
-- `GET /api/admin/product-lines/fetch`
-- `GET /api/admin/product-lines/search`
-- `POST /api/admin/product-lines/create`
-- `POST /api/admin/product-lines/update`
-- `POST /api/admin/product-lines/delete`
-- `POST /api/admin/product-lines/assign-owner`
-- `POST /api/admin/product-lines/bulk-status`
-- `POST /api/admin/product-lines/bulk-placement`
-- `PUT /api/admin/products/:productId/regions`
-- `PUT /api/admin/products/:productId/linked-kb-articles`
-- `POST /api/admin/products/create-product-option-pairs`
-- `POST /api/admin/products/update-product-option-pairs`
-- `POST /api/admin/products/delete-product-option-pairs`
+- `POST /api/admin/app/products/create`
+- `POST /api/admin/app/products/update`
+- `POST /api/admin/app/products/delete`
+- `POST /api/admin/app/products/assign-owner`
+- `POST /api/admin/app/products/import`
+- `POST /api/admin/app/products/bulk-status`
+- `POST /api/admin/app/products/bulk-placement`
+- `POST /api/admin/app/products/bulk-product-card`
+- `POST /api/admin/app/products/bulk-regions`
+- `POST /api/admin/app/products/bulk-specialists`
+- `GET /api/admin/app/product-lines/fetch-all`
+- `GET /api/admin/app/product-lines/fetch`
+- `GET /api/admin/app/product-lines/search`
+- `POST /api/admin/app/product-lines/create`
+- `POST /api/admin/app/product-lines/update`
+- `POST /api/admin/app/product-lines/delete`
+- `POST /api/admin/app/product-lines/assign-owner`
+- `POST /api/admin/app/product-lines/bulk-status`
+- `POST /api/admin/app/product-lines/bulk-placement`
+- `PUT /api/admin/app/products/:productId/regions`
+- `PUT /api/admin/app/products/:productId/linked-kb-articles`
+- `POST /api/admin/app/products/create-product-option-pairs`
+- `POST /api/admin/app/products/update-product-option-pairs`
+- `POST /api/admin/app/products/delete-product-option-pairs`
 
 ## Product payload contracts
 
-### `POST /api/admin/products/create`
+### `POST /api/admin/app/products/create`
 
 Required fields:
 
@@ -190,7 +199,7 @@ Success response:
 
 Practical note: in some runs, follow-up reads still show `owner: null` right after create despite `owner` in payload.
 
-### `POST /api/admin/products/update`
+### `POST /api/admin/app/products/update`
 
 Required fields:
 
@@ -230,7 +239,7 @@ Translation update payload:
 
 Note: translation language entry is applied only when both `name` and `shortDesc` are present.
 
-### `POST /api/admin/products/delete`
+### `POST /api/admin/app/products/delete`
 
 Required fields:
 
@@ -265,7 +274,7 @@ Success response summary (`data`):
 
 Success data includes `deletedProducts`, `errors`, `totalRequested`, `totalDeleted`, `totalErrors`.
 
-### `POST /api/admin/products/assign-owner`
+### `POST /api/admin/app/products/assign-owner`
 
 Required fields:
 
@@ -283,7 +292,7 @@ Payload:
 
 Success data includes `updatedProducts`, `errors`, `totalRequested`, `totalUpdated`, `totalErrors`.
 
-### `POST /api/admin/products/import`
+### `POST /api/admin/app/products/import`
 
 Required fields:
 
@@ -325,7 +334,7 @@ Product-line CRUD routes require `adminProducts:items:*` permissions, not
 `adminCatalog:*` permissions. Request payloads are camelCase; response entities
 are mostly snake_case.
 
-### `GET /api/admin/product-lines/fetch-all`
+### `GET /api/admin/app/product-lines/fetch-all`
 
 Query params:
 
@@ -354,7 +363,7 @@ Success code: `ADM_PRD-SUC-021`.
 }
 ```
 
-### `GET /api/admin/product-lines/fetch`
+### `GET /api/admin/app/product-lines/fetch`
 
 Query param:
 
@@ -364,7 +373,7 @@ Success code: `ADM_PRD-SUC-027`.
 
 `data` contains `productLine`, `translations`, `members`, and `statuses`.
 
-### `GET /api/admin/product-lines/search`
+### `GET /api/admin/app/product-lines/search`
 
 Query params:
 
@@ -374,7 +383,7 @@ Query params:
 
 Success code: `ADM_PRD-SUC-026`.
 
-### `POST /api/admin/product-lines/create`
+### `POST /api/admin/app/product-lines/create`
 
 Payload:
 
@@ -398,7 +407,7 @@ Payload:
 Success code: `ADM_PRD-SUC-022`; success data contains `id` and optional
 `lineCode`.
 
-### `POST /api/admin/product-lines/update`
+### `POST /api/admin/app/product-lines/update`
 
 Payload:
 
@@ -425,7 +434,7 @@ Success code: `ADM_PRD-SUC-023`.
 removed from the line.
 Omit the field to preserve line membership.
 
-### `POST /api/admin/product-lines/delete`
+### `POST /api/admin/app/product-lines/delete`
 
 Payload:
 
@@ -438,7 +447,7 @@ Payload:
 Success code: `ADM_PRD-SUC-024`; success data includes `deletedLines`,
 `errors`, `totalRequested`, `totalDeleted`, and `totalErrors`.
 
-### `POST /api/admin/product-lines/assign-owner`
+### `POST /api/admin/app/product-lines/assign-owner`
 
 Payload:
 
@@ -452,7 +461,7 @@ Payload:
 Success code: `ADM_PRD-SUC-013`; success data includes `updatedLines`,
 `errors`, `totalRequested`, `totalUpdated`, and `totalErrors`.
 
-### `PUT /api/admin/products/:productId/regions`
+### `PUT /api/admin/app/products/:productId/regions`
 
 Alternative to `regions` on POST create/update (preferred for additive script updates).
 
@@ -465,7 +474,7 @@ Alternative to `regions` on POST create/update (preferred for additive script up
 }
 ```
 
-### `PUT /api/admin/products/:productId/linked-kb-articles`
+### `PUT /api/admin/app/products/:productId/linked-kb-articles`
 
 Alternative to `articleIds` on POST create/update (preferred for additive script updates).
 
@@ -475,7 +484,7 @@ Alternative to `articleIds` on POST create/update (preferred for additive script
 }
 ```
 
-### `POST /api/admin/products/create-product-option-pairs`
+### `POST /api/admin/app/products/create-product-option-pairs`
 
 ```json
 {
@@ -488,7 +497,7 @@ Alternative to `articleIds` on POST create/update (preferred for additive script
 }
 ```
 
-### `POST /api/admin/products/update-product-option-pairs`
+### `POST /api/admin/app/products/update-product-option-pairs`
 
 ```json
 {
@@ -499,7 +508,7 @@ Alternative to `articleIds` on POST create/update (preferred for additive script
 }
 ```
 
-### `POST /api/admin/products/delete-product-option-pairs`
+### `POST /api/admin/app/products/delete-product-option-pairs`
 
 Delete all:
 
@@ -522,11 +531,12 @@ Delete selected:
 
 ## Read endpoint notes (practical gotchas)
 
-- `GET /api/admin/products/fetch-options`: provide `excludeProductId` in regular workflows.
-- `POST /api/admin/products/read-product-option-pairs`: `optionProductIds` is required for `records` (default) and `exists`; not required for `ids`.
-- `POST /api/admin/products/read-product-option-pairs`: if main product has no pairs, some deployments return `VAL-ERR-001`.
-- `POST /api/admin/products/read-product-option-pairs` (`records` mode): each pair contains `optionProductId`, `relationKind`, `unitsCount`.
-- `POST /api/admin/products/count-product-option-pairs`: counts only `relationKind IN (optional, required)`.
+- `GET /api/admin/app/products/fetch-options`: provide `excludeProductId` in regular workflows.
+- `POST /api/admin/app/products/read-product-option-pairs`: `optionProductIds` is required for `records` (default) and `exists`; not required for `ids`.
+- `POST /api/admin/app/products/read-product-option-pairs`: if main product has no pairs, some deployments return `VAL-ERR-001`.
+- `POST /api/admin/app/products/read-product-option-pairs` (`records` mode): each pair contains `optionProductId`, `relationKind`, `unitsCount`, and `maxUnitsCount`.
+- `relationKind` is `optional`, `required`, `incompatible`, or `list`. One `list` pair in a request is `VAL-ERR-001`. `maxUnitsCount` is stored only for `required` and must be >= `unitsCount` (default 1).
+- `POST /api/admin/app/products/count-product-option-pairs`: counts `optional`, `required`, and `list`. It excludes `incompatible`.
 
 ## Product semantics summary
 
@@ -547,12 +557,12 @@ A product is catalog-visible when `statusCode`/`status_code` is `active` and it 
 
 Placement write semantics (create/update/bulk-placement): UUID = set, `""` = clear, omit = unchanged. Set at most one of `memberLineId` / `catalogSectionId`. `showAsProductCard` / `show_as_product_card` controls card vs option-only display.
 
-### `GET /api/admin/products/catalog-section-options`
+### `GET /api/admin/app/products/catalog-section-options`
 
 - Success code: `ADM_PRD-SUC-029`
 - `data`: array of `{ "section_id", "name", "status" }`
 
-### `POST /api/admin/products/bulk-status`
+### `POST /api/admin/app/products/bulk-status`
 
 ```json
 {
@@ -563,7 +573,7 @@ Placement write semantics (create/update/bulk-placement): UUID = set, `""` = cle
 
 Success code: `ADM_PRD-SUC-030`. `data` includes `updatedProducts`, `errors`, `totalRequested`, `totalUpdated`, `totalErrors`.
 
-### `POST /api/admin/products/bulk-placement`
+### `POST /api/admin/app/products/bulk-placement`
 
 ```json
 {
@@ -574,7 +584,7 @@ Success code: `ADM_PRD-SUC-030`. `data` includes `updatedProducts`, `errors`, `t
 
 Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a placement change (not both omitted).
 
-### `POST /api/admin/products/bulk-product-card`
+### `POST /api/admin/app/products/bulk-product-card`
 
 ```json
 {
@@ -583,7 +593,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 }
 ```
 
-### `POST /api/admin/products/bulk-regions`
+### `POST /api/admin/app/products/bulk-regions`
 
 ```json
 {
@@ -594,7 +604,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 }
 ```
 
-### `POST /api/admin/products/bulk-specialists`
+### `POST /api/admin/app/products/bulk-specialists`
 
 ```json
 {
@@ -607,7 +617,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 
 `mode` is `replace` or `add`.
 
-### `POST /api/admin/product-lines/bulk-status`
+### `POST /api/admin/app/product-lines/bulk-status`
 
 ```json
 {
@@ -616,7 +626,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 }
 ```
 
-### `POST /api/admin/product-lines/bulk-placement`
+### `POST /api/admin/app/product-lines/bulk-placement`
 
 ```json
 {
@@ -627,7 +637,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 
 ## Clear-all endpoints
 
-### `POST /api/admin/products/clear-all/start`
+### `POST /api/admin/app/products/clear-all/start`
 
 - Purpose: enqueue async worker job to delete all products (snapshot-based batching)
 - Permission: `adminProducts:settings:update:all`
@@ -658,7 +668,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 
 Worker job type: `adminProducts.clear_all`. Deletes products in batches, schedules FS cleanup, removes KB article links.
 
-### `GET /api/admin/products/clear-all/status/:operationId`
+### `GET /api/admin/app/products/clear-all/status/:operationId`
 
 - Purpose: poll async clear-all progress.
 - Permission: `adminProducts:settings:update:all`.
@@ -707,19 +717,24 @@ Worker job type: `adminProducts.clear_all`. Deletes products in batches, schedul
 - Typical extraction:
 
 ```bash
-jq '.data.settings.AdminProducts'
+jq '.data.settings["AdminApp.Products"]'
+jq '.data.settings["AdminApp.Products.Fs.Quotas"]'
 ```
+
+`AdminApp.Products` keys include `allowed.languages`, `product.card.visibility.*`, `product.card.visibility.technical.owner`, `product.card.visibility.commercial.owner`, `product.roles.require.technical.owner`, `product.roles.require.commercial.owner`, and `auto.link.by.catalog.number.*`.
+
+`AdminApp.Products.Fs.Quotas` keys are `entity.max.bytes`, `entity.max.count`, `user.per.day.max.bytes`, and `module.total.storage.max.bytes`. Both sections use permission prefix `adminProducts:settings`. When `Application.System.Modules` `products.module.enabled` is false, product and product-line routes return `ADM_PRD-ERR-403-MODULE-DISABLED`. Settings routes are not behind that gate.
 
 ### `POST /api/admin/settings/update`
 
 - Purpose: update one app setting by section path and name.
-- Permission: `{sectionBase}:settings:update:all` (`AdminProducts` -> `adminProducts:settings:update:all`).
+- Permission: `{sectionBase}:settings:update:all` (`AdminApp.Products` -> `adminProducts:settings:update:all`).
 - Success code: `ADM_STG-SUC-001`.
 - Payload:
 
 ```json
 {
-  "sectionPath": "AdminProducts",
+  "sectionPath": "AdminApp.Products",
   "settingName": "allowed.languages",
   "value": ["english", "russian"]
 }

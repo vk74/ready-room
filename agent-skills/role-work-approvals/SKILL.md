@@ -5,7 +5,7 @@ description: >
   approver or a member of the assigned group. Use when reading the service-order
   snapshot and recording approved or rejected, including a pause for more
   information. Holding update-all does not grant the decision.
-last_release: "0.28.3"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -14,7 +14,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -26,17 +26,20 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-work-approvals
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Approval list, detail with order snapshot, and assignee-only decision.
 File: SKILL.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Point auth at role-basic. Approvals still have no file entity type.
 
 Changes in v0.28.3:
 - Initial skill: list, get, and update for approvals, with the assignee-only decision gate.
@@ -48,8 +51,8 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 
 ## Role composition
 
-- `role-auth` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
-- Approvals have no `/api/fs` entity type. Do not call `role-attachments` for an approval.
+- `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
+- Approvals have no `/api/fs` entity type. Do not upload files for an approval.
 - The parent request's discussion and work tab are other skills. This skill does not call them.
 
 ## Visibility and the decision gate
@@ -94,11 +97,11 @@ Schedule keys: `description`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`
 
 ## JWT contract
 
-Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-auth` caches the token, refreshes it, and retries once on `401`. Resolution order:
+Protected requests send `Authorization: Bearer <JWT>`. The wrapper in `role-basic` caches the token, refreshes it, and retries once on `401`. Resolution order:
 
 1. `REQUEST_SCRIPT`
 2. `scripts/_lib/role-request.sh` (vendored when the skill pack is built)
-3. `../../role-auth/scripts/role-request.sh` (this repository layout)
+3. `../../role-basic/scripts/role-request.sh` (this repository layout)
 
 Every JSON body script sends `Content-Type: application/json`. Credentials are read from the environment or from the `role.env` file written by `role-setup.sh` (default directory `~/.agent-skills`, override with `AGENT_HOME`). Do not print `API_KEY` or the JWT.
 
@@ -113,4 +116,4 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [role-basic](../role-basic/SKILL.md)

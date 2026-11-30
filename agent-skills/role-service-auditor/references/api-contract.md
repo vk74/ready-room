@@ -1,14 +1,18 @@
 # API contract — service auditor
 
 <!--
-version: 0.28.3
+version: 0.28.13
 Short description: Design-time read contract for role-service-auditor.
 File: api-contract.md
-Last release: 0.28.3
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Document migration_policy, requires_region, allows_catalog_binding, core_rules, the user kind, and reference fields.
+- Point discussion and files at role-basic.
 
 Changes in v0.28.3:
 - Initial contract for the design-time reads: catalog services, work-item forms, and settings (`/api/admin/app/services/*`, `/api/admin/app/forms/*`, `GET /api/core/settings`).
-- Runtime oversight is the read scripts of the work skills, `role-communications` (`chat-channel-get.sh` on channel `requester`), and `role-attachments` (`fs-files-list.sh`). `service:requests:read:all` is full read-only visibility across all rows.
+- Runtime oversight is the read scripts of the work skills plus `role-basic` (`chat-channel-get.sh` on channel `requester`, and `fs-files-list.sh`). `service:requests:read:all` is full read-only visibility across all rows.
 -->
 
 Reference for `role-service-auditor`.
@@ -19,7 +23,7 @@ All routes below are protected and require:
 Authorization: Bearer <JWT>
 ```
 
-JWT is acquired via `POST /api/auth/bot/token` (see `role-auth`).
+JWT is acquired via `POST /api/auth/bot/token` (see `role-basic`).
 
 ## Response envelope
 
@@ -53,7 +57,7 @@ Failure:
 
 `adminServices:items:read:all` reads every catalog service and work-item form. There is no own-row filter on those admin reads.
 
-`service:requests:read:all` grants full read-only visibility across all Work rows. List and detail routes in the work skills do not carry an RBAC permission middleware. They require an active user and the Work module, then filter rows in the handler. This permission skips that filter, so the read scripts of `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances` return every service request, manual task, approval, and acceptance. The same permission allows `role-communications` `chat-channel-get.sh` to read channel `requester`. It does not allow posting on that channel, and it does not allow the `internal` channel. It does not grant `service:requests:update:all`.
+`service:requests:read:all` grants full read-only visibility across all Work rows. List and detail routes in the work skills do not carry an RBAC permission middleware. They require an active user and the Work module, then filter rows in the handler. This permission skips that filter, so the read scripts of `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances` return every service request, manual task, approval, and acceptance. The same permission allows `role-basic` `chat-channel-get.sh` to read channel `requester`. It does not allow posting on that channel, and it does not allow the `internal` channel. It does not grant `service:requests:update:all`.
 
 Catalog service and form routes also require the services module to be enabled. This skill does not call Work or communications routes.
 
@@ -147,13 +151,13 @@ Catalog service and form routes also require the services module to be enabled. 
   - `page`, `itemsPerPage` — same bounds as the service list (`1..100`, default `25`)
   - `searchQuery` — contains-match on name or `form_id`
   - `statusFilter` — repeatable `draft` | `active`. This is the derived identity status (`draft` when there is no current version, otherwise `active`). Unknown values are dropped.
-  - `kindFilter` — repeatable `service_request` | `incident` | `problem` | `change` | `organization`
+  - `kindFilter` — repeatable `service_request` | `incident` | `problem` | `change` | `organization` | `user`. The server allow-list drops `user`, so that value does not filter the list. The script still accepts it and warns on stderr.
   - `serviceId` — UUID; omit to list every service
   - `catalog_status` — repeatable `draft` | `active` | `on hold` | `discontinued`. The space in `on hold` is part of the value. This is `app.work_item_forms.catalog_status`, not the derived `status`.
   - `catalogBinding` — repeatable `bound` | `unbound`
   - `sortBy` — `form_id` | `name` | `work_item_kind` | `status` | `service_name` | `owner` | `created_at` | `updated_at` (unknown falls back to `name`)
   - `sortDesc` — `true` or omitted
-- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`
+- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`
 - `data.pagination` matches the service list
 
 ### `GET /api/admin/app/forms/:id`
@@ -162,7 +166,11 @@ Catalog service and form routes also require the services module to be enabled. 
 - Permission: `adminServices:items:read`
 - Success code: `ADM_FRM-SUC-002`
 - A non-UUID or unknown id is `404` `ADM_FRM-ERR-001`.
-- `data` is the list row plus `versions[]` (each version has `id`, `version_number`, `status`, `definition`, `change_note`, publish and audit fields) and `catalog_translations[]` (`language_code`, `title`, `subject`). `definition` is the stored form definition JSON.
+- `data` is the list row plus `core_rules`, `versions[]` (each version has `id`, `version_number`, `status`, `definition`, `change_note`, publish and audit fields) and `catalog_translations[]` (`language_code`, `title`, `subject`). `definition` is the stored form definition JSON. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, and `companion_keys`.
+
+Registered kinds: `service_request` (`frozen`, `requires_region` false, `allows_catalog_binding` true), `organization` (`forward_active`, region required, catalog binding false, required core field `org_name`), `user` (`forward_active`, no region, singleton with `region_id` null, catalog binding false). `incident`, `problem`, and `change` are filter names only. Create of those kinds is `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
+
+A custom `type: "reference"` field has `dictionaryId` (active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh`), `bindingMode` (`linked` or `snapshot`; omitted means `linked`), and `multiple`. Item UUIDs come from `scripts/reference-dictionary-items.sh <dictionary_id>`. Custom reference fields reject `defaultValue` (`default_value_not_applicable`). Definitions have no `visibilityRules`, and a reference field is not a condition source. A linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }`.
 
 ### `GET /api/admin/app/forms/regions`
 
@@ -195,8 +203,8 @@ This skill does not wrap Work, communications, or file routes. An auditor bot co
 | `GET /api/work/activities/manual-tasks`, `GET /api/work/activities/manual-tasks/:id` | `role-work-manual-activities`: `work-manual-tasks-list.sh`, `work-manual-tasks-get.sh` |
 | `GET /api/work/activities/approvals`, `GET /api/work/activities/approvals/:id` | `role-work-approvals`: `work-approvals-list.sh`, `work-approvals-get.sh` |
 | `GET /api/work/activities/acceptances`, `GET /api/work/activities/acceptances/:id` | `role-work-acceptances`: `work-acceptances-list.sh`, `work-acceptances-get.sh` |
-| `GET /api/communications/entity/service_request/:id/channels/requester` | `role-communications`: `chat-channel-get.sh service_request <request_uuid> requester` |
-| `GET /api/fs` | `role-attachments`: `fs-files-list.sh` for `service_request`, `manual_task`, and `acceptance` |
+| `GET /api/communications/entity/service_request/:id/channels/requester` | `role-basic`: `chat-channel-get.sh service_request <request_uuid> requester` |
+| `GET /api/fs` | `role-basic`: `fs-files-list.sh` for `service_request`, `manual_task`, and `acceptance` |
 
 Do not run the write scripts of those skills. Read-all does not set `can_post` on the requester channel and does not open `internal`.
 
@@ -219,6 +227,6 @@ This skill does not call:
 - `POST /api/admin/app/forms/create`, `PUT /api/admin/app/forms/:id`, `PUT /api/admin/app/forms/:id/catalog`, `DELETE /api/admin/app/forms/:id`, or any `/api/admin/app/forms/versions/*` or `/:id/draft` route
 - `POST /api/admin/settings/update`
 - Any `/api/work/*` route (read scripts live in `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`)
-- Any `/api/communications/*` route (`role-communications` `chat-channel-get.sh` on channel `requester` is the auditor read)
+- Any `/api/communications/*` route (`role-basic` `chat-channel-get.sh` on channel `requester` is the auditor read)
 - Any `/api/admin/app/processes/*` route
-- Any `/api/fs` route (`role-attachments` `fs-files-list.sh` is the auditor file list)
+- Any `/api/fs` route (`role-basic` `fs-files-list.sh` is the auditor file list)

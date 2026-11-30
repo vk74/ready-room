@@ -1,10 +1,13 @@
-/* Version: 0.28.8
+/* Version: 0.28.13
  * Purpose: Pure action flags for the Cockpit updates panel.
  * Decides check, install, download, delete, and re-check enablement, deleteVisible, deleteTitle,
  * and primaryAction (check, download, or install) from the staged kit, the selected release,
- * the pre-update check status, and whether a releases list is on screen.
+ * the pre-update check status, whether a releases list is on screen, and whether updates are allowed.
  * No host calls. Classic browser script; Node tests read it through module.exports.
  * File: helper.update.status.js
+ *
+ * Changes in v0.28.13:
+ * - updatesAllowed false disables check, download, install, and re-check. Delete stays available for a staged kit that is not busy.
  *
  * Changes in v0.28.8:
  * - updatePanelActions returns deleteVisible, deleteLabel Delete, and deleteTitle (Delete downloaded update v<staged>, or Delete download when nothing is staged).
@@ -38,18 +41,33 @@ function updatePanelActions(input) {
   var canInstall = hasStaged && input.stagedCompatible !== false && !hasBlockers;
   var canDownload = hasSelected && input.selectedCompatible !== false && selectedVersion !== stagedVersion;
   var primaryAction = canInstall ? 'install' : (canDownload ? 'download' : 'check');
+  var updatesAllowed = input.updatesAllowed !== false;
+  var checkEnabled = !busy;
+  var downloadEnabled = canDownload && !busy;
+  var installEnabled = canInstall && !busy;
+  var recheckEnabled = hasStaged && !busy;
+  var deleteEnabled = hasStaged && !busy;
+  var deleteVisible = hasStaged;
+  if (!updatesAllowed) {
+    checkEnabled = false;
+    downloadEnabled = false;
+    installEnabled = false;
+    recheckEnabled = false;
+    deleteEnabled = hasStaged && !busy;
+    deleteVisible = hasStaged;
+  }
 
   return {
-    checkEnabled: !busy,
+    checkEnabled: checkEnabled,
     checkLabel: input.hasList === true ? 'Refresh updates list' : 'Check updates',
-    installEnabled: canInstall && !busy,
+    installEnabled: installEnabled,
     installLabel: hasStaged ? ('Start update v' + stagedVersion) : 'Start update',
     installVersion: stagedVersion,
-    recheckEnabled: hasStaged && !busy,
+    recheckEnabled: recheckEnabled,
     requiresWarningAck: hasStaged && hasWarnings,
-    downloadEnabled: canDownload && !busy,
-    deleteVisible: hasStaged,
-    deleteEnabled: hasStaged && !busy,
+    downloadEnabled: downloadEnabled,
+    deleteVisible: deleteVisible,
+    deleteEnabled: deleteEnabled,
     deleteLabel: 'Delete',
     deleteTitle: hasStaged ? ('Delete downloaded update v' + stagedVersion) : 'Delete download',
     primaryAction: primaryAction,

@@ -1,10 +1,14 @@
 # evi API contract - KB author
 
 <!--
-version: 0.27.3
+version: 0.28.13
 Short description: Author-level KB write endpoint contract for role-kb-author.
 File: api-contract.md
-Last evi release: 0.27.3
+Last evi release: 0.28.13
+
+Changes in v0.28.13:
+- Auth and file references point at role-basic.
+- Documented that visibility allowed_users and denied_users are usernames, and allowed_groups and denied_groups are group names.
 
 Changes in v0.27.3:
 - Documented the shared object-container contract (`layout`, `align`, `width`) on `mermaidDiagram` and `fileImage`, including block order in `doc.content`.
@@ -63,7 +67,7 @@ Changes in v1.2.0:
 
 Changes in v1.1.0:
 - Clarified attachment_file_ids usage contract for KB article updates.
-- Added explicit reference to role-attachments for upload/list/delete lifecycle.
+- Added explicit reference to role-basic for upload/list/delete lifecycle.
 
 Changes in v1.0.0:
 - Initial KB author API contract reference.
@@ -79,7 +83,15 @@ All routes below are protected and require:
 Authorization: Bearer <JWT>
 ```
 
-Use `role-auth` for JWT acquisition and the shared `role-request.sh` wrapper (vendored at `scripts/_lib/role-request.sh` inside this skill) for authenticated HTTP calls.
+Use `role-basic` for JWT acquisition and the shared `role-request.sh` wrapper (vendored at `scripts/_lib/role-request.sh` inside this skill) for authenticated HTTP calls.
+
+## ACL identifiers
+
+This skill does not call `POST /api/core/visibility/update`. When an author builds that payload for `role-kb-admin` `kb-acl-update.sh`:
+
+- `allowed_users` and `denied_users` are usernames (logins). `WHERE username = ANY(...)` ignores user UUIDs.
+- `allowed_groups` and `denied_groups` are group names (`group_name`). `WHERE group_name = ANY(...)` ignores group UUIDs.
+- Fetch returns the same names. Do not copy user ids from `actor.user_id` or `ownerUserId` into `allowed_users`.
 
 **All requests with a JSON body MUST send `Content-Type: application/json`.** Without it the server may parse the body as form data: the response can still be a success code while `content`, `tags` and `attachment_file_ids` are silently dropped. The scripts in this skill set the header automatically; add it yourself when calling the API directly with curl.
 
@@ -316,7 +328,7 @@ Recipe:
 
 1. Upload + confirm the image against the article
    (`entity_type=kb_article`, `entity_id=<article_uuid>`) via the
-   `role-attachments` skill; keep the returned `file_id`.
+   `role-basic` skill; keep the returned `file_id`.
 2. Insert a `fileImage` node with `attrs.fileId` set to that id. It is a
    block-level atom in `doc.content`, never inside a `paragraph`. `alt` is
    optional. `layout`, `align`, and `width` follow the object-container
@@ -467,11 +479,11 @@ Validation notes:
   update does not touch attachments.
 - The success body of `PUT /api/kb/articles/:id` does not include
   `attachment_file_ids`. Confirm the stored set with `GET /api/fs?entity_type=kb_article&entity_id=`
-  (`data.items[].file_id`, `FILE-SUC-005`) from `role-attachments`.
+  (`data.items[].file_id`, `FILE-SUC-005`) from `role-basic`.
 
 Integration guidance:
 
-1. Obtain/confirm file ids through `role-attachments` (`/api/fs` lifecycle).
+1. Obtain/confirm file ids through `role-basic` (`/api/fs` lifecycle).
 2. Send only the final authoritative array in `kb.articles.update`.
 3. Omit the field when you have no attachment opinion for this update —
    existing attachments survive.
@@ -489,10 +501,10 @@ bash scripts/kb-articles-attachments-add.sh "<article_uuid>" "<new_file_uuid>" [
 Manual equivalent:
 
 ```bash
-# 1. current attachment ids (role-attachments skill)
+# 1. current attachment ids (role-basic skill)
 CURRENT=$(bash .../fs-files-list.sh kb_article "<article_uuid>" | jq -c '[.data.items[].file_id]')
 
-# 2. upload + confirm the new file, keep its file_id (role-attachments flow)
+# 2. upload + confirm the new file, keep its file_id (role-basic flow)
 
 # 3. union into the update payload
 jq -n --argjson cur "$CURRENT" --arg new "<new_file_uuid>" \
@@ -650,7 +662,7 @@ This skill does not call:
 - `/api/kb/library*` shelf navigation routes (use `role-kb-reader`)
 - `/api/kb/articles/:id/favorite` and `GET /api/kb/favorites` — use `role-kb-reader`
 - visibility ACL management routes
-- generic `/api/fs` file lifecycle routes (use `role-attachments`)
+- generic `/api/fs` file lifecycle routes (use `role-basic`)
 
 Tree discovery (evi 0.20.17+; `scope=accessible` in evi 0.23.11): before
 authoring in a tree, use `role-kb-reader` → `GET /api/kb/library` to find

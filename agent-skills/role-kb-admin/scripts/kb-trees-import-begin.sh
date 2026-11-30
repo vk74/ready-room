@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 1.0.2
+# version: 0.28.13
 # Start a KB tree import session.
 # File: kb-trees-import-begin.sh
+#
+# Changes in v0.28.13:
+# - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
 #
 # Changes in v1.0.2:
 # - Success data is {session_id, expires_in_seconds}. The package has no max_bytes field.
@@ -31,7 +34,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Resolve the shared auth wrapper: env override, vendored copy, monorepo path.
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break

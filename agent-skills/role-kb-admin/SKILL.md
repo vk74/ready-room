@@ -4,7 +4,7 @@ description: >
   Knowledge Base admin skill for evi. Covers admin-only governance operations
   when a bot must manage tree lifecycle, ownership, per-tree ACL, or
   export/import a knowledge-base tree as a content-only .kbz package.
-last_release: "0.27.2"
+last_release: "0.28.13"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -13,7 +13,7 @@ required_environment_variables:
     required_for: full functionality
   - name: API_KEY
     prompt: Bot API key in bkey_<key_id>_<secret> format
-    help: Used by role-auth to exchange for JWT.
+    help: Used by role-basic to exchange for JWT.
     required_for: full functionality
   - name: TLS_INSECURE
     prompt: Set to 1 for self-signed TLS in dev/test
@@ -25,17 +25,22 @@ required_environment_variables:
     required_for: custom/private CA deployments
   - name: AGENT_HOME
     prompt: Base directory for local agent cache and state
-    help: Optional. Defaults to ~/.agent-skills; used by role-auth cache files.
+    help: Optional. Defaults to ~/.agent-skills; used by role-basic cache files.
     required_for: custom local runtime layout
 ---
 
 # role-kb-admin
 
 <!--
-version: 0.27.2
+version: 0.28.13
 Short description: Admin-only KB governance methods with no overlap with reader/author.
 File: SKILL.md
-Last release: 0.27.2
+Last release: 0.28.13
+
+Changes in v0.28.13:
+- Auth helpers are role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
+- kb-acl-update.sh rejects UUID-shaped usernames. Documented group names vs usernames, and the post-import checklist.
+- kb-trees-export.sh reads a JSON error body only when the file is not a PK zip.
 
 Changes in v0.27.2:
 - Export note names role-request for the wrapper that does not expose Content-Disposition.
@@ -83,7 +88,7 @@ Changes in v1.2.0:
 
 Changes in v1.1.0:
 - Skill is now self-contained: auth helpers vendored in scripts/_lib with
-  REQUEST_SCRIPT override support; role-auth co-location no longer required.
+  REQUEST_SCRIPT override support; role-basic co-location no longer required.
 - Documented that environment variables must be exported.
 
 Changes in v1.0.0:
@@ -150,7 +155,7 @@ Every protected backend request is executed with:
 Authorization: Bearer <JWT>
 ```
 
-JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`; canonical copies in the `role-auth` skill). Resolution order: `REQUEST_SCRIPT` env override → vendored `scripts/_lib/` copy → `../../role-auth/scripts/` (monorepo layout).
+JWT lifecycle is delegated to the shared auth scripts (vendored at `scripts/_lib/`; canonical copies in the `role-basic` skill). Resolution order: `REQUEST_SCRIPT` env override → vendored `scripts/_lib/` copy → `../../role-basic/scripts/` (monorepo layout).
 
 Environment variables (`BASE_URL`, `API_KEY`, TLS options) must be **exported** — scripts spawn child processes that only inherit exported vars.
 
@@ -197,12 +202,25 @@ The helper only calls the primitive scripts in this directory. It does not rejec
 - The `.kbz` package is **content-only**: tree copy, folders, articles, and files. It does not include ACL, history, favorites, or shelf state. There is no package size cap.
 - Import always creates a **new private tree** owned by the caller and adds it to the importer's personal shelf. No ACL rows are copied — configure visibility afterwards with `kb-acl-fetch` / `kb-acl-update`.
 - System trees are not exportable. Export of HELP KB `e1b10000-0000-4000-8000-000000000001` returns 403 `KB-ERR-403` even for owners or callers with `kb:trees:update:all`. Export otherwise requires `kb:trees:update:all` or tree ownership. Import routes require `kb:trees:update:all`.
-- After import the related-article table is empty until an author runs related-link reconcile (`role-kb-author`).
 - Always inspect before commit. The helper always inspects; `--inspect-only` stops after inspect and leaves the session open until TTL or cancel.
+
+After `kb-trees-import-commit.sh` (`KB-SUC-029`, `data.tree_id`):
+
+1. The new tree, folder nodes, and articles get new UUIDs. Database triggers assign folder `short_id` values `kbf-` plus 7 base36 characters and article `short_id` values `kba-` plus 7 base36 characters. Package ids and short ids are not reused.
+2. An in-package `entityLink` with `entityType` `kb_article` has `attrs.entityId` rewritten to the new article UUID. A chip that points outside the package keeps the old id and is reported as `KB-WARN-LINK`. Cached `label` / `meta` text, including any short id inside it, is not rewritten. `app.kb_article_links` is not filled, so related-article navigation stays empty until an author runs `kb-articles-related-reconcile.sh` (`role-kb-author`). Inspect cross-article links after import.
+3. The tree row is inserted as `draft` with no ACL rows (owner only). Article statuses are copied from the package; a blank status becomes `draft`. Set ACL with `kb-acl-update.sh` and set the tree status to `active` with `kb-trees-update.sh` when readers should see it. Read-only callers do not see a non-active tree.
 
 ## ACL payload for `kb-acl-update.sh`
 
 Payload file must contain `audience`. The API ignores `is_public`. After a successful update, run `kb-acl-fetch.sh` and read `data.audience`. `VIS-SUC-002` alone does not prove the mode changed.
+
+**Usernames and group names, not UUIDs.** `POST /api/core/visibility/update` resolves both lists by name (`routes_visibility.go`):
+
+- `allowed_users` and `denied_users` are usernames (logins). `WHERE username = ANY(...)` drops a user UUID with no error.
+- `allowed_groups` and `denied_groups` are group names (`group_name`), not group UUIDs. `WHERE group_name = ANY(...)` drops a group UUID the same way.
+- Fetch returns those names. Do not write `ownerUserId` or `actor.user_id` into `allowed_users`.
+
+`kb-acl-update.sh` stops before the POST when any `allowed_users` or `denied_users` entry matches a UUID.
 
 `audience` values:
 
@@ -237,6 +255,6 @@ bash scripts/kb-settings-update.sh KnowledgeBase.Fs.Quotas entity.max.count 250
 ## References
 
 - [API contract](references/api-contract.md)
-- [Auth skill](../role-auth/SKILL.md)
+- [Basic skill](../role-basic/SKILL.md)
 - [Reader skill](../role-kb-reader/SKILL.md)
 - [Author skill](../role-kb-author/SKILL.md)

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 1.0.1
+# version: 0.28.13
 # Add KB article links without dropping existing links (preserve-and-add helper).
 # File: admin-products-linked-kb-add.sh
+#
+# Changes in v0.28.13:
+# - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
+# - Calls live routes under /api/admin/app/products or /api/admin/app/product-lines.
 #
 # Changes in v1.0.1:
 # - Auth wrapper resolution: REQUEST_SCRIPT / role-request.sh / ../../role-auth/scripts/ (renamed from evi-*).
@@ -38,7 +42,7 @@ command -v jq >/dev/null 2>&1 || die "required command not found: jq"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AUTH_REQUEST_SCRIPT="${REQUEST_SCRIPT:-}"
 if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
-  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-auth/scripts/role-request.sh"; do
+  for candidate in "${SCRIPT_DIR}/_lib/role-request.sh" "${SCRIPT_DIR}/../../role-basic/scripts/role-request.sh"; do
     if [[ -f "$candidate" ]]; then
       AUTH_REQUEST_SCRIPT="$candidate"
       break
@@ -47,7 +51,7 @@ if [[ -z "$AUTH_REQUEST_SCRIPT" ]]; then
 fi
 [[ -n "$AUTH_REQUEST_SCRIPT" && -f "$AUTH_REQUEST_SCRIPT" ]] || die "cannot locate role-request.sh (set REQUEST_SCRIPT or restore scripts/_lib/)"
 
-LIST_BODY="$(bash "$AUTH_REQUEST_SCRIPT" GET "/api/admin/products/${PRODUCT_ID}/linked-kb-articles")" \
+LIST_BODY="$(bash "$AUTH_REQUEST_SCRIPT" GET "/api/admin/app/products/${PRODUCT_ID}/linked-kb-articles")" \
   || die "failed to list linked KB articles for product ${PRODUCT_ID}"
 
 CURRENT_IDS_JSON="$(printf '%s' "$LIST_BODY" | jq -c '[.data[]?.article_id // empty] | map(select(. != null and . != ""))')" \
@@ -59,6 +63,6 @@ MERGED_JSON="$(jq -cn --argjson cur "$CURRENT_IDS_JSON" --argjson add "$NEW_IDS_
 PAYLOAD="$(jq -cn --argjson ids "$MERGED_JSON" '{articleIds: $ids}')"
 echo "admin-products-linked-kb-add: keeping $(printf '%s' "$CURRENT_IDS_JSON" | jq 'length') existing link(s), adding ${#NEW_IDS[@]} — final set $(printf '%s' "$MERGED_JSON" | jq 'length')" >&2
 
-printf '%s' "$PAYLOAD" | bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/products/${PRODUCT_ID}/linked-kb-articles" \
+printf '%s' "$PAYLOAD" | bash "$AUTH_REQUEST_SCRIPT" PUT "/api/admin/app/products/${PRODUCT_ID}/linked-kb-articles" \
   -H "Content-Type: application/json" \
   --data-binary @-

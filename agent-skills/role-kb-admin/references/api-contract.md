@@ -1,10 +1,14 @@
 # evi API contract - KB admin
 
 <!--
-version: 0.24.4
+version: 0.28.13
 Short description: KB admin endpoint contract for tree governance, ACL, settings, and .kbz export/import.
 File: api-contract.md
-Last evi release: 0.24.4
+Last evi release: 0.28.13
+
+Changes in v0.28.13:
+- Documented post-import ids, short ids (kbf-/kba-), in-package entityLink rewrite, empty kb_article_links, and draft owner-only trees.
+- Documented that allowed_users and denied_users are usernames and allowed_groups and denied_groups are group names. User UUIDs are rejected by kb-acl-update.sh.
 
 Changes in v0.24.4:
 - Tree import has no package size cap. Begin success data is session_id and expires_in_seconds (no max_bytes).
@@ -269,6 +273,12 @@ Body: `{}`. Success `KB-SUC-029`:
 
 If rewrite/reconcile fails after the tree was created, the backend deletes the tree best-effort and returns `KB-ERR-006`.
 
+After a successful commit:
+
+1. `data.tree_id` is a new UUID. Folder nodes and articles also receive new UUIDs. Triggers assign folder short ids `kbf-` + 7 base36 characters (`app.tgr_kb_nodes_assign_short_id`) and article short ids `kba-` + 7 base36 characters (`app.tgr_kb_articles_assign_short_id`). The package's ids and short ids are not kept.
+2. `rewriteTipTapRefs` rewrites an in-package `entityLink` (`entityType` `kb_article`) so `attrs.entityId` is the new article UUID. A chip whose article is not in the package is left unchanged and listed as `KB-WARN-LINK`. Label and meta text, including a short id cached there, are not rewritten. Commit does not insert `app.kb_article_links`. Related navigation stays empty until `role-kb-author` `kb-articles-related-reconcile.sh`. Inspect cross-article links after import.
+3. `queryCreateTree` inserts the tree as `draft` and copies no ACL, so only the owner can read it. Article status comes from the package (blank becomes `draft`). Use `kb-acl-update.sh`, then `kb-trees-update.sh` to set status `active`, before read-only callers should see the tree.
+
 ### `DELETE /api/kb/trees/import/:sessionId`
 
 Cancels the session and removes the temp upload. Success `KB-SUC-030`. The import helper best-effort cancels (ignores cancel failure) after any failure that occurred after begin.
@@ -324,6 +334,10 @@ Query params:
 ### `POST /api/core/visibility/update`
 
 Example payload. `audience` is required. `is_public` is ignored by the API, so a success code does not mean the tree became public. Confirm with `GET /api/core/visibility/fetch` and `data.audience`.
+
+**Names, not UUIDs.** `allowed_users` and `denied_users` are usernames. The handler runs `SELECT username, user_id FROM app.users WHERE username = ANY($1)` and skips values that are not logins, including user UUIDs. `allowed_groups` and `denied_groups` are group names (`group_name`), resolved by `WHERE group_name = ANY($1)`. A group UUID is skipped the same way. Fetch returns names, so a round-trip of the fetch body keeps working. `kb-acl-update.sh` rejects a UUID in `allowed_users` or `denied_users` before the request:
+
+`allowed_users and denied_users require usernames (logins), not user UUIDs; allowed_groups and denied_groups take group names, not group UUIDs`
 
 Values: `custom` (allow lists only), `staff` (callers marked staff), `registered` (any authenticated active account), `public` (no login required).
 
