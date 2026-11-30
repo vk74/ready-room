@@ -1,6 +1,6 @@
 {
   "name": "evi",
-  "version": "0.28.14-beta",
+  "version": "0.28.15",
   "installRepo": "vk74/ready-room",
   "updateCompatibility": {
     "minVersion": "0.28.10"
