@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.13
+# Version: 0.28.14
 # Purpose: Check for newer releases. Creates a temporary workspace, fetches
 #          candidate releases, then evaluates compatibility. Logs go to stderr.
 #          The only stdout is one JSON object, which the Cockpit panel parses.
 #          Usage: update-check-orchestrator.sh <APP_HOME> [--include-prerelease]
 # File: update-check-orchestrator.sh
+#
+# Changes in v0.28.14:
+# - Bases 0.28.14 and 0.28.15 do not refuse the check when registration or Service Agreement acceptance is missing.
 #
 # Changes in v0.28.13:
 # - Refuses to check for updates when check_instance_updates_allowed fails (instance not registered or Service Agreement not accepted).

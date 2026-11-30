@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.13
+# Version: 0.28.14
 # Purpose: Download one application release and the container images it needs.
 #          Phase 1 fetches or reuses the release kit. Phase 2 pulls images.
 #          updates.json is marked downloaded only after both phases succeed.
@@ -8,6 +8,9 @@
 #          result is recorded for the panel and does not fail the download.
 #          Usage: update-download-orchestrator.sh <APP_HOME> [--version <ver>]
 # File: update-download-orchestrator.sh
+#
+# Changes in v0.28.14:
+# - Bases 0.28.14 and 0.28.15 do not refuse the download when registration or Service Agreement acceptance is missing.
 #
 # Changes in v0.28.13:
 # - Refuses to download an update when check_instance_updates_allowed fails (instance not registered or Service Agreement not accepted).

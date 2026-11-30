@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.14
 # Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor. Takes APP_HOME as $1. Does not pull images.
 # File: update-4-files-and-config.sh
+#
+# Changes in v0.28.14:
+# - merge_env() syncs system-locked constants from env/app.template.env via deploy_sync_system_env_keys_from_template.
+# - merge_secrets() reconciles config/app.secrets.env from app.secrets.template.env via deploy_reconcile_env_from_template and preserves mode 600.
 #
 # Changes in v0.28.11:
 # - merge_env() reconciles config/app.env from env/app.template.env via deploy_reconcile_env_from_template, preserving values of active keys and removing retired or unknown keys.
@@ -118,6 +122,12 @@ merge_env() {
     log_tee " ${SYM_FAIL} env merge failed for ${target}"
     exit 1
   fi
+  if declare -F deploy_sync_system_env_keys_from_template >/dev/null 2>&1; then
+    if ! deploy_sync_system_env_keys_from_template "$template" "$target"; then
+      log_tee " ${SYM_FAIL} system env key sync failed for ${target}"
+      exit 1
+    fi
+  fi
 
   if [[ -n "${DEPLOY_RECONCILE_ADDED_KEYS:-}" ]]; then
     while IFS= read -r key || [[ -n "$key" ]]; do
@@ -144,7 +154,7 @@ merge_env() {
   fi
 }
 
-# --- Merge secrets (add missing keys from template, never overwrite existing — including empty) ---
+# --- Merge secrets (reconcile to the template skeleton, preserve configured values) ---
 merge_secrets() {
   local template=""
   if [[ -f "${APP_HOME}/env/app.secrets.template.env" ]]; then
@@ -153,6 +163,10 @@ merge_secrets() {
     template="${APP_HOME}/app.secrets.template.env"
   fi
   local target="${CONFIG_DIR}/app.secrets.env"
+  local render_script=""
+  local added=0
+  local removed=0
+  local key=""
 
   if [[ -z "$template" ]]; then
     log_tee " ${SYM_WARN} app.secrets.template.env not found; skipping secrets merge"
@@ -163,27 +177,52 @@ merge_secrets() {
     return
   fi
 
-  log_tee "merging secrets (missing keys only)..."
-  local added=0
-  while IFS= read -r line; do
-    [[ -z "$line" ]] && continue
-    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+  log_tee "merging secrets..."
 
-    local key="${line%%=*}"
-    [[ -z "$key" ]] && continue
-    [[ "$key" == "$line" ]] && continue
+  if ! declare -F deploy_reconcile_env_from_template >/dev/null 2>&1; then
+    render_script="${APP_HOME}/scripts/lib/render-templates.sh"
+    if [[ ! -f "$render_script" ]]; then
+      render_script="${APP_HOME}/scripts/render-templates.sh"
+    fi
+    if [[ ! -f "$render_script" ]]; then
+      log_tee " ${SYM_FAIL} render-templates.sh not found under ${APP_HOME}/scripts"
+      exit 1
+    fi
+    # shellcheck disable=SC1090
+    source "$render_script"
+  fi
+  if ! declare -F deploy_reconcile_env_from_template >/dev/null 2>&1; then
+    log_tee " ${SYM_FAIL} deploy_reconcile_env_from_template is not defined"
+    exit 1
+  fi
+  if ! deploy_reconcile_env_from_template "$template" "$target"; then
+    log_tee " ${SYM_FAIL} secrets merge failed for ${target}"
+    exit 1
+  fi
+  chmod 600 "$target" 2>/dev/null || true
 
-    if ! grep -q "^${key}=" "$target" 2>/dev/null; then
-      echo "$line" >> "$target"
+  if [[ -n "${DEPLOY_RECONCILE_ADDED_KEYS:-}" ]]; then
+    while IFS= read -r key || [[ -n "$key" ]]; do
+      [[ -z "$key" ]] && continue
       log_tee "   added: ${key}"
       added=$((added + 1))
-    fi
-  done < "$template"
+    done <<< "${DEPLOY_RECONCILE_ADDED_KEYS}"
+  fi
 
-  if [[ $added -eq 0 ]]; then
-    log_tee " ${SYM_OK} secrets merge: no new keys"
+  if [[ -n "${DEPLOY_RECONCILE_REMOVED_KEYS:-}" ]]; then
+    while IFS= read -r key || [[ -n "$key" ]]; do
+      [[ -z "$key" ]] && continue
+      log_tee "   removed obsolete key: ${key}"
+      removed=$((removed + 1))
+    done <<< "${DEPLOY_RECONCILE_REMOVED_KEYS}"
+  fi
+
+  if [[ "$added" -eq 0 && "$removed" -eq 0 ]]; then
+    log_tee " ${SYM_OK} secrets merge: no new variables"
+  elif [[ "$removed" -gt 0 ]]; then
+    log_tee " ${SYM_OK} secrets merge: ${added} variable(s) added, ${removed} retired variable(s) removed"
   else
-    log_tee " ${SYM_OK} secrets merge: ${added} key(s) added"
+    log_tee " ${SYM_OK} secrets merge: ${added} variable(s) added"
   fi
 }
 

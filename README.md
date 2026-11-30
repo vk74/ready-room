@@ -1,4 +1,4 @@
-# EVI README Version 0.28.13-beta
+# EVI README Version 0.28.14-beta
 
 Before install, read the [Prepare your VM for deployment](prepare-your-vm-for-evi-deployment.md) guide — host requirements, disk layout, and filesystem recommendations.
 

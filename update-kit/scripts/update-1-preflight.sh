@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.13
+# Version: 0.28.14
 # Purpose: Phase 1/5 of an application update: validate paths, minVersion, instance state, sudo.pass, and local container images. Takes APP_HOME as $1.
 # File: update-1-preflight.sh
+#
+# Changes in v0.28.14:
+# - Bases 0.28.14 and 0.28.15 do not refuse the update when registration or Service Agreement acceptance is missing.
 #
 # Changes in v0.28.13:
 # - validate_inputs refuses the update and removes sudo.pass when check_instance_updates_allowed fails.

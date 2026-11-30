@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.14
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, and manual edits of rendered
@@ -8,6 +8,10 @@
 #   when the instance is clean or warnings are explicitly allowed. Schema drift
 #   against the reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.28.14:
+# - Remove APP_FE_API_URL from the tampered_system_env_key list and allow legacy APP_FE_API_URL (empty or '/api') on installed bases <= 0.28.13 while 0.28.13 is within minVersion.
+# - Sync system-locked keys from the staged template during the dry-run render when deploy_sync_system_env_keys_from_template is available.
 #
 # Changes in v0.28.11:
 # - Validate config/app.env keys against the installed env/app.template.env (with a
@@ -655,7 +659,7 @@ scan_unreplaced_tokens() {
 
 check_config_and_render_dryrun() {
   local key known_file secrets_template dry_root render_rc
-  local installed_base min_ver min_cmp inst_cmp cpu_key
+  local installed_base min_ver min_cmp inst_cmp cpu_key fe_min_cmp fe_inst_cmp fe_api_val
   local installed_secrets_template secret_known actual_val tpl_val tpl_repo val
   local reconcile_script reconcile_rc
   printf 'checking configuration and template render...\n'
@@ -712,6 +716,28 @@ check_config_and_render_dryrun() {
       fi
     done
   fi
+
+  # Pre-0.28.14 installs may still carry retired APP_FE_API_URL. Empty and the
+  # historical '/api' value stay allowed only while 0.28.13 is inside this
+  # release's minVersion window and the installed base is <= 0.28.13.
+  # Any other value is drift.
+  fe_min_cmp=0
+  if [[ -n "$min_ver" ]]; then
+    compare_versions "0.28.13" "$min_ver" || fe_min_cmp=$?
+  fi
+  fe_inst_cmp=1
+  if [[ -n "$installed_base" && "$installed_base" != "unknown" ]]; then
+    fe_inst_cmp=0
+    compare_versions "$installed_base" "0.28.13" || fe_inst_cmp=$?
+  fi
+  if [[ "$fe_min_cmp" -ne 2 && "$fe_inst_cmp" -ne 1 ]]; then
+    if has_env_key "${CONFIG_DIR}/app.env" "APP_FE_API_URL"; then
+      fe_api_val="$(get_env_val "${CONFIG_DIR}/app.env" "APP_FE_API_URL")"
+      if [[ -z "$fe_api_val" || "$fe_api_val" == "/api" ]]; then
+        printf '%s\n' "APP_FE_API_URL" >> "$known_file"
+      fi
+    fi
+  fi
   sort -u "$known_file" -o "$known_file"
   while IFS= read -r key; do
     [[ -n "$key" ]] || continue
@@ -751,7 +777,7 @@ check_config_and_render_dryrun() {
   fi
 
   if [[ -f "${APP_HOME}/env/app.template.env" ]]; then
-    for key in APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_FE_API_URL APP_POSTGRES_DB APP_POSTGRES_USER APP_INSTALL_REPO APP_PROXY_IMAGE APP_STATE_IMAGE APP_FS_IMAGE APP_PGADMIN_IMAGE; do
+    for key in APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_POSTGRES_DB APP_POSTGRES_USER APP_INSTALL_REPO APP_PROXY_IMAGE APP_STATE_IMAGE APP_FS_IMAGE APP_PGADMIN_IMAGE; do
       if has_env_key "${APP_HOME}/env/app.template.env" "$key" && has_env_key "${CONFIG_DIR}/app.env" "$key"; then
         actual_val="$(get_env_val "${CONFIG_DIR}/app.env" "$key")"
         tpl_val="$(get_env_val "${APP_HOME}/env/app.template.env" "$key")"
@@ -803,6 +829,9 @@ check_config_and_render_dryrun() {
         exit 3
       fi
       deploy_reconcile_env_from_template "${STAGED_DEPLOY_DIR}/env/app.template.env" "${dry_root}/app.env"
+      if declare -F deploy_sync_system_env_keys_from_template >/dev/null 2>&1; then
+        deploy_sync_system_env_keys_from_template "${STAGED_DEPLOY_DIR}/env/app.template.env" "${dry_root}/app.env" || true
+      fi
     ) || reconcile_rc=$?
   fi
   # rc 3: render script missing or deploy_reconcile_env_from_template is not defined.

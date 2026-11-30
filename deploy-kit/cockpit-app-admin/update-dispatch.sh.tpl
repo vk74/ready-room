@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.13
+# Version: 0.28.14
 # Purpose: Dispatcher for application update Cockpit package.
 # Routes commands from the Cockpit UI to the appropriate update scripts.
 # read-status reports the staged kit version and, when config/app.env exists,
@@ -11,9 +11,14 @@
 # and the warnings acknowledgement flag.
 # verify-instance runs verify-instance.sh and treats exits 0, 1, and 2 as a
 # completed check.
+# Bases 0.28.14 and 0.28.15 force updatesAllowed to true. registrationStatus and
+# serviceAccepted stay as read. Base 0.28.16 applies the gate again.
 # The {{DEPLOYMENT_DIR}} placeholder is replaced during install.sh with the
 # actual deployment directory path.
 # Cockpit package. File: update-dispatch.sh
+#
+# Changes in v0.28.14:
+# - Bases 0.28.14 and 0.28.15 allow list-releases, download-update, and start-update when the instance gate is closed. read-status still reports the real registration status and Service Agreement acceptance. Base 0.28.16 applies the gate again.
 #
 # Changes in v0.28.13:
 # - list-releases, download-update, and start-update refuse when instance
@@ -182,12 +187,30 @@ fail_json() {
   exit 1
 }
 
+# Returns 0 when the installed deployment base is 0.28.14 or 0.28.15.
+# The base is the text before the first "-", after one optional leading "v".
+# Cockpit has no VERSION_DIR_NAME and decides only from the deployment
+# package.json. Base 0.28.16 applies the registration and Service Agreement
+# gate again. Call this with if: a false result must not trip set -e.
+updates_agreement_gate_waived() {
+  local ver base
+  ver=$(read_package_version "${DEPLOYMENT_DIR}/package.json")
+  ver="${ver#v}"
+  base="${ver%%-*}"
+  if [[ "$base" == "0.28.14" || "$base" == "0.28.15" ]]; then
+    return 0
+  fi
+  return 1
+}
+
 # Prints updatesAllowed|registrationStatus|serviceAccepted.
 # When config/app.env is absent, prints true|registered|true so fixtures that
 # never create that file keep update commands enabled.
 # When config/app.env exists, an override file config/updates/instance-gate.json
 # supplies the three fields. Otherwise the row is read from app.instance.
 # A failed or empty query defaults to false|unregistered|false.
+# Bases 0.28.14 and 0.28.15 force the first field to true and leave the other
+# two fields as computed. Base 0.28.16 does not.
 read_instance_updates_gate() {
   local gate_file="${UPDATES_DIR}/instance-gate.json"
   if [[ ! -f "${CONFIG_DIR}/app.env" ]]; then
@@ -213,8 +236,10 @@ read_instance_updates_gate() {
   fi
   raw=$(printf '%s' "$raw" | tr -d '[:space:]')
   if [[ -z "$raw" || "$raw" != *"|"* ]]; then
-    printf 'false|unregistered|false\n'
-    return 0
+    raw="false|unregistered|false"
+  fi
+  if updates_agreement_gate_waived; then
+    raw="true|${raw#*|}"
   fi
   printf '%s\n' "$raw"
 }

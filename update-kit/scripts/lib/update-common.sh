@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.13
+# Version: 0.28.14
 # Purpose: Shared paths, logging, and helpers for the update orchestrator and the
 #          five phase scripts. Sourceable library: no set -euo pipefail at top level.
 #          init_update_context sets APP_HOME, sources lib/version.sh (the only
 #          compare_versions definition) and lib/github-auth.sh, and derives staging paths.
+#          updates_agreement_gate_waived skips the instance update gate for bases
+#          0.28.14 and 0.28.15.
 # File: update-common.sh
+#
+# Changes in v0.28.14:
+# - Bases 0.28.14 and 0.28.15 skip the registration and Service Agreement gate, including instance-gate.json. A semver VERSION_DIR_NAME is the kit being installed; otherwise the installed package.json version decides. Base 0.28.16 applies the gate again.
 #
 # Changes in v0.28.13:
 # - Added check_instance_updates_allowed to gate CLI update scripts on registration_status = 'registered' and service_accepted = true in app.instance.
@@ -164,12 +169,44 @@ get_postgres_db_name() {
   printf '%s' "$db_name"
 }
 
+# Returns 0 when the registration and Service Agreement gate is waived.
+# Bases 0.28.14 and 0.28.15 are inside the window. The base is the text before
+# the first "-", after one optional leading "v". Base 0.28.16 is outside.
+# VERSION_DIR_NAME wins only when it looks like a semver (optional leading v,
+# then X.Y.Z, optional - or + suffix). That name is the staged kit during
+# install and preflight, so installing 0.28.16 still enforces the gate even
+# when the installed version is inside the window. A non-semver name, including
+# "app" when check and download run from the installed update directory, falls
+# back to the installed package.json version.
+updates_agreement_gate_waived() {
+  local app_home="${1:-${APP_HOME:-}}"
+  local decision="" base=""
+  if [[ -n "${VERSION_DIR_NAME:-}" && "$VERSION_DIR_NAME" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+    decision="$VERSION_DIR_NAME"
+  else
+    if [[ -z "$app_home" ]]; then
+      return 1
+    fi
+    decision=$(read_json_field_from_file "${app_home}/package.json" "version")
+  fi
+  decision="${decision#v}"
+  base="${decision%%-*}"
+  if [[ "$base" == "0.28.14" || "$base" == "0.28.15" ]]; then
+    return 0
+  fi
+  return 1
+}
+
 # Returns 0 when updates are allowed for APP_HOME (or $1), 1 when blocked.
 # When neither config/app.env nor config/updates/instance-gate.json exists
 # (synthetic test fixtures), returns 0.
+# Bases 0.28.14 and 0.28.15 return 0 before the gate file and the SQL check.
 check_instance_updates_allowed() {
   local app_home="${1:-${APP_HOME:-}}"
   [[ -z "$app_home" ]] && return 1
+  if updates_agreement_gate_waived "$app_home"; then
+    return 0
+  fi
   local config_dir="${app_home}/config"
   local updates_dir="${config_dir}/updates"
   local env_file="${config_dir}/app.env"

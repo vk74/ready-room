@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.14
 # Purpose: Shared template rendering functions for application deploy and update processes.
 # Deployment file: render-templates.sh
 # Logic: Sourced by install.sh and apply-update.sh. Provides functions to render quadlet templates,
 #        Caddyfile, compute MemoryMax blocks, apply the state memory percentage, and render valkey.conf.
 #        deploy_reconcile_env_from_template rebuilds an env file from a template skeleton, preserving
-#        configured values for keys the template still defines. All APP_* env vars must be loaded
+#        configured values for keys the template still defines. deploy_sync_system_env_keys_from_template
+#        rewrites system-locked constants so they match the template. All APP_* env vars must be loaded
 #        before calling the render functions.
 #
 # Required variables before source (contract):
@@ -16,6 +17,9 @@
 #   APP_QUADLET_DIR — path to ~/.config/containers/systemd/
 #   APP_STATE_DIR   — path to config/state/ directory
 #   TLS_DIR         — path to config/tls/ directory
+#
+# Changes in v0.28.14:
+# - Add deploy_is_system_locked_env_key() and deploy_sync_system_env_keys_from_template() so system-owned constants in config/app.env stay aligned with env/app.template.env across updates while user-configurable keys keep their instance values.
 #
 # Changes in v0.28.11:
 # - After rendering Quadlet units, chmod 600 the .container files and config/app.secrets.env so Environment credentials stay owner-readable.
@@ -426,6 +430,67 @@ deploy_render_quadlets() {
     chmod 600 "${DEPLOY_KIT_DIR}/config/app.secrets.env" 2>/dev/null || true
   fi
   log "OK: rendered Quadlet files into ${APP_QUADLET_DIR:-}"
+}
+
+# deploy_is_system_locked_env_key reports whether $1 is one of the non-image
+# constants owned by the deploy kit. Image refs are not in this set: their tags
+# follow the installed release. Returns 0 for a locked key and 1 otherwise.
+deploy_is_system_locked_env_key() {
+  case "${1:-}" in
+    APP_NETWORK|APP_NETWORK_SUBNET|APP_NETWORK_GATEWAY|APP_BE_PORT|APP_FE_PORT|APP_DB_PORT|APP_VALKEY_PORT|APP_VALKEY_SECRET_NAME|APP_FS_S3_PORT|APP_FS_BUCKET|APP_FS_SECRET_NAME|APP_POSTGRES_DB|APP_POSTGRES_USER|APP_INSTALL_REPO)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+# deploy_sync_system_env_keys_from_template copies system-locked values from
+# template onto matching keys in target when the two values differ. Keys the
+# target does not define are left absent. User-configurable keys are not
+# rewritten. Each changed line is written through a temp file and then cat
+# back onto target so the target inode, mode, and owner stay unchanged.
+# Returns 1 when either file is missing or a rewrite cannot be saved.
+deploy_sync_system_env_keys_from_template() {
+  local template="${1:-}"
+  local target="${2:-}"
+  [[ -f "$template" && -f "$target" ]] || return 1
+
+  local line=""
+  local key=""
+  local tpl_val=""
+  local cur_line=""
+  local cur_val=""
+  local tmp=""
+  local cur=""
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+    key="${line%%=*}"
+    deploy_is_system_locked_env_key "$key" || continue
+    grep -q "^${key}=" "$target" 2>/dev/null || continue
+    tpl_val="${line#*=}"
+    cur_line="$(grep "^${key}=" "$target" 2>/dev/null | tail -n 1)"
+    cur_val="${cur_line#*=}"
+    cur_val="${cur_val%$'\r'}"
+    [[ "$cur_val" == "$tpl_val" ]] && continue
+    tmp="$(mktemp)" || return 1
+    while IFS= read -r cur || [[ -n "$cur" ]]; do
+      if [[ "$cur" =~ ^${key}= ]]; then
+        printf '%s\n' "${key}=${tpl_val}"
+      else
+        printf '%s\n' "$cur"
+      fi
+    done < "$target" > "$tmp"
+    if ! cat "$tmp" > "$target"; then
+      rm -f "$tmp"
+      return 1
+    fi
+    rm -f "$tmp"
+  done < "$template"
+  return 0
 }
 
 # Rebuild target_env_file so template_file is the canonical line skeleton.
