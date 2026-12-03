@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.3
+# Version: 0.28.17
 # Purpose: Create application app data and containers backup including container images, database, file storage volume, Valkey state store volume, and configuration.
 # Deployment file: backup-create.sh
 # Logic:
@@ -15,6 +15,10 @@
 # - Compresses and optionally encrypts the data archive
 # - Generates README-RESTORE-STEP-BY-STEP.md with server info
 # - EVI version for README and manifest: from deployment package.json, then repo package.json, fallback to FE image tag
+#
+# Changes in v0.28.17:
+# - Default pgAdmin image fallback is docker.io/dpage/pgadmin4:9.19 for export
+#   detection, manifest metadata, and the README included-components line.
 #
 # Changes in v0.26.3:
 # - DEPLOYMENT_DIR is the kit root, two levels above this script (scripts/backup/).
@@ -247,7 +251,7 @@ export_images() {
   local names=("fe" "be" "db" "caddy" "state" "worker" "fs")
   
   # include pgadmin image if present locally (enables offline restore regardless of APP_PGADMIN_ENABLED)
-  local pgadmin_img="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.15}"
+  local pgadmin_img="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}"
   if podman image exists "${pgadmin_img}" 2>/dev/null; then
     images+=("${pgadmin_img}")
     names+=("pgadmin")
@@ -435,7 +439,7 @@ create_manifest() {
   fi
   
   # Determine pgadmin image value for JSON (based on local image presence)
-  local pgadmin_img="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.15}"
+  local pgadmin_img="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}"
   local pgadmin_image_json="null"
   if podman image exists "${pgadmin_img}" 2>/dev/null; then
     pgadmin_image_json="\"${pgadmin_img}\""
@@ -707,7 +711,7 @@ at https://<server-ip>:9090.
 
 ## What Is Included
 
-- Container images: fe, be, db, caddy, state, worker, fs$(podman image exists "${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.15}" 2>/dev/null && echo ", pgadmin")
+- Container images: fe, be, db, caddy, state, worker, fs$(podman image exists "${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}" 2>/dev/null && echo ", pgadmin")
 - PostgreSQL database dump (${APP_POSTGRES_DB:-})
 $(podman volume inspect fs_data >/dev/null 2>&1 && echo "- SeaweedFS file storage volume (fs_data)")
 $(podman volume inspect state_data >/dev/null 2>&1 && echo "- Valkey state store volume (state_data)")

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.11
+# Version: 0.28.17
 # Purpose: Estimate backup size and compression time for application backup.
 # Deployment file: backup-estimate.sh
+#
+# Changes in v0.28.17:
+# - Default pgAdmin image fallback is docker.io/dpage/pgadmin4:9.19 for local
+#   image-size estimation.
 #
 # Changes in v0.28.11:
 # - Prefer Options.device over Mountpoint when measuring fs_data and state_data volume sizes so bind-mounted external volumes are measured from their host directory.
@@ -116,7 +120,7 @@ load_env() {
   APP_BE_IMAGE="${APP_BE_IMAGE:-}"
   APP_DB_IMAGE="${APP_DB_IMAGE:-}"
   APP_PROXY_IMAGE="${APP_PROXY_IMAGE:-}"
-  APP_PGADMIN_IMAGE="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.15}"
+  APP_PGADMIN_IMAGE="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}"
 }
 
 # Get size of a file or directory in bytes

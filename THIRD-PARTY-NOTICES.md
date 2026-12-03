@@ -1,8 +1,12 @@
 <!--
-  version: 0.23.8
+  version: 0.28.17
   Third-party license notices for software included in or distributed with evi.
   Lists direct runtime, toolchain, infrastructure, and host dependencies with SPDX license groups.
   File: THIRD-PARTY-NOTICES.md
+
+  Changes in v0.28.17:
+  - Caddy is v2.11 and pgAdmin 4 is v9.19.
+  - Backend and worker containers are based on Alpine Linux 3.24.
 
   Changes in v0.23.8:
   - Components/notices lists now match lockfile and go.mod (jwt-decode + golang-jwt;
@@ -187,7 +191,7 @@ Full text: https://www.apache.org/licenses/LICENSE-2.0.txt
 
 - **TypeScript v5.9.3** — Copyright (c) Microsoft Corporation — https://www.typescriptlang.org
 - **roboto-fontface v0.10.0** (Roboto font) — Copyright (c) 2011 Google Inc. — https://github.com/choffmeister/roboto-fontface
-- **Caddy v2.8** — Copyright (c) 2015-2024 Light Code Labs, LLC — https://caddyserver.com
+- **Caddy v2.11** — Copyright (c) 2015-2024 Light Code Labs, LLC — https://caddyserver.com
 - **Podman** — Copyright (c) 2018-2024 Red Hat, Inc. and contributors — https://podman.io
 - **OpenSSL** — Copyright (c) 1998-2024 The OpenSSL Project Authors — https://www.openssl.org
 - **apache2-utils** — Copyright (c) The Apache Software Foundation — https://httpd.apache.org
@@ -235,7 +239,7 @@ or MIT licenses. Full text: https://opensource.org/licenses/PostgreSQL
 
 - **PostgreSQL v18** — Copyright (c) 1996-2024 The PostgreSQL Global Development Group — https://www.postgresql.org
 - **pg_cron** — Copyright (c) Citus Data, Inc. — https://github.com/citusdata/pg_cron
-- **pgAdmin 4 v9.15** — Copyright (c) 2013-2024 The pgAdmin Development Team — https://www.pgadmin.org
+- **pgAdmin 4 v9.19** — Copyright (c) 2013-2024 The pgAdmin Development Team — https://www.pgadmin.org
 
 ---
 
@@ -292,7 +296,7 @@ https://www.gnu.org/licenses/gpl-3.0.html
 
 ## Alpine Linux
 
-The EVI backend and worker containers are based on Alpine Linux 3.21.
+The EVI backend and worker containers are based on Alpine Linux 3.24.
 Alpine Linux packages are distributed under various open source licenses
 (primarily MIT, GPL-2.0, BSD). See https://alpinelinux.org for details.
 

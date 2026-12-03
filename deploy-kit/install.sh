@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.12
+# Version: 0.28.17
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,9 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.28.17:
+# - Default APP_PGADMIN_IMAGE fallback is docker.io/dpage/pgadmin4:9.19.
 #
 # Changes in v0.28.12:
 # - pgAdmin stays installed and stopped. Deploy, restore, and stack restart do not start it. A stack restart restarts it only when it was already active. Boot does not start it.
@@ -3981,7 +3984,7 @@ load_deploy_env() {
   export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
   export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
   export APP_PGADMIN_ENABLED="${APP_PGADMIN_ENABLED:-false}"
-  export APP_PGADMIN_IMAGE="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.15}"
+  export APP_PGADMIN_IMAGE="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}"
   export APP_PGADMIN_HOST="${APP_PGADMIN_HOST:-0.0.0.0}"
   export APP_PGADMIN_PORT="${APP_PGADMIN_PORT:-5445}"
   export APP_PGADMIN_EMAIL="${APP_PGADMIN_EMAIL:-${APP_PGADMIN_EMAIL_DEFAULT}}"
