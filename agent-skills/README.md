@@ -1,10 +1,13 @@
 # evi Agent Skills
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Index of external vendor-neutral evi agent skills.
 File: README.md
-Last release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Admin Products endpoint index uses `/api/admin/app/products` and `/api/admin/app/product-lines`. Last release is 0.28.16 for those three skills.
 
 Changes in v0.28.13:
 - Catalog is role-basic plus the KB, products, service, and work skills. Last release column is 0.28.13 for all 14 skills.
@@ -135,10 +138,10 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | Skill | Last release | Description |
 |-------|--------------|-------------|
 | [role-basic](role-basic/SKILL.md) | 0.28.13 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes, discussion channels, and `/api/fs` file lifecycle |
-| [role-kb-reader](role-kb-reader/SKILL.md) | 0.28.13 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, history, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid) |
-| [role-kb-author](role-kb-author/SKILL.md) | 0.28.13 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
+| [role-kb-reader](role-kb-reader/SKILL.md) | 0.28.16 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, history, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid) |
+| [role-kb-author](role-kb-author/SKILL.md) | 0.28.16 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
 | [role-kb-admin](role-kb-admin/SKILL.md) | 0.28.13 | Admin-only KB governance: tree lifecycle, .kbz export/import, owner changes, KB tree ACL management, protected system-tree delete behavior |
-| [role-admin-products-auditor](role-admin-products-auditor/SKILL.md) | 0.28.13 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminProducts settings read |
+| [role-admin-products-auditor](role-admin-products-auditor/SKILL.md) | 0.28.16 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminProducts settings read |
 | [role-admin-products-editor](role-admin-products-editor/SKILL.md) | 0.28.13 | Editor: read-all + update/import + placement/status/bulk helpers for products and lines |
 | [role-admin-products-specialist](role-admin-products-specialist/SKILL.md) | 0.28.13 | Specialist: read-own + create/update/assign-owner-own + placement/status/bulk helpers |
 | [role-admin-products-admin](role-admin-products-admin/SKILL.md) | 0.28.13 | Admin: full adminProducts scope including placement/status/bulk, clear-all, settings |
@@ -151,7 +154,7 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. This index marks all 14 skills at `0.28.13`.
+ship with an evi release. `role-kb-reader`, `role-kb-author`, and `role-admin-products-auditor` are at `0.28.16`. The other 11 skills remain at `0.28.13`.
 
 More skills will be added here as separate directories.
 
@@ -178,43 +181,43 @@ Route-to-skill coverage matrix:
 
 | Endpoint | Auditor | Editor | Specialist | Admin |
 |---|---|---|---|---|
-| `GET /api/admin/products/fetch-all-products` | yes | yes | yes | yes |
-| `GET /api/admin/products/fetch` | yes | yes | yes | yes |
-| `GET /api/admin/products/search` | yes | yes | yes | yes |
-| `GET /api/admin/products/fetch-options` | yes | yes | yes | yes |
-| `GET /api/admin/products/fetch-statuses` | yes | yes | yes | yes |
-| `GET /api/admin/products/catalog-section-options` | yes | yes | yes | yes |
-| `GET /api/admin/products/:productId/regions` | yes | yes | yes | yes |
-| `PUT /api/admin/products/:productId/regions` | no | yes | yes | yes |
-| `GET /api/admin/products/:productId/linked-kb-articles` | yes | yes | yes | yes |
-| `PUT /api/admin/products/:productId/linked-kb-articles` | no | yes | yes | yes |
-| `POST /api/admin/products/read-product-option-pairs` | yes | yes | yes | yes |
-| `POST /api/admin/products/count-product-option-pairs` | yes | yes | yes | yes |
-| `POST /api/admin/products/create-product-option-pairs` | no | yes | yes | yes |
-| `POST /api/admin/products/update-product-option-pairs` | no | yes | yes | yes |
-| `POST /api/admin/products/delete-product-option-pairs` | no | yes | yes | yes |
-| `GET /api/admin/products/taxable-categories/by-region/:regionId` | yes | yes | yes | yes |
-| `POST /api/admin/products/create` | no | no | yes | yes |
-| `POST /api/admin/products/update` | no | yes | yes | yes |
-| `POST /api/admin/products/import` | no | yes | no | yes |
-| `POST /api/admin/products/delete` | no | no | no | yes |
-| `POST /api/admin/products/assign-owner` | no | no | yes (own) | yes (all) |
-| `POST /api/admin/products/bulk-status` | no | yes | yes (own) | yes |
-| `POST /api/admin/products/bulk-placement` | no | yes | yes (own) | yes |
-| `POST /api/admin/products/bulk-product-card` | no | yes | yes (own) | yes |
-| `POST /api/admin/products/bulk-regions` | no | yes | yes (own) | yes |
-| `POST /api/admin/products/bulk-specialists` | no | yes | yes (own) | yes |
-| `GET /api/admin/product-lines/fetch-all` | yes | yes | yes (own) | yes |
-| `GET /api/admin/product-lines/fetch` | yes | yes | yes (own) | yes |
-| `GET /api/admin/product-lines/search` | yes | yes | yes | yes |
-| `POST /api/admin/product-lines/create` | no | no | yes | yes |
-| `POST /api/admin/product-lines/update` | no | yes | yes (own) | yes |
-| `POST /api/admin/product-lines/delete` | no | no | no | yes |
-| `POST /api/admin/product-lines/assign-owner` | no | no | yes (own) | yes (all) |
-| `POST /api/admin/product-lines/bulk-status` | no | yes | yes (own) | yes |
-| `POST /api/admin/product-lines/bulk-placement` | no | yes | yes (own) | yes |
-| `POST /api/admin/products/clear-all/start` | no | no | no | yes |
-| `GET /api/admin/products/clear-all/status/:operationId` | no | no | no | yes |
+| `GET /api/admin/app/products/fetch-all-products` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/fetch` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/search` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/fetch-options` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/fetch-statuses` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/catalog-section-options` | yes | yes | yes | yes |
+| `GET /api/admin/app/products/:productId/regions` | yes | yes | yes | yes |
+| `PUT /api/admin/app/products/:productId/regions` | no | yes | yes | yes |
+| `GET /api/admin/app/products/:productId/linked-kb-articles` | yes | yes | yes | yes |
+| `PUT /api/admin/app/products/:productId/linked-kb-articles` | no | yes | yes | yes |
+| `POST /api/admin/app/products/read-product-option-pairs` | yes | yes | yes | yes |
+| `POST /api/admin/app/products/count-product-option-pairs` | yes | yes | yes | yes |
+| `POST /api/admin/app/products/create-product-option-pairs` | no | yes | yes | yes |
+| `POST /api/admin/app/products/update-product-option-pairs` | no | yes | yes | yes |
+| `POST /api/admin/app/products/delete-product-option-pairs` | no | yes | yes | yes |
+| `GET /api/admin/app/products/taxable-categories/by-region/:regionId` | yes | yes | yes | yes |
+| `POST /api/admin/app/products/create` | no | no | yes | yes |
+| `POST /api/admin/app/products/update` | no | yes | yes | yes |
+| `POST /api/admin/app/products/import` | no | yes | no | yes |
+| `POST /api/admin/app/products/delete` | no | no | no | yes |
+| `POST /api/admin/app/products/assign-owner` | no | no | yes (own) | yes (all) |
+| `POST /api/admin/app/products/bulk-status` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/products/bulk-placement` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/products/bulk-product-card` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/products/bulk-regions` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/products/bulk-specialists` | no | yes | yes (own) | yes |
+| `GET /api/admin/app/product-lines/fetch-all` | yes | yes | yes (own) | yes |
+| `GET /api/admin/app/product-lines/fetch` | yes | yes | yes (own) | yes |
+| `GET /api/admin/app/product-lines/search` | yes | yes | yes | yes |
+| `POST /api/admin/app/product-lines/create` | no | no | yes | yes |
+| `POST /api/admin/app/product-lines/update` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/product-lines/delete` | no | no | no | yes |
+| `POST /api/admin/app/product-lines/assign-owner` | no | no | yes (own) | yes (all) |
+| `POST /api/admin/app/product-lines/bulk-status` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/product-lines/bulk-placement` | no | yes | yes (own) | yes |
+| `POST /api/admin/app/products/clear-all/start` | no | no | no | yes |
+| `GET /api/admin/app/products/clear-all/status/:operationId` | no | no | no | yes |
 | `GET /api/core/settings` | yes (`adminProducts.*` read) | no | no | yes |
 | `POST /api/admin/settings/update` (`AdminProducts` section) | no | no | no | yes |
 

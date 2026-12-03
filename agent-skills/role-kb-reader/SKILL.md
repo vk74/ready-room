@@ -7,7 +7,7 @@ description: >
   with canExport, shelf add/remove/reorder, trees list with scope shelf or
   accessible). Use when an agent needs KB read access or personal navigation
   without writing article bodies or administering trees.
-last_release: "0.28.13"
+last_release: "0.28.16"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -35,10 +35,14 @@ required_environment_variables:
 # role-kb-reader
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Read-only Knowledge Base methods plus personal shelf, favorites, and watch subscriptions.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Documented that scope=accessible on a loaded lab exceeds the client timeout (MAX_TIME default 120 seconds, curl exit 28) before a body arrives. Discovery is the library list, then one tree.
+- Noted that capabilities.canDelete deletes the tree only. Article and node deletion follow write access (canUpdate); the detail is in references/api-contract.md.
 
 Changes in v0.28.13:
 - Auth and file helpers are role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
@@ -131,7 +135,8 @@ Shelf, library, and one tree:
 - `kb-library-list.sh` (`GET /api/kb/library`) lists readable trees with metadata only (`on_shelf`, `canExport`, translations) and does not send nodes.
 - `kb-trees-get.sh <tree_id>` (`GET /api/kb/trees/:id`) returns `KB-SUC-001` with `data.tree` and `data.trees` (the same tree, including nodes). Unknown id: `KB-ERR-001`. The row exists but the caller cannot read it: `AZN-ERR-403`. A non-UUID id: `VAL-ERR-001`.
 - `kb-trees-list.sh --tree-id <uuid>` (`GET /api/kb/trees?tree_id=<uuid>`) returns `data.trees` only and skips the shelf filter.
-- `scope=accessible` loads every node of every readable tree. On a large instance that body is about 860 KB. List with `kb-library-list.sh`, then load the one tree with `kb-trees-get.sh`.
+- `scope=accessible` loads every node of every readable tree. On a large instance the body is about 860 KB, and on a loaded lab the request exceeds the client timeout (`MAX_TIME` default 120 seconds, curl exit 28) before a body arrives. Do not use it for discovery. List with `kb-library-list.sh`, then load one tree with `kb-trees-get.sh` (contract: `GET /api/kb/library`, then `GET /api/kb/trees/:id`).
+- `capabilities.canDelete` deletes the tree only. Article and node deletion follow write access (`canUpdate`). See `references/api-contract.md`.
 
 Non-active trees (`draft`, `hidden`, `archived`) are hidden from read-only callers. The caller still receives them when they are the tree owner, have `kb:trees:read:all` or `kb:trees:update:all`, or hold the tree-local `update` (author) ACL. That gate applies to shelf, accessible, `tree_id`, and `GET /api/kb/trees/:id`.
 

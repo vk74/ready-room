@@ -1,10 +1,14 @@
 # evi API contract - KB reader
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Read-only Knowledge Base endpoint contract for role-kb-reader.
 File: api-contract.md
-Last evi release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Documented that capabilities.canDelete deletes the tree only. Article and node deletion follow write access, the same gate as canUpdate.
+- Documented that scope=accessible on a loaded lab exceeds the client timeout (MAX_TIME default 120 seconds, curl exit 28) before a body arrives. Discovery is GET /api/kb/library, then GET /api/kb/trees/:id.
 
 Changes in v0.28.13:
 - Documented GET /api/kb/trees/:id, GET /api/kb/trees?tree_id=, shelf vs accessible vs library, and non-active tree visibility.
@@ -135,14 +139,15 @@ Failure:
 - Query:
   - `scope=shelf|accessible` (default `shelf` when omitted)
     - `shelf`: trees pinned on the caller's personal shelf (`app.kb_user_tree_shelf`) only. This is not every tree the caller can read.
-    - `accessible`: every ACL-readable tree, with every node. On a large instance the body is about 860 KB. Prefer `GET /api/kb/library`, then `GET /api/kb/trees/:id`.
+    - `accessible`: loads every node of every readable tree. On a large instance the body is about 860 KB, and on a loaded lab the request exceeds the client timeout (`MAX_TIME` default 120 seconds, curl exit 28) before a body arrives. Do not use it for discovery. List with `kb-library-list.sh`, then load one tree with `kb-trees-get.sh` (contract: `GET /api/kb/library`, then `GET /api/kb/trees/:id`).
   - `tree_id=<uuid>` (optional): that one tree. The shelf filter is skipped. Response is `data.trees` only (no `data.tree`).
 - Success code: `KB-SUC-001`
 - Non-active trees (`draft`, `hidden`, `archived`) are omitted for read-only callers. They stay visible to the tree owner, to callers with `kb:trees:read:all` or `kb:trees:update:all`, and to holders of the tree-local `update` ACL.
 - `scope=accessible` and `tree_id` still apply that status gate. They do not reveal a draft tree to a read-only caller.
 - Each tree includes `content_version` and backend-authoritative `capabilities`:
   `canUpdate`, `canDelete`, `canManageAccess`, `canChangeOwner`,
-  `canViewNonPublished`, `canExport`
+  `canViewNonPublished`, `canExport`.
+  `canDelete` deletes the tree only (`CheckKbTreeDeleteAccess`: `kb:trees:delete:all` or the tree owner) and does not gate article or node deletion. Article and node deletion follow write access, the same gate as `canUpdate` (`CheckKbTreeWriteAccess`: `kb:trees:update:all`, the tree owner, or the tree-local update ACL); `canDelete: false` does not deny those calls.
 - Each node includes `content_version` (folder row or placed article)
 - Access behavior: backend filters non-published article nodes for reader-only users
 - Empty shelf: backend seeds the system HELP KB tree when the caller can read it (same reseed as after `DELETE .../shelf`)

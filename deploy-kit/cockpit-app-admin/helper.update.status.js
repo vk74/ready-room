@@ -1,10 +1,16 @@
-/* Version: 0.28.13
+/* Version: 0.28.16
  * Purpose: Pure action flags for the Cockpit updates panel.
  * Decides check, install, download, delete, and re-check enablement, deleteVisible, deleteTitle,
  * and primaryAction (check, download, or install) from the staged kit, the selected release,
  * the pre-update check status, whether a releases list is on screen, and whether updates are allowed.
+ * requiresAgreementAcceptance is true when a staged kit still needs updated agreements.
+ * Install stays enabled in that case so Start update can open the agreements dialog first.
  * No host calls. Classic browser script; Node tests read it through module.exports.
  * File: helper.update.status.js
+ *
+ * Changes in v0.28.16:
+ * - requiresAgreementAcceptance is true only when a staged kit has agreementsNeedsAcceptance true.
+ * - install stays enabled for that kit when updates are allowed and nothing else blocks install, so acceptance happens before the sudo dialog.
  *
  * Changes in v0.28.13:
  * - updatesAllowed false disables check, download, install, and re-check. Delete stays available for a staged kit that is not busy.
@@ -42,8 +48,10 @@ function updatePanelActions(input) {
   var canDownload = hasSelected && input.selectedCompatible !== false && selectedVersion !== stagedVersion;
   var primaryAction = canInstall ? 'install' : (canDownload ? 'download' : 'check');
   var updatesAllowed = input.updatesAllowed !== false;
+  var requiresAgreementAcceptance = hasStaged && input.agreementsNeedsAcceptance === true;
   var checkEnabled = !busy;
   var downloadEnabled = canDownload && !busy;
+  // Acceptance does not disable install. The click opens the agreements dialog before sudo.
   var installEnabled = canInstall && !busy;
   var recheckEnabled = hasStaged && !busy;
   var deleteEnabled = hasStaged && !busy;
@@ -65,6 +73,7 @@ function updatePanelActions(input) {
     installVersion: stagedVersion,
     recheckEnabled: recheckEnabled,
     requiresWarningAck: hasStaged && hasWarnings,
+    requiresAgreementAcceptance: requiresAgreementAcceptance,
     downloadEnabled: downloadEnabled,
     deleteVisible: deleteVisible,
     deleteEnabled: deleteEnabled,

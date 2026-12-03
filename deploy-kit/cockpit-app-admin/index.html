@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<!-- Version: 0.28.13 -->
+<!-- Version: 0.28.16 -->
 <!-- Cockpit package: application administration panel with left navigation and right content area. -->
 <!-- Provides admin tools: app status, storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
 <!-- Cockpit package; filename: index.html -->
 <!--
+  Changes in v0.28.16:
+  - Updates shows a notice when the downloaded kit still needs updated agreements.
+  - Added `#agreements-modal` so those agreements are read and accepted before the sudo dialog.
+  - `#sudo-modal` shows a read-only line confirming whether the agreements were already accepted or will be recorded after migration.
+
   Changes in v0.28.13:
   - Updates shows a notice when instance registration or the Service Agreement still blocks check, download, and install.
 
@@ -668,6 +673,8 @@
 
           <div id="updates-gated-warning" class="update-compatibility-warning hidden"><strong>Updates are disabled.</strong> Complete instance registration and accept the Service Agreement in the web application (Admin &rarr; Settings &rarr; System &rarr; System and updates) to check, download, or install updates.</div>
 
+          <div id="agreements-pending-notice" class="update-compatibility-warning hidden"><strong>Updated agreements required.</strong> The downloaded update includes updated agreement(s) that must be accepted before installation. You can accept them in the application, or when you click Start update.</div>
+
           <!-- Compatibility warning (when selected version not compatible) -->
           <div id="compatibility-warning" class="update-compatibility-warning hidden">
             <strong>Direct update not supported</strong> from your current version. Update to the required intermediate version first, then try again.
@@ -849,6 +856,7 @@
       <div class="update-sudo-box">
         <h3 class="update-sudo-title">Start update</h3>
         <p class="update-sudo-version">Version to install: <span id="sudo-install-version"></span></p>
+        <p id="sudo-agreements-summary" class="update-sudo-why hidden"></p>
         <p class="update-sudo-backup-warning">
           We highly recommend creating a Full Backup or VM snapshot before updating.
         </p>
@@ -867,6 +875,50 @@
         <div class="update-sudo-actions">
           <button type="button" id="btn-sudo-cancel" class="update-btn update-btn-secondary">Cancel</button>
           <button type="button" id="btn-sudo-confirm" class="update-btn update-btn-primary">Start update</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Updated agreements (outside scrollable main). Shown before the sudo dialog. -->
+    <div id="agreements-modal" class="update-sudo-modal hidden">
+      <div class="update-sudo-backdrop"></div>
+      <div class="update-sudo-box update-agreements-box">
+        <h3 class="update-sudo-title">Updated agreements required</h3>
+        <p class="update-sudo-version">Staged version: <span id="agreements-staged-version"></span></p>
+        <div class="update-agreement-locale" role="group" aria-label="Agreement language">
+          <button type="button" id="btn-agreement-locale-en" class="update-btn update-btn-small">EN</button>
+          <button type="button" id="btn-agreement-locale-ru" class="update-btn update-btn-small">RU</button>
+        </div>
+        <p id="agreements-load-error" class="update-sudo-error hidden"></p>
+        <section id="agreement-license-section" class="update-agreement-section hidden">
+          <h4 class="update-agreement-heading">Software License</h4>
+          <p id="agreement-license-versions" class="update-agreement-versions"></p>
+          <p id="agreement-license-summary" class="update-agreement-summary"></p>
+          <pre id="agreement-license-text" class="update-agreement-text"></pre>
+          <p id="agreement-license-sha" class="update-agreement-sha"></p>
+          <label class="update-sudo-ack-label" for="chk-accept-license">
+            <input type="checkbox" id="chk-accept-license" class="update-beta-checkbox" />
+            <span>I have read and accept the Software License.</span>
+          </label>
+        </section>
+        <section id="agreement-service-section" class="update-agreement-section hidden">
+          <h4 class="update-agreement-heading">Service Agreement</h4>
+          <p id="agreement-service-versions" class="update-agreement-versions"></p>
+          <p id="agreement-service-summary" class="update-agreement-summary"></p>
+          <pre id="agreement-service-text" class="update-agreement-text"></pre>
+          <p id="agreement-service-sha" class="update-agreement-sha"></p>
+          <label class="update-sudo-ack-label" for="chk-accept-service">
+            <input type="checkbox" id="chk-accept-service" class="update-beta-checkbox" />
+            <span>I have read and accept the Service Agreement.</span>
+          </label>
+        </section>
+        <label class="update-sudo-ack-label" for="chk-accept-authority">
+          <input type="checkbox" id="chk-accept-authority" class="update-beta-checkbox" />
+          <span id="agreement-authority-label">I confirm that I have read the updated terms and am authorized to accept them on behalf of the organization.</span>
+        </label>
+        <div class="update-sudo-actions">
+          <button type="button" id="btn-agreements-cancel" class="update-btn update-btn-secondary">Cancel</button>
+          <button type="button" id="btn-agreements-accept" class="update-btn update-btn-primary" disabled>Accept and continue</button>
         </div>
       </div>
     </div>

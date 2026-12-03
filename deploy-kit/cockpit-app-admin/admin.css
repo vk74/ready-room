@@ -1,8 +1,11 @@
-/* Version: 0.28.12
+/* Version: 0.28.16
  * Purpose: Styles for the admin tools Cockpit package.
  * Two-panel layout: left navigation sidebar + right content area.
  * Includes dark theme support via .theme-dark class on <html>, synced from Cockpit shell.
  * Cockpit package; filename: admin.css
+ *
+ * Changes in v0.28.16:
+ * - Agreements dialog is wider than the sudo dialog and scrolls the agreement text.
  *
  * Changes in v0.28.12:
  * - App Status cards show a runtime badge, CPU and memory bars, disk usage, and a logs dialog.
@@ -1736,6 +1739,74 @@ html.theme-dark .update-sudo-input {
   background: var(--pf-v5-global--BackgroundColor--200, #1b1d21);
   border-color: var(--pf-v5-global--BorderColor--300, #57585a);
   color: var(--pf-v5-global--Color--100, #e0e0e0);
+}
+
+.update-sudo-box.update-agreements-box {
+  max-width: 720px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.update-agreement-locale {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 16px 0;
+}
+
+.update-agreement-section {
+  margin: 0 0 16px 0;
+}
+
+.update-agreement-heading,
+.update-agreement-versions,
+.update-agreement-summary {
+  margin: 0 0 8px 0;
+  color: var(--pf-v5-global--Color--100, #151515);
+}
+
+.update-agreement-summary {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.update-agreement-text {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0 0 8px 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.45;
+  background: var(--pf-v5-global--BackgroundColor--200, #f5f5f5);
+  border: 1px solid var(--pf-v5-global--BorderColor--100, #d2d2d2);
+  border-radius: 3px;
+  color: var(--pf-v5-global--Color--100, #151515);
+}
+
+.update-agreement-sha {
+  margin: 0 0 8px 0;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-all;
+  color: var(--pf-v5-global--Color--200, #6a6e73);
+}
+
+html.theme-dark .update-agreement-heading,
+html.theme-dark .update-agreement-versions,
+html.theme-dark .update-agreement-summary {
+  color: var(--pf-v5-global--Color--100, #e0e0e0);
+}
+
+html.theme-dark .update-agreement-text {
+  background: var(--pf-v5-global--BackgroundColor--200, #1b1d21);
+  border-color: var(--pf-v5-global--BorderColor--100, #3c3f42);
+  color: var(--pf-v5-global--Color--100, #e0e0e0);
+}
+
+html.theme-dark .update-agreement-sha {
+  color: var(--pf-v5-global--Color--200, #a2a5a8);
 }
 
 /* ── Pre-update instance check ── */

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.12
-# Purpose: Phase 3/5 of an application update: stop services except db, snapshot, dry-run migrations, run migrations, check schema invariants, and roll the database back on failure. Takes APP_HOME as $1.
+# Version: 0.28.16
+# Purpose: Phase 3/5 of an application update: stop services except db, snapshot, dry-run migrations, run migrations, check schema invariants, record accepted agreements, and roll the database back on failure. Takes APP_HOME as $1.
 # File: update-3-migrate-db.sh
+#
+# Changes in v0.28.16:
+# - record_accepted_agreements runs only after migrations and schema health succeed. One transaction stores the document text, the ledger row, the instance acceptance, a pulse job, and marks agreement notices read. Failure rolls the database back. Success removes accepted-agreements.json.
 #
 # Changes in v0.28.12:
 # - stop_services records whether pgAdmin was active before the stack stop.
@@ -528,6 +531,265 @@ validate_schema_health() {
   return 0
 }
 
+# Lowercase SHA-256 hex of one file, or empty when it cannot be hashed.
+file_sha256() {
+  local file="$1"
+  local sum=""
+  if command -v sha256sum >/dev/null 2>&1; then
+    sum=$(sha256sum "$file" 2>/dev/null | awk '{print $1}' | tr 'A-F' 'a-f') || true
+  else
+    sum=$(shasum -a 256 "$file" 2>/dev/null | awk '{print $1}' | tr 'A-F' 'a-f') || true
+  fi
+  printf '%s\n' "$sum"
+}
+
+# Prints the real agreement file when it stays inside the agreements directory.
+resolve_staged_agreement_file() {
+  local agreements_root="$1"
+  local rel="$2"
+  local root_real=""
+  local file_real=""
+  if [[ -z "$rel" || "$rel" == "null" || "$rel" == /* ]]; then
+    return 1
+  fi
+  if [[ "$rel" == *$'\n'* || "$rel" == *$'\r'* ]]; then
+    return 1
+  fi
+  root_real=$(realpath "$agreements_root" 2>/dev/null) || return 1
+  if [[ ! -f "${agreements_root}/${rel}" ]]; then
+    return 1
+  fi
+  file_real=$(realpath "${agreements_root}/${rel}" 2>/dev/null) || return 1
+  case "$file_real" in
+    "$root_real"/*) printf '%s\n' "$file_real" ;;
+    *) return 1 ;;
+  esac
+}
+
+# SQL expression for UTF-8 text. Empty input is a SQL empty string.
+# Non-empty input is base64 so quotes and non-ASCII text never break the statement.
+sql_utf8_expr() {
+  local b64="$1"
+  if [[ -z "$b64" ]]; then
+    printf "''"
+    return 0
+  fi
+  if [[ ! "$b64" =~ ^[A-Za-z0-9+/=]+$ ]]; then
+    return 1
+  fi
+  printf "convert_from(decode('%s', 'base64'), 'UTF8')" "$b64"
+}
+
+# Base64 of a string with newlines removed. Empty input prints nothing.
+text_base64() {
+  printf '%s' "$1" | base64 | tr -d '\n\r'
+}
+
+# Records accepted-agreements.json after the new schema is in place.
+# No file means this update had nothing to record. A mismatched staged version,
+# a bad checksum, or a failed statement returns 1 so the caller rolls back.
+# The statement is one transaction: documents, ledger rows, instance columns,
+# one instance-pulse job, and unread agreement notices.
+record_accepted_agreements() {
+  local accepted="${UPDATES_DIR}/accepted-agreements.json"
+  if [[ ! -f "$accepted" ]]; then
+    return 0
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    log_tee " ${SYM_FAIL} jq is required to record accepted agreements"
+    return 1
+  fi
+  local staged="" authority="" source="" actor="" os_user=""
+  staged=$(jq -r '.stagedVersion // ""' "$accepted" 2>/dev/null || true)
+  if [[ "$staged" != "$VERSION_DIR_NAME" ]]; then
+    log_tee " ${SYM_FAIL} accepted agreements file is for ${staged:-unknown}, not ${VERSION_DIR_NAME}"
+    return 1
+  fi
+  authority=$(jq -r 'if .authorityConfirmed == true then "true" else "false" end' "$accepted" 2>/dev/null || true)
+  if [[ "$authority" != "true" ]]; then
+    log_tee " ${SYM_FAIL} accepted agreements are missing authority confirmation"
+    return 1
+  fi
+  source=$(jq -r '.source // ""' "$accepted" 2>/dev/null || true)
+  actor=$(jq -r '.actorType // ""' "$accepted" 2>/dev/null || true)
+  os_user=$(jq -r '.osUser // ""' "$accepted" 2>/dev/null || true)
+  case "$source" in
+    cockpit_update)
+      if [[ "$actor" != "cockpit_os_user" ]]; then
+        log_tee " ${SYM_FAIL} accepted agreements actor does not match the cockpit source"
+        return 1
+      fi
+      ;;
+    cli_update)
+      if [[ "$actor" != "cli_os_user" ]]; then
+        log_tee " ${SYM_FAIL} accepted agreements actor does not match the command-line source"
+        return 1
+      fi
+      ;;
+    *)
+      log_tee " ${SYM_FAIL} accepted agreements source is not cockpit_update or cli_update"
+      return 1
+      ;;
+  esac
+  if [[ -z "$os_user" ]]; then
+    log_tee " ${SYM_FAIL} accepted agreements are missing the operating-system user"
+    return 1
+  fi
+  local manifest="${NEW_UPDATE_DIR}/agreements/manifest.json"
+  if [[ ! -f "$manifest" ]]; then
+    log_tee " ${SYM_FAIL} staged agreements manifest was not found"
+    return 1
+  fi
+  local os_b64="" app_b64="" os_expr="" app_expr=""
+  os_b64=$(text_base64 "$os_user")
+  app_b64=$(text_base64 "$VERSION_DIR_NAME")
+  os_expr=$(sql_utf8_expr "$os_b64") || return 1
+  app_expr=$(sql_utf8_expr "$app_b64") || return 1
+  local docs_sql="" set_sql="" saw="false"
+  set_sql="sent_pulse_count = sent_pulse_count + 1, registration_retry_count = 0, next_registration_retry_at = NOW(), last_acceptance_source = '${source}'"
+  local kind="" present="" version="" locale="" sha="" rel="" manifest_version="" manifest_sha=""
+  local real_file="" actual="" title="" summary="" title_b64="" summary_b64="" body_b64=""
+  local title_expr="" summary_expr="" body_expr="" version_expr="" version_b64=""
+  for kind in license service; do
+    present=$(jq -r --arg kind "$kind" 'if (.[$kind] | type) == "object" then "yes" else "no" end' "$accepted" 2>/dev/null || true)
+    if [[ "$present" != "yes" ]]; then
+      continue
+    fi
+    saw="true"
+    version=$(jq -r --arg kind "$kind" '.[$kind].version // ""' "$accepted" 2>/dev/null || true)
+    locale=$(jq -r --arg kind "$kind" '.[$kind].locale // ""' "$accepted" 2>/dev/null || true)
+    sha=$(jq -r --arg kind "$kind" '.[$kind].sha256 // ""' "$accepted" 2>/dev/null || true)
+    rel=$(jq -r --arg kind "$kind" '.[$kind].file // ""' "$accepted" 2>/dev/null || true)
+    if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} version is invalid"
+      return 1
+    fi
+    if [[ ! "$locale" =~ ^[a-z]{2,8}$ ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} locale is invalid"
+      return 1
+    fi
+    if [[ ! "$sha" =~ ^[0-9a-f]{64}$ ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} checksum is invalid"
+      return 1
+    fi
+    manifest_version=$(jq -r --arg kind "$kind" '.[$kind].version // ""' "$manifest" 2>/dev/null || true)
+    manifest_sha=$(jq -r --arg kind "$kind" --arg loc "$locale" '.[$kind].locales[$loc].sha256 // ""' "$manifest" 2>/dev/null || true)
+    if [[ "$version" != "$manifest_version" || "$sha" != "$manifest_sha" ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} does not match the staged manifest"
+      return 1
+    fi
+    real_file=$(resolve_staged_agreement_file "${NEW_UPDATE_DIR}/agreements" "$rel") || {
+      log_tee " ${SYM_FAIL} accepted ${kind} file is outside the staged agreements directory"
+      return 1
+    }
+    actual=$(file_sha256 "$real_file")
+    if [[ "$actual" != "$sha" ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} text does not match the published checksum"
+      return 1
+    fi
+    title=$(jq -r --arg kind "$kind" --arg loc "$locale" '.[$kind].locales[$loc].title // ""' "$manifest" 2>/dev/null || true)
+    summary=$(jq -r --arg kind "$kind" --arg loc "$locale" '.[$kind].locales[$loc].changesSummary // ""' "$manifest" 2>/dev/null || true)
+    if [[ -z "$(printf '%s' "$title" | tr -d '[:space:]')" ]]; then
+      log_tee " ${SYM_FAIL} accepted ${kind} title is empty"
+      return 1
+    fi
+    title_b64=$(text_base64 "$title")
+    summary_b64=$(text_base64 "$summary")
+    body_b64=$(base64 < "$real_file" | tr -d '\n\r')
+    title_expr=$(sql_utf8_expr "$title_b64") || return 1
+    summary_expr=$(sql_utf8_expr "$summary_b64") || return 1
+    body_expr=$(sql_utf8_expr "$body_b64") || return 1
+    version_b64=$(text_base64 "$version")
+    version_expr=$(sql_utf8_expr "$version_b64") || return 1
+    docs_sql="${docs_sql}
+INSERT INTO app.agreement_documents (
+    agreement_type, agreement_version, locale, canonical_sha256, title, changes_summary, body_text
+) VALUES (
+    '${kind}',
+    ${version_expr},
+    '${locale}',
+    '${sha}',
+    ${title_expr},
+    ${summary_expr},
+    ${body_expr}
+)
+ON CONFLICT (agreement_type, agreement_version, locale) DO UPDATE SET
+    canonical_sha256 = EXCLUDED.canonical_sha256,
+    title = EXCLUDED.title,
+    changes_summary = EXCLUDED.changes_summary,
+    body_text = EXCLUDED.body_text;
+INSERT INTO app.agreement_acceptances (
+    agreement_type, agreement_version, action, document_sha256, document_locale,
+    organization_name, region, app_version, source, actor_type, accepted_by_os_user,
+    authority_confirmed
+)
+SELECT
+    '${kind}',
+    ${version_expr},
+    'accepted',
+    '${sha}',
+    '${locale}',
+    i.organization_name,
+    i.region,
+    ${app_expr},
+    '${source}',
+    '${actor}',
+    ${os_expr},
+    true
+FROM app.instance i
+WHERE i.id = 1;"
+    if [[ "$kind" == "license" ]]; then
+      set_sql="${set_sql}, license_accepted = true, license_version = ${version_expr}, license_accepted_at = NOW(), license_text_sha256 = '${sha}', license_locale = '${locale}'"
+    else
+      set_sql="${set_sql}, service_accepted = true, service_version = ${version_expr}, service_updated_at = NOW(), service_text_sha256 = '${sha}', service_locale = '${locale}'"
+    fi
+  done
+  if [[ "$saw" != "true" ]]; then
+    log_tee " ${SYM_FAIL} accepted agreements file names no agreement"
+    return 1
+  fi
+  local sql="" db_name="" result="" rc=0 sql_path=""
+  sql="BEGIN;
+${docs_sql}
+UPDATE app.instance SET
+    ${set_sql}
+WHERE id = 1;
+INSERT INTO app.worker_jobs (job_type, payload)
+VALUES ('system.instance-pulse', '{\"force\":true}'::jsonb);
+UPDATE app.notifications
+SET read_at = NOW()
+WHERE module = 'system'
+  AND subject_type = 'instance_agreements'
+  AND read_at IS NULL;
+COMMIT;"
+  db_name="$(get_postgres_db_name)"
+  sql_path=$(mktemp "${UPDATES_DIR}/record-agreements.XXXXXX.sql" 2>/dev/null || true)
+  if [[ -z "$sql_path" ]]; then
+    log_tee " ${SYM_FAIL} could not create the agreement recording statement"
+    return 1
+  fi
+  if ! printf '%s\n' "$sql" > "$sql_path"; then
+    rm -f "$sql_path"
+    log_tee " ${SYM_FAIL} could not write the agreement recording statement"
+    return 1
+  fi
+  log_tee "recording accepted agreements for v${VERSION_DIR_NAME}..."
+  result=$(podman exec -i db psql -v ON_ERROR_STOP=1 -U postgres -d "$db_name" -f - < "$sql_path" 2>&1) || rc=$?
+  rm -f "$sql_path"
+  if [[ $rc -ne 0 ]]; then
+    log_tee " ${SYM_FAIL} recording accepted agreements failed"
+    if [[ -n "$result" ]]; then
+      log_tee "   ${result}"
+    fi
+    return 1
+  fi
+  if ! rm -f "$accepted"; then
+    log_tee " ${SYM_WARN} accepted agreements were recorded but the file could not be removed"
+  fi
+  log_tee " ${SYM_OK} accepted agreements recorded"
+  return 0
+}
+
 # Errexit is off for the run sequence, matching the previous apply-update.sh main.
 # Fatal steps exit explicitly so a best-effort command cannot abort the phase.
 set +e
@@ -549,4 +811,5 @@ if ! dry_run_migrations; then
 fi
 run_migrations || { handle_schema_failure "database migrations failed"; exit 1; }
 validate_schema_health || { handle_schema_failure "schema health validation failed"; exit 1; }
+record_accepted_agreements || { handle_schema_failure "recording accepted agreements failed"; exit 1; }
 exit 0

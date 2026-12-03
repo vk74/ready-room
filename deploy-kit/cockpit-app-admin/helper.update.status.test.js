@@ -1,6 +1,10 @@
-/* Version: 0.28.13
+/* Version: 0.28.16
  * Purpose: Table tests for update panel action flags.
  * File: helper.update.status.test.js
+ *
+ * Changes in v0.28.16:
+ * - A staged kit with agreementsNeedsAcceptance true keeps install enabled and sets requiresAgreementAcceptance.
+ * - agreementsNeedsAcceptance false leaves requiresAgreementAcceptance false.
  *
  * Changes in v0.28.13:
  * - updatesAllowed false disables check, download, install, and re-check, and keeps delete enabled for a staged kit that is not busy.
@@ -313,4 +317,31 @@ test('updatesAllowed false disables check, download, install, and re-check, and 
   assert.equal(result.recheckEnabled, false);
   assert.equal(result.deleteEnabled, true);
   assert.equal(result.deleteVisible, true);
+});
+
+test('updated agreements keep install enabled and require acceptance before the sudo dialog', function () {
+  var pending = actions({
+    stagedVersion: '0.28.16',
+    latestVersion: '0.28.16',
+    stagedCompatible: true,
+    busy: false,
+    updatesAllowed: true,
+    agreementsNeedsAcceptance: true
+  });
+
+  assert.equal(pending.requiresAgreementAcceptance, true);
+  assert.equal(pending.installEnabled, true);
+  assert.equal(pending.installLabel, 'Start update v0.28.16');
+
+  var current = actions({
+    stagedVersion: '0.28.16',
+    latestVersion: '0.28.16',
+    stagedCompatible: true,
+    busy: false,
+    updatesAllowed: true,
+    agreementsNeedsAcceptance: false
+  });
+
+  assert.equal(current.requiresAgreementAcceptance, false);
+  assert.equal(current.installEnabled, true);
 });

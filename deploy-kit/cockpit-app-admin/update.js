@@ -1,12 +1,18 @@
-/* Version: 0.28.13
+/* Version: 0.28.16
  * Purpose: Main logic for the Cockpit updates panel.
  * Handles check for updates (list releases), download of the selected release, delete of the staged kit,
  * the pre-update instance check, and install of the staged kit (detached + polling).
  * Communicates with host scripts via update-dispatch.sh using cockpit.spawn().
  * Install, download, delete, re-check, and primary-action flags come from updatePanelActions in helper.update.status.js.
+ * A staged kit whose agreements still need acceptance opens the agreements dialog before the sudo dialog.
  * State machine: IDLE | INSTALLING | FINISHED_SUCCESS | FINISHED_FAILED.
  * On init, calls update-progress first to reconnect to an in-progress update if any.
  * Cockpit package; filename: update.js
+ *
+ * Changes in v0.28.16:
+ * - Start update opens the agreements dialog before sudo when agreementsGate.needsAcceptance is true. Cancel or Escape stays on the current version.
+ * - Accept and continue stores the chosen locale and then opens the sudo dialog. start-update receives --accept-agreements with that locale.
+ * - The updates section notice and the sudo confirmation line follow the staged agreements gate.
  *
  * Changes in v0.28.13:
  * - A closed instance gate shows the updates-disabled notice, disables the beta checkbox, and turns off check, download, install, and re-check through updatePanelActions.
@@ -232,7 +238,11 @@
     releasesList: [],          // array of release objects from list-releases
     selectedVersion: null,     // version string selected by user in the list
     confirmedInstallVersion: '', // staged version shown in the sudo modal for this install
-    sudoPassword: null         // held in memory only until start-update reads it
+    sudoPassword: null,        // held in memory only until start-update reads it
+    acceptedAgreementsLocale: null, // locale passed to start-update after the agreements dialog
+    agreementReviewLocale: 'en',
+    pendingAgreementsGate: null,
+    agreementDocuments: { license: {}, service: {} }
   };
 
   var outputRawText = '';
@@ -295,7 +305,8 @@
       busy: state.operationRunning === true
         || state.uiState === 'INSTALLING',
       precheckStatus: (d && d.precheck && typeof d.precheck.status === 'string') ? d.precheck.status : '',
-      updatesAllowed: d ? d.updatesAllowed !== false : true
+      updatesAllowed: d ? d.updatesAllowed !== false : true,
+      agreementsNeedsAcceptance: !!(d && d.agreementsGate && d.agreementsGate.needsAcceptance === true)
     });
   }
 
@@ -405,6 +416,9 @@
     els.btnCheck.textContent = actions.checkLabel;
     if (els.updatesGatedWarning) {
       els.updatesGatedWarning.classList.toggle('hidden', !(d && d.updatesAllowed === false));
+    }
+    if (els.agreementsPendingNotice) {
+      els.agreementsPendingNotice.classList.toggle('hidden', !actions.requiresAgreementAcceptance);
     }
     if (els.chkBeta) {
       els.chkBeta.disabled = !!(d && d.updatesAllowed === false);
@@ -1045,7 +1059,8 @@
   function ensureUpdateDialogPortaled(el) {
     var sudoModal = document.getElementById('sudo-modal');
     var betaModal = document.getElementById('beta-modal');
-    var nodes = [el, sudoModal, betaModal];
+    var agreementsModal = document.getElementById('agreements-modal');
+    var nodes = [el, sudoModal, betaModal, agreementsModal];
     var i;
     for (i = 0; i < nodes.length; i++) {
       var node = nodes[i];
@@ -1053,6 +1068,199 @@
         document.body.appendChild(node);
       }
     }
+  }
+
+  // Reads one staged agreement document. The dispatch falls back to en when
+  // the requested locale is not in the manifest, and rejects paths outside it.
+  function loadAgreementDocument(type, locale) {
+    return new Promise(function (resolve, reject) {
+      var proc = cockpit.spawn([DISPATCH_PATH, 'read-staged-agreement', type, locale], { err: 'out' });
+      var output = '';
+      proc.stream(function (chunk) { output += chunk; });
+      proc.then(function (data) {
+        var raw = output || data || '';
+        try {
+          resolve(JSON.parse(raw));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      proc.catch(function (ex) { reject(ex); });
+    });
+  }
+
+  function agreementLocaleNames(gate, type) {
+    var locales = gate && gate.locales && gate.locales[type] ? gate.locales[type] : {};
+    var names = [];
+    if (locales.en) names.push('en');
+    if (locales.ru) names.push('ru');
+    if (names.length === 0) names.push('en');
+    return names;
+  }
+
+  function loadAgreementDocuments(gate) {
+    var jobs = [];
+    function add(type) {
+      var names = agreementLocaleNames(gate, type);
+      var i;
+      for (i = 0; i < names.length; i++) {
+        jobs.push({ type: type, locale: names[i] });
+      }
+    }
+    if (gate.licenseNeedsAcceptance === true) add('license');
+    if (gate.serviceNeedsAcceptance === true) add('service');
+    state.agreementDocuments = { license: {}, service: {} };
+    var chain = Promise.resolve();
+    jobs.forEach(function (job) {
+      chain = chain.then(function () {
+        return loadAgreementDocument(job.type, job.locale).then(function (doc) {
+          state.agreementDocuments[job.type][doc.locale || job.locale] = doc;
+          if (doc.locale && doc.locale !== job.locale) {
+            state.agreementDocuments[job.type][job.locale] = doc;
+          }
+        });
+      });
+    });
+    return chain;
+  }
+
+  function agreementVersionLabel(current, required) {
+    var fromLabel = current ? ('v' + current) : 'none';
+    var toLabel = required ? ('v' + required) : 'none';
+    return fromLabel + ' -> ' + toLabel;
+  }
+
+  function agreementDocFor(type, locale) {
+    var bucket = state.agreementDocuments && state.agreementDocuments[type];
+    if (!bucket) return null;
+    return bucket[locale] || bucket.en || null;
+  }
+
+  function renderAgreementSection(type, sectionEl, versionsEl, summaryEl, textEl, shaEl) {
+    var gate = state.pendingAgreementsGate || {};
+    var needed = type === 'license' ? gate.licenseNeedsAcceptance === true : gate.serviceNeedsAcceptance === true;
+    if (sectionEl) sectionEl.classList.toggle('hidden', !needed);
+    if (!needed) return;
+    var doc = agreementDocFor(type, state.agreementReviewLocale || 'en');
+    var current = type === 'license' ? gate.currentLicenseVersion : gate.currentServiceVersion;
+    var required = type === 'license' ? gate.requiredLicenseVersion : gate.requiredServiceVersion;
+    if (versionsEl) versionsEl.textContent = agreementVersionLabel(current || '', required || '');
+    if (summaryEl) summaryEl.textContent = doc && doc.changesSummary ? doc.changesSummary : '';
+    if (textEl) textEl.textContent = doc && typeof doc.bodyText === 'string' ? doc.bodyText : '';
+    if (shaEl) shaEl.textContent = doc && doc.sha256 ? ('SHA-256: ' + doc.sha256) : '';
+  }
+
+  function renderAgreementModal() {
+    var gate = state.pendingAgreementsGate || {};
+    if (els.agreementsStagedVersion) {
+      els.agreementsStagedVersion.textContent = state.confirmedInstallVersion || '';
+    }
+    var org = gate.organizationName && String(gate.organizationName).trim();
+    if (els.agreementAuthorityLabel) {
+      els.agreementAuthorityLabel.textContent = 'I confirm that I have read the updated terms and am authorized to accept them on behalf of ' + (org || 'the organization') + '.';
+    }
+    renderAgreementSection('license', els.agreementLicenseSection, els.agreementLicenseVersions, els.agreementLicenseSummary, els.agreementLicenseText, els.agreementLicenseSha);
+    renderAgreementSection('service', els.agreementServiceSection, els.agreementServiceVersions, els.agreementServiceSummary, els.agreementServiceText, els.agreementServiceSha);
+    if (els.btnAgreementLocaleEn) {
+      els.btnAgreementLocaleEn.classList.toggle('update-btn-primary', (state.agreementReviewLocale || 'en') === 'en');
+      els.btnAgreementLocaleEn.classList.toggle('update-btn-secondary', (state.agreementReviewLocale || 'en') !== 'en');
+    }
+    if (els.btnAgreementLocaleRu) {
+      els.btnAgreementLocaleRu.classList.toggle('update-btn-primary', state.agreementReviewLocale === 'ru');
+      els.btnAgreementLocaleRu.classList.toggle('update-btn-secondary', state.agreementReviewLocale !== 'ru');
+    }
+    syncAgreementsAcceptButton();
+  }
+
+  function agreementsAcceptReady() {
+    var gate = state.pendingAgreementsGate;
+    if (!gate) return false;
+    if (gate.licenseNeedsAcceptance === true && !(els.chkAcceptLicense && els.chkAcceptLicense.checked)) return false;
+    if (gate.serviceNeedsAcceptance === true && !(els.chkAcceptService && els.chkAcceptService.checked)) return false;
+    if (!(els.chkAcceptAuthority && els.chkAcceptAuthority.checked)) return false;
+    return true;
+  }
+
+  function syncAgreementsAcceptButton() {
+    if (!els.btnAgreementsAccept) return;
+    els.btnAgreementsAccept.disabled = !agreementsAcceptReady();
+  }
+
+  function resetAgreementCheckboxes() {
+    if (els.chkAcceptLicense) els.chkAcceptLicense.checked = false;
+    if (els.chkAcceptService) els.chkAcceptService.checked = false;
+    if (els.chkAcceptAuthority) els.chkAcceptAuthority.checked = false;
+    syncAgreementsAcceptButton();
+  }
+
+  function hideAgreementsModal() {
+    if (els.agreementsModal) els.agreementsModal.classList.add('hidden');
+  }
+
+  // Cancel leaves the installed version in place and does not open sudo.
+  function cancelAgreements() {
+    state.acceptedAgreementsLocale = null;
+    state.pendingAgreementsGate = null;
+    hideAgreementsModal();
+  }
+
+  function acceptAgreementsAndContinue() {
+    if (!agreementsAcceptReady()) return;
+    var stagedVersion = state.confirmedInstallVersion || '';
+    state.acceptedAgreementsLocale = state.agreementReviewLocale || 'en';
+    hideAgreementsModal();
+    showSudoModal(stagedVersion);
+  }
+
+  function setAgreementReviewLocale(locale) {
+    state.agreementReviewLocale = locale === 'ru' ? 'ru' : 'en';
+    renderAgreementModal();
+  }
+
+  function openAgreementsModal(status, stagedVersion) {
+    state.acceptedAgreementsLocale = null;
+    state.agreementReviewLocale = 'en';
+    state.pendingAgreementsGate = status.agreementsGate;
+    state.confirmedInstallVersion = stagedVersion || '';
+    resetAgreementCheckboxes();
+    if (els.agreementsLoadError) {
+      els.agreementsLoadError.textContent = '';
+      els.agreementsLoadError.classList.add('hidden');
+    }
+    loadAgreementDocuments(status.agreementsGate).then(function () {
+      renderAgreementModal();
+      if (!els.agreementsModal) return;
+      ensureUpdateDialogPortaled(els.agreementsModal);
+      els.agreementsModal.classList.remove('hidden');
+      if (els.btnAgreementsCancel) els.btnAgreementsCancel.focus();
+    }).catch(function () {
+      state.pendingAgreementsGate = null;
+      state.acceptedAgreementsLocale = null;
+      showStatus('error', 'Could not read the staged agreement text. The update was not started.');
+    });
+  }
+
+  function renderSudoAgreementsSummary(stagedVersion) {
+    var summary = document.getElementById('sudo-agreements-summary');
+    if (!summary) return;
+    var gate = state.updateData && state.updateData.agreementsGate;
+    if (!gate) {
+      summary.textContent = '';
+      summary.classList.add('hidden');
+      return;
+    }
+    if (state.acceptedAgreementsLocale) {
+      summary.textContent = 'Updated agreements accepted for v' + stagedVersion + ' — will be recorded upon successful migration';
+      summary.classList.remove('hidden');
+      return;
+    }
+    if (gate.needsAcceptance !== true) {
+      summary.textContent = 'Agreements already accepted in application';
+      summary.classList.remove('hidden');
+      return;
+    }
+    summary.textContent = '';
+    summary.classList.add('hidden');
   }
 
   function showSudoModal(stagedVersion) {
@@ -1066,6 +1274,7 @@
     if (errEl) errEl.classList.add('hidden');
     if (input) input.value = '';
     if (versionEl) versionEl.textContent = state.confirmedInstallVersion;
+    renderSudoAgreementsSummary(state.confirmedInstallVersion);
     var confirmBtn = document.getElementById('btn-sudo-confirm');
     var needsWarningAck = !!(state.updateData && state.updateData.precheck && state.updateData.precheck.status === 'warnings');
     if (needsWarningAck) {
@@ -1198,6 +1407,10 @@
         && els.chkAckWarnings && els.chkAckWarnings.checked) {
       startArgs.push('--ack-warnings');
     }
+    if (state.acceptedAgreementsLocale) {
+      startArgs.push('--accept-agreements', state.acceptedAgreementsLocale);
+      state.acceptedAgreementsLocale = null;
+    }
     var proc = cockpit.spawn(startArgs, {
       err: 'out'
     });
@@ -1284,6 +1497,12 @@
         return;
       }
 
+      if (status.agreementsGate && status.agreementsGate.needsAcceptance === true) {
+        openAgreementsModal(status, stagedVersion);
+        return;
+      }
+
+      state.acceptedAgreementsLocale = null;
       showSudoModal(stagedVersion);
     });
 
@@ -1486,6 +1705,28 @@
     els.releaseNotes = document.getElementById('release-notes');
     els.compatibilityWarning = document.getElementById('compatibility-warning');
     els.updatesGatedWarning = document.getElementById('updates-gated-warning');
+    els.agreementsPendingNotice = document.getElementById('agreements-pending-notice');
+    els.agreementsModal = document.getElementById('agreements-modal');
+    els.agreementsStagedVersion = document.getElementById('agreements-staged-version');
+    els.agreementsLoadError = document.getElementById('agreements-load-error');
+    els.agreementLicenseSection = document.getElementById('agreement-license-section');
+    els.agreementLicenseVersions = document.getElementById('agreement-license-versions');
+    els.agreementLicenseSummary = document.getElementById('agreement-license-summary');
+    els.agreementLicenseText = document.getElementById('agreement-license-text');
+    els.agreementLicenseSha = document.getElementById('agreement-license-sha');
+    els.agreementServiceSection = document.getElementById('agreement-service-section');
+    els.agreementServiceVersions = document.getElementById('agreement-service-versions');
+    els.agreementServiceSummary = document.getElementById('agreement-service-summary');
+    els.agreementServiceText = document.getElementById('agreement-service-text');
+    els.agreementServiceSha = document.getElementById('agreement-service-sha');
+    els.agreementAuthorityLabel = document.getElementById('agreement-authority-label');
+    els.chkAcceptLicense = document.getElementById('chk-accept-license');
+    els.chkAcceptService = document.getElementById('chk-accept-service');
+    els.chkAcceptAuthority = document.getElementById('chk-accept-authority');
+    els.btnAgreementsCancel = document.getElementById('btn-agreements-cancel');
+    els.btnAgreementsAccept = document.getElementById('btn-agreements-accept');
+    els.btnAgreementLocaleEn = document.getElementById('btn-agreement-locale-en');
+    els.btnAgreementLocaleRu = document.getElementById('btn-agreement-locale-ru');
     els.chkBeta = document.getElementById('chk-beta');
     els.betaModal = document.getElementById('beta-modal');
     els.btnBetaCancel = document.getElementById('btn-beta-cancel');
@@ -1552,6 +1793,28 @@
       });
     }
     ensureUpdateDialogPortaled(document.getElementById('sudo-modal'));
+    if (els.btnAgreementsCancel) {
+      els.btnAgreementsCancel.addEventListener('click', cancelAgreements);
+    }
+    if (els.btnAgreementsAccept) {
+      els.btnAgreementsAccept.addEventListener('click', acceptAgreementsAndContinue);
+    }
+    [els.chkAcceptLicense, els.chkAcceptService, els.chkAcceptAuthority].forEach(function (box) {
+      if (!box) return;
+      box.addEventListener('change', syncAgreementsAcceptButton);
+    });
+    if (els.btnAgreementLocaleEn) {
+      els.btnAgreementLocaleEn.addEventListener('click', function () { setAgreementReviewLocale('en'); });
+    }
+    if (els.btnAgreementLocaleRu) {
+      els.btnAgreementLocaleRu.addEventListener('click', function () { setAgreementReviewLocale('ru'); });
+    }
+    if (els.agreementsModal) {
+      var agreementsBackdrop = els.agreementsModal.querySelector('.update-sudo-backdrop');
+      if (agreementsBackdrop) {
+        agreementsBackdrop.addEventListener('click', cancelAgreements);
+      }
+    }
     if (els.btnBetaCancel) {
       els.btnBetaCancel.addEventListener('click', hideBetaModal);
     }
@@ -1570,6 +1833,10 @@
     }
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
+      if (els.agreementsModal && !els.agreementsModal.classList.contains('hidden')) {
+        cancelAgreements();
+        return;
+      }
       if (!els.betaModal || els.betaModal.classList.contains('hidden')) return;
       hideBetaModal();
     });

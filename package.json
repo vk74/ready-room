@@ -1,9 +1,15 @@
 {
   "name": "evi",
-  "version": "0.28.15",
+  "version": "0.28.16-beta",
   "installRepo": "vk74/ready-room",
   "updateCompatibility": {
     "minVersion": "0.28.10"
+  },
+  "agreements": {
+    "licenseVersion": "2.0",
+    "licenseSha256": "717dde4004280dadd6068b0fa0885e010003a3625ec594655ac6fd2097cad89d",
+    "serviceVersion": "1.0",
+    "serviceSha256": "c7e0092fbb2ceb49d2eb9f8a009c265b01abbe1c6d392845202a0adc628e09db"
   },
   "infrastructure": {
     "reverse-proxy": "docker.io/caddy:2.8-alpine",

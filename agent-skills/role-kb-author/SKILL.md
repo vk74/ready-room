@@ -3,7 +3,7 @@ name: role-kb-author
 description: >
   Knowledge Base author skill for evi. Covers node and article write operations
   for users/bots that already have author-level access on target KB trees.
-last_release: "0.28.13"
+last_release: "0.28.16"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -31,10 +31,13 @@ required_environment_variables:
 # role-kb-author
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Author-level KB write operations for nodes and articles.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Documented that kb.articles.deleteEverywhere uses write access, the same gate as canUpdate. capabilities.canDelete deletes the tree only and does not deny article delete.
 
 Changes in v0.28.13:
 - Auth and file helpers are role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
@@ -143,7 +146,7 @@ Included methods:
 - `kb.articles.related.add` -> `POST /api/kb/articles/:id/related`
 - `kb.articles.related.remove` -> `DELETE /api/kb/articles/:id/related/:targetArticleId`
 - `kb.articles.unlinkPlacement` -> `DELETE /api/kb/articles/:id/placements/:placementId`
-- `kb.articles.deleteEverywhere` -> `DELETE /api/kb/articles/:id`
+- `kb.articles.deleteEverywhere` -> `DELETE /api/kb/articles/:id`. Write access is the same gate as `canUpdate`. `capabilities.canDelete` deletes the tree only and does not deny this call.
 
 Content model note:
 

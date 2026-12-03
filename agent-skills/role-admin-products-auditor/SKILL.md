@@ -4,7 +4,7 @@ description: >
   Admin Products auditor skill for evi. Covers read-only product routes and
   read-only AdminApp.Products settings access for bots mapped to
   role.adminProducts.auditor.
-last_release: "0.28.13"
+last_release: "0.28.16"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,13 @@ required_environment_variables:
 # role-admin-products-auditor
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Auditor-scope Admin Products methods for external agents.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Corrected the v1.0.0 changelog line that still named the pre-0.24.6 admin products route prefix.
 
 Changes in v0.28.13:
 - Routes are under /api/admin/app/products and /api/admin/app/product-lines.
@@ -92,7 +95,7 @@ Changes in v1.1.0:
 
 Changes in v1.0.0:
 - Initial read-only Admin Products reader skill.
-- Added JWT contract and method list for /api/admin/products GET/read routes.
+- Added JWT contract and method list for the admin products GET/read routes. The live prefix is /api/admin/app/products.
 - Added script map and role-composition guidance for reader/editor/admin bundles.
 -->
 

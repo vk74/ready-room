@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "license": {
+    "version": "2.0",
+    "sha256": "717dde4004280dadd6068b0fa0885e010003a3625ec594655ac6fd2097cad89d",
+    "locales": {
+      "en": {
+        "file": "license/2.0/en.md",
+        "sha256": "717dde4004280dadd6068b0fa0885e010003a3625ec594655ac6fd2097cad89d",
+        "title": "Software License (Version 2.0)",
+        "changesSummary": "Initial Software License version 2.0."
+      },
+      "ru": {
+        "file": "license/2.0/ru.md",
+        "sha256": "35d00f7936be1bd094c5b24b46d9a3349bf82f4d6f6d92ccb29a8770ceb5f218",
+        "title": "Лицензия на программное обеспечение (Версия 2.0)",
+        "changesSummary": "Базовая редакция лицензии на программное обеспечение версии 2.0."
+      }
+    }
+  },
+  "service": {
+    "version": "1.0",
+    "sha256": "c7e0092fbb2ceb49d2eb9f8a009c265b01abbe1c6d392845202a0adc628e09db",
+    "locales": {
+      "en": {
+        "file": "service/1.0/en.md",
+        "sha256": "c7e0092fbb2ceb49d2eb9f8a009c265b01abbe1c6d392845202a0adc628e09db",
+        "title": "Service and Updates Agreement (Version 1.0)",
+        "changesSummary": "Initial Service and Updates Agreement version 1.0."
+      },
+      "ru": {
+        "file": "service/1.0/ru.md",
+        "sha256": "d7acb2c6de867a27188b01788f993c2de56983957a2a03255500f29f9069c87c",
+        "title": "Сервисное соглашение и подписка на обновления (Версия 1.0)",
+        "changesSummary": "Базовая редакция сервисного соглашения версии 1.0."
+      }
+    }
+  }
+}

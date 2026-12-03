@@ -1,10 +1,14 @@
 # evi API contract - KB author
 
 <!--
-version: 0.28.13
+version: 0.28.16
 Short description: Author-level KB write endpoint contract for role-kb-author.
 File: api-contract.md
-Last evi release: 0.28.13
+Last release: 0.28.16
+
+Changes in v0.28.16:
+- Documented DELETE /api/kb/articles/:id: write access is the same gate as canUpdate, success is KB-SUC-018, and denied write access is KB-ERR-403. canDelete deletes the tree only and does not gate article or node deletion.
+- Tree discovery no longer recommends scope=accessible. On a loaded lab that request exceeds the client timeout (MAX_TIME default 120 seconds, curl exit 28). Use GET /api/kb/library, then GET /api/kb/trees/:id. GET /api/kb/trees still defaults to the personal shelf. Export/import stay in role-kb-admin.
 
 Changes in v0.28.13:
 - Auth and file references point at role-basic.
@@ -640,7 +644,7 @@ No request body.
 
 ### `DELETE /api/kb/articles/:id` (`kb.articles.deleteEverywhere`)
 
-No request body.
+No request body. This call uses `CheckKbTreeWriteAccess`: `kb:trees:update:all`, the tree owner, or the tree-local update ACL. That is the same gate as `canUpdate`. `capabilities.canDelete` is `CheckKbTreeDeleteAccess` (`kb:trees:delete:all` or the tree owner) and deletes the tree only; `canDelete: false` does not deny article delete. The call is not limited to the article creator or to drafts. Success `KB-SUC-018` deletes the article and every placement. Denied write access is `KB-ERR-403`. `DELETE /api/kb/nodes/:id` uses the same write-access gate.
 
 ## Common error codes
 
@@ -667,5 +671,10 @@ This skill does not call:
 Tree discovery (evi 0.20.17+; `scope=accessible` in evi 0.23.11): before
 authoring in a tree, use `role-kb-reader` → `GET /api/kb/library` to find
 readable trees (`on_shelf`, `canExport`). `GET /api/kb/trees` defaults to the
-caller's personal shelf; pass `scope=accessible` for every readable tree
-without a shelf add. Export/import stay in `role-kb-admin`.
+caller's personal shelf. Do not pass `scope=accessible` for discovery.
+`scope=accessible` loads every node of every readable tree. On a large instance
+the body is about 860 KB, and on a loaded lab the request exceeds the client
+timeout (`MAX_TIME` default 120 seconds, curl exit 28) before a body arrives.
+List with `kb-library-list.sh`, then load one tree with `kb-trees-get.sh`
+(contract: `GET /api/kb/library`, then `GET /api/kb/trees/:id`). Export/import
+stay in `role-kb-admin`.
