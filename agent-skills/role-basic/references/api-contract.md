@@ -1,16 +1,21 @@
 # API contract — authentication, instance, settings, directory, dictionaries
 
 <!--
-version: 0.28.13
+version: 0.28.18
 Short description: Token exchange, permissions, about, public settings, item-selector search, and reference dictionaries for role-basic.
 File: api-contract.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Scope now includes Work and Knowledge Base change history. The contract lives in history.md. Chat and file rules for this release live in communications-and-attachments.md.
 
 Changes in v0.28.13:
 - Contract for the unified role-basic skill, including rate-limit retry metadata, self-key fields, about, public settings, organization and participant search, and dictionary reads.
 -->
 
-Reference for `role-basic`. JSON APIs use one envelope. Protected calls go through `scripts/role-request.sh`.
+Reference for `role-basic` auth, instance, settings, directory search, and dictionaries. JSON APIs use one envelope. Protected calls go through `scripts/role-request.sh`.
+
+Change history (`GET /api/work/history`, `GET /api/work/history/export`, `GET /api/kb/history`) is wrapped by `history-list.sh` and `history-export.sh`. Parameters, privacy, the raw export body, and error codes are in [history](history.md). This file does not repeat that contract. Entity chat and `/api/fs`, including `service_request_support` and the reconcile rule, are in [communications and attachments](communications-and-attachments.md).
 
 ## Envelope
 
@@ -204,4 +209,4 @@ The SQL returns every item of that dictionary, including inactive ones. Filter `
 
 ## Not wrapped here
 
-`POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/profile`, `GET /api/auth/notification-channels`, `GET /api/core/settings`, dictionary editor routes, and issuing or revoking API keys.
+`POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/profile`, `GET /api/auth/notification-channels`, `GET /api/core/settings`, dictionary editor routes, and issuing or revoking API keys. Service-request reconcile PATCH routes stay in `role-work-service-requests`. Knowledge Base writes stay in the KB skills. `history-list.sh` is the `role-basic` reader for `GET /api/kb/history`; it does not replace the rest of `role-kb-reader`.

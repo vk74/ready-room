@@ -1,0 +1,25 @@
+# version: 0.28.18
+# Ordered manifest of external skills. One directory name per line.
+# Blank lines and # comments are ignored. role-basic is listed; sync-lib.sh
+# does not vendor scripts back into it.
+# File: skills.list
+#
+# Changes in v0.28.18:
+# - Initial manifest of the fifteen external skills, read by sync-lib.sh,
+#   pack-skills.sh, and check-skills.sh.
+
+role-basic
+role-kb-reader
+role-kb-author
+role-kb-admin
+role-admin-products-auditor
+role-admin-products-editor
+role-admin-products-specialist
+role-admin-products-admin
+role-admin-services-auditor
+role-admin-services-admin
+role-work-service-requests
+role-work-manual-activities
+role-work-approvals
+role-work-acceptances
+role-work-admin

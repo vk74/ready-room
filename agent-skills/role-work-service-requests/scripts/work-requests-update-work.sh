@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.28.18
 # Destructive-safe PATCH of service-request work fields. Reads the current row, merges the caller's patch, and sends the full overwrite set.
 # File: work-requests-update-work.sh
+#
+# Changes in v0.28.18:
+# - Leave support_attachment_file_ids off the baseline so an ordinary PATCH preserves support files.
+# - Reject work_notes longer than 4000 characters and validate an optional support_attachment_file_ids array.
+# - Warn on camelCase supportAttachmentFileIds, and when support_attachment_file_ids replaces the whole set.
 #
 # Changes in v0.28.13:
 # - Preserve kb_article_id from the GET payload unless --kb-article sets or clears it.
@@ -24,13 +29,18 @@ Usage: work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <u
 
 patch.json is a JSON object of snake_case work fields merged over the current row:
   priority, status, pause_reason, assigned_group_id, assigned_user_id, work_notes,
-  kb_article_id, watch_list, estimated_minutes, actual_minutes.
+  kb_article_id, watch_list, estimated_minutes, actual_minutes, support_attachment_file_ids.
 Omitted assigned_group_id, assigned_user_id, work_notes, and kb_article_id are filled from the current request.
 Omitting kb_article_id from both the patch and --kb-article keeps the current article.
 --kb-article <uuid> sets kb_article_id. --kb-article none, or an empty value, sets kb_article_id to null.
 The flag wins over kb_article_id in the patch.
-Omitted watch_list, estimated_minutes, and actual_minutes stay omitted so the server keeps them.
+Omitted watch_list, estimated_minutes, actual_minutes, and support_attachment_file_ids stay omitted so the server keeps them.
 watch_list, when present, replaces the whole watcher set.
+support_attachment_file_ids, when present as an array, replaces the whole support attachment set.
+An empty array clears it. null leaves the set unchanged.
+Use work-requests-support-attachments-add.sh or work-requests-support-attachments-remove.sh
+to add or remove files without listing every remaining id.
+work_notes, when a string, must be at most 4000 characters.
 status paused requires pause_reason: awaiting_requester, awaiting_third_party, scheduled, or other.
 priority is 1..5. status: new, in_progress, paused, resolved, reopened, closed.
 EOF
@@ -88,6 +98,8 @@ fetch_request() {
 
 # GET detail returns the assigned group as data.group_id. The PATCH key is
 # assigned_group_id. Copy group_id into the baseline so an omitted group is kept.
+# support_attachment_file_ids is not part of the baseline. Omitting it preserves
+# the support files. A patch that includes the key replaces the set.
 request_work_baseline() {
   printf '%s' "$1" | jq -c '
     if .success != true or (.data | type) != "object" then
@@ -118,12 +130,13 @@ assert_work_payload() {
         else true end)
     and ((.assigned_group_id == null) or ((.assigned_group_id | type) == "string" and (.assigned_group_id | uuid)))
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
-    and ((.work_notes == null) or (.work_notes | type) == "string")
+    and ((.work_notes == null) or ((.work_notes | type) == "string" and (.work_notes | length) <= 4000))
     and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
     and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
     and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
-  ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, watch_list)"
+    and ((has("support_attachment_file_ids") | not) or .support_attachment_file_ids == null or ((.support_attachment_file_ids | type) == "array" and all(.support_attachment_file_ids[]; type == "string" and uuid)))
+  ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, work_notes at most 4000 characters, watch_list, support_attachment_file_ids)"
 }
 
 send_work() {
@@ -173,11 +186,14 @@ done
 
 require_jq
 jq -e 'type == "object"' "$PATCH_FILE" >/dev/null || die "patch must be a JSON object"
-if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedMinutes") or has("actualMinutes") or has("kbArticleId")' "$PATCH_FILE" >/dev/null; then
+if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedMinutes") or has("actualMinutes") or has("kbArticleId") or has("supportAttachmentFileIds")' "$PATCH_FILE" >/dev/null; then
   echo "work-requests-update-work: warning: work PATCH keys are snake_case. camelCase keys are ignored by the server." >&2
 fi
 if jq -e 'has("watch_list")' "$PATCH_FILE" >/dev/null; then
   echo "work-requests-update-work: warning: watch_list replaces the whole watcher set. Use work-requests-watchers-add.sh to add without dropping current watchers." >&2
+fi
+if jq -e 'has("support_attachment_file_ids")' "$PATCH_FILE" >/dev/null; then
+  echo "work-requests-update-work: warning: support_attachment_file_ids replaces the whole support attachment set. Use work-requests-support-attachments-add.sh or work-requests-support-attachments-remove.sh to add or remove without listing every remaining file." >&2
 fi
 if jq -e 'length == 0' "$PATCH_FILE" >/dev/null && [[ "$KB_MODE" == "keep" ]]; then
   echo "work-requests-update-work: warning: an empty patch still rewrites the current work fields and the server records an update." >&2

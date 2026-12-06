@@ -1,10 +1,18 @@
 # Communications and file attachments
 
 <!--
-version: 0.28.13
-Short description: Entity discussion channels and the shared file API for role-basic, including comm_message and file download.
+version: 0.28.18
+Short description: Entity discussion channels and the shared file API for role-basic, including comm_message, service_request_support, and file download.
 File: communications-and-attachments.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Service-request chat read and post follow can_view_*_chat and can_post_*_chat. role.work.auditor can read both channels and cannot post.
+- Chat playbook: read and paginate, mark read, post text or a reply with mentions, post an attachment, then react, pin, edit, and delete.
+- service_request_support (quota module AdminApp.Services), requester-attachment reconcile, 4096-byte sniff plus ZIP and OLE containers, and the two-tier rule for committed files.
+- Inline --body, --reply-to, --mention, and --has-attachments on chat-message-post.sh. chat-message-update.sh accepts --body and --mention. A payload file still works.
+- Chat read and post follow the flags on the service-request capabilities object.
+- Requester, support, manual-task, and acceptance reconcile rows name the add and remove helper scripts.
 
 Changes in v0.28.13:
 - Entity chat contract moved from role-communications.
@@ -54,12 +62,18 @@ Response JSON is snake_case. `data.pagination` stays camelCase. Timestamps are R
 
 `entity_type` is `service_request`. `channel_key` is `requester` or `internal`.
 
+Read and post follow the chat flags on the service-request `capabilities` object.
+
 | Channel | Read | Post |
 | --- | --- | --- |
-| `requester` | Requester, `requested_for`, watchers, request managers, and `service:requests:read:all` | Those same people, and only while status is not `closed`, `cancelled`, or `failed` |
-| `internal` | Callers who can manage the request | Those callers, including after the request is closed |
+| `requester` | `can_view_requester_chat` | `can_post_requester_chat` |
+| `internal` | `can_view_internal_chat` | `can_post_internal_chat` |
 
-The first post creates the conversation. A GET before that returns `conversation_id` null, `message_count` 0, and empty `messages`. `can_post` is still set.
+`can_post_requester_chat` is false when status is `closed`, `cancelled`, or `failed`. Status `resolved` still allows a requester-channel post. `can_post_internal_chat` is not cleared by those statuses: a caller who holds `work:requests:chat_internal:post:all`, or who is a support actor with `work:module:access`, can still post on `internal` after the request is closed.
+
+`role.work.auditor` holds `work:requests:chat_requester:read` and `work:requests:chat_internal:read`. An auditor can read both the `requester` channel and the `internal` channel. That role has neither post grant, so `can_post_requester_chat` and `can_post_internal_chat` stay false. An auditor cannot post in either channel.
+
+The first post creates the conversation. A GET before that returns `conversation_id` null, `message_count` 0, and empty `messages`. `can_post` on that payload is the capability above. Trust `data.can_post`.
 
 On `requester`, notifications go to the requester, `requested_for` when set, the watchers, and the assignee when set. On `internal`, they go to the assignee, or to the assigned group when nobody is assigned.
 
@@ -75,7 +89,7 @@ Script: `chat-channel-get.sh <entity_type> <entity_id> <channel_key> [--page N] 
 
 ## Messages
 
-`POST .../messages` — `chat-message-post.sh <entity_type> <entity_id> <channel_key> <payload.json>`.
+`POST .../messages` — `chat-message-post.sh <entity_type> <entity_id> <channel_key> <payload.json>`, or the same three arguments followed by `--body "<text>" [--reply-to <uuid>] [--mention <uuid>]... [--has-attachments]`. `--has-attachments` may be the only flag. A fourth argument that does not start with `--` is still a payload file.
 
 | Field | Rule |
 | --- | --- |
@@ -86,7 +100,7 @@ Script: `chat-channel-get.sh <entity_type> <entity_id> <channel_key> [--page N] 
 
 `201` `COM-SUC-002`. `kind` is `user`. `revision` starts at 1.
 
-`PATCH /api/communications/messages/:messageId` — `chat-message-update.sh <message_uuid> <payload.json>`. At least one of `body`, `mentionedUserIds`, `hasAttachments`. Omitted fields stay. `hasAttachments: false` does not delete stored files. Author only. `200` `COM-SUC-003`.
+`PATCH /api/communications/messages/:messageId` — `chat-message-update.sh <message_uuid> <payload.json>`, or `<message_uuid> --body "<text>" [--mention <uuid>]...`. The inline form sends `body` and/or `mentionedUserIds` only. Set `hasAttachments` with a payload file. At least one of `body`, `mentionedUserIds`, `hasAttachments`. Omitted fields stay. `hasAttachments: false` does not delete stored files. Author only. `200` `COM-SUC-003`.
 
 `DELETE /api/communications/messages/:messageId` — `chat-message-delete.sh`. Author only, and the channel must still accept posts. The row is soft-deleted, the pin and reactions are cleared, and stored `comm_message` files are deleted. `200` `COM-SUC-004`.
 
@@ -106,6 +120,50 @@ Attachment on a message: `file_id`, `original_filename`, `content_type`, `size_b
 
 Reaction group: `emoji`, `count`, `reacted_by_me`, `user_ids`.
 
+## Chat playbook
+
+Read the newest page, then an older page. Page 1 is newest. `messages` on that page is oldest-first.
+
+```bash
+bash scripts/chat-channel-get.sh service_request "$REQ" requester
+bash scripts/chat-channel-get.sh service_request "$REQ" requester --page 2
+```
+
+Mark the conversation read. `conversation_id` comes from the channel payload. Omit the message id to store the latest message.
+
+```bash
+bash scripts/chat-conversation-read.sh "$CONVERSATION_ID"
+bash scripts/chat-conversation-read.sh "$CONVERSATION_ID" "$LAST_MESSAGE_ID"
+```
+
+Post text, a reply, and a mention. The reply target must be a non-deleted message in this conversation.
+
+```bash
+bash scripts/chat-message-post.sh service_request "$REQ" requester \
+  --body "Please see the update." \
+  --reply-to "$MESSAGE_ID" \
+  --mention "$USER_ID"
+```
+
+Post a message that will carry a file, then upload. Keep `data.id` from `COM-SUC-002`. `--has-attachments` without `--body` matches the server rule that an empty body is valid when `hasAttachments` is true.
+
+```bash
+bash scripts/chat-message-post.sh service_request "$REQ" internal --has-attachments
+bash scripts/attachments-upload-flow.sh comm_message "$NEW_MESSAGE_ID" ./diagram.png
+```
+
+React, pin, edit, and delete. React is any reader. Pin and delete require a caller who can still post. Edit and delete are author-only. Delete soft-deletes the row and removes stored `comm_message` files.
+
+```bash
+bash scripts/chat-message-reaction-toggle.sh "$MESSAGE_ID" "eyes"
+bash scripts/chat-message-pin.sh "$MESSAGE_ID"
+bash scripts/chat-message-update.sh "$MESSAGE_ID" --body "Corrected text." --mention "$USER_ID"
+bash scripts/chat-message-unpin.sh "$MESSAGE_ID"
+bash scripts/chat-message-delete.sh "$MESSAGE_ID"
+```
+
+The same sequence works with a payload file in place of the inline flags. The internal channel uses `channel_key` `internal` and the internal capabilities above.
+
 ## comm_message files
 
 Message files use `/api/fs`, not a field on the message body. `entity_type` `comm_message` has been registered since `0.28.5`.
@@ -120,9 +178,31 @@ Message files use `/api/fs`, not a field on the message body. `entity_type` `com
 | Per message | 50 MiB total and 10 files |
 | Per user per day | 1 GiB |
 
-Upload sequence: post the message with `hasAttachments: true`, keep `data.id`, then `attachments-upload-flow.sh comm_message <message_uuid> <file_path>`.
+Upload sequence: post the message with `hasAttachments: true` (the `--has-attachments` flag or the payload field), keep `data.id`, then `attachments-upload-flow.sh comm_message <message_uuid> <file_path>`.
 
-Other parent types these scripts accept when the module has registered them: `kb_article`, `product`, `service_order`, `service_request`, `manual_task`, `acceptance`.
+`comm_message` is not a reconciled entity. Add and remove its files with these `/api/fs` scripts, including `fs-file-delete.sh`.
+
+## Parent zones
+
+These scripts accept a parent `entity_type` the module has registered. Upload and confirm happen here. Committed files on a reconciled zone are then attached or detached by that module's reconcile call so audit history and notifications run.
+
+| `entity_type` | Zone | Reconcile |
+| --- | --- | --- |
+| `service_request` | Requester-side files on a service request. Also readable by the assigned user or assigned-group member of a child approval, manual task, or acceptance | `role-work-service-requests` `work-requests-requester-attachments-add.sh` and `work-requests-requester-attachments-remove.sh` (`PATCH /api/work/requests/:id/requester-attachments`, body `attachmentFileIds`). `can_edit_requester_attachments` is false when status is `resolved`, `closed`, `cancelled`, or `failed`. An empty array clears. An omitted field is rejected |
+| `service_request_support` | Support-side files on the same request. Quota module `AdminApp.Services`. Readable by the requester as well: registered users hold `work:requests:attachments_support:read` | `role-work-service-requests` `work-requests-support-attachments-add.sh` and `work-requests-support-attachments-remove.sh` (`PATCH /api/work/requests/:id/work`, field `support_attachment_file_ids`). Omitted leaves the current files. A present array, including `[]`, replaces them. `can_edit_support_attachments` is false for `resolved`, `closed`, `cancelled`, and `failed` |
+| `manual_task` | Task files | `role-work-manual-activities` `work-manual-tasks-attachments-add.sh` and `work-manual-tasks-attachments-remove.sh` |
+| `acceptance` | Acceptance files | `role-work-acceptances` `work-acceptances-attachments-add.sh` and `work-acceptances-attachments-remove.sh` |
+| `kb_article` | Article files | `role-kb-author` `kb-articles-attachments-add.sh`. The article PUT field `attachment_file_ids` replaces the set when present and leaves files in place when omitted |
+| `comm_message` | Files on one chat message | No reconcile step. `fs-file-delete.sh` deletes the file |
+| `product`, `service_order` | Accepted when that module has registered the type | That module's skill |
+
+## Two-tier attachments
+
+`role-basic` handles upload-request, the storage PUT, confirm, list, and download for every zone above.
+
+For a reconciled entity (`service_request`, `service_request_support`, `manual_task`, `acceptance`, `kb_article`), both adding and removing a file that is already confirmed must go through the module skill's reconcile helper. Service requests use `work-requests-requester-attachments-add.sh`, `work-requests-requester-attachments-remove.sh`, `work-requests-support-attachments-add.sh`, and `work-requests-support-attachments-remove.sh`. Manual tasks use `work-manual-tasks-attachments-add.sh` and `work-manual-tasks-attachments-remove.sh`. Acceptances use `work-acceptances-attachments-add.sh` and `work-acceptances-attachments-remove.sh`. Build the next full set from the current `fs-files-list.sh` ids, then send that set. Do not drop an id you meant to keep.
+
+Use `fs-file-delete.sh` only to drop a pending or orphaned upload, or to delete a file on a non-reconciled entity (`comm_message`). Deleting a committed reconciled file with `fs-file-delete.sh` skips the audit-history row and the notification.
 
 ## File API
 
@@ -196,15 +276,16 @@ Script: `fs-file-delete.sh <file_id>`. Success `FILE-SUC-003`: `file_id`, `delet
 | `FILE-ERR-018` | Write denied |
 | `FILE-ERR-019` | Storage unavailable. Retry with backoff |
 | `FILE-ERR-020` | Database error |
+| `FILE-ERR-021` | Module byte quota exceeded. Service-request zones use `AdminApp.Services` |
 | `AUTH-ERR-001` | Missing auth context on `/api/fs` |
 | `VAL-ERR-001` | `file_id` is not a UUID |
 
-Confirm compares the stored Content-Type with the declared type and sniffs the first 512 bytes. Text-like types (`text/markdown`, `text/csv`, `text/plain`, `application/json`, `application/rtf`) match as a family. Declare a specific MIME type. `file --mime-type` may report `text/plain` for markdown.
+Confirm compares the stored Content-Type with the declared type. The backend reads up to 4096 bytes and runs the magic-byte decision on that prefix. When that decision does not match, it inspects a ZIP central directory (OOXML `.docx`, `.xlsx`, `.pptx`, and Visio `.vsdx`) or an OLE compound-file directory. That container inspection has been in place since `0.28.17`. Text-like types (`text/markdown`, `text/csv`, `text/plain`, `application/json`, `application/rtf`) match as a family. Declare a specific MIME type. `file --mime-type` may report `text/plain` for markdown.
 
 On `FILE-ERR-013`, run the PUT again, then confirm. On `FILE-ERR-005`, `006`, `007`, `009`, `010`, `014`, or `015`, change the file or the policy. Do not retry the same bytes.
 
-For a knowledge-base article, `attachment_file_ids` on the article PUT replaces the set. Omitting the field leaves stored files in place. Prefer `role-kb-author` `kb-articles-attachments-add.sh` when adding files. Inline images use `fileImage` nodes, not the standard `image` node.
+Inline images use `fileImage` nodes, not the standard `image` node.
 
 ## Not called
 
-Service-request parent routes, catalog routes, call routes, member-admin routes, and non-entity conversation routes. The KB article PUT stays in `role-kb-author`.
+This skill does not call service-request parent routes, catalog routes, call routes, member-admin routes, or non-entity conversation routes. Requester and support attachment reconcile stays in `role-work-service-requests`. The KB article PUT stays in `role-kb-author`.

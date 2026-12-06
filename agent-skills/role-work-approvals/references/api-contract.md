@@ -1,10 +1,14 @@
 # Work approvals API contract
 
 <!--
-version: 0.28.13
+version: 0.28.18
 Short description: Approval endpoint contract for role-work-approvals.
 File: api-contract.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Replace service-request permissions with work:approvals:* . update:all sets can_manage for role.work.admin.
+- Document data.capabilities, service_order and related_items redaction, parent files, and history.
 
 Changes in v0.28.13:
 - Point shared auth at role-basic.
@@ -39,15 +43,31 @@ Failure:
 
 List rows are `data.approvals`. Pagination keys are camelCase. Row fields are snake_case. Request bodies are camelCase. Do not copy `approval_notes` or `rejection_notes` back as those keys. Send `approvalNotes` and `rejectionNotes`.
 
-## Decision gate
+## Permissions and the decision gate
 
-`can_manage` is `canManageDecisionActivity`. It is true only when the caller is `assigned_user_id` or a member of `assigned_group_id`.
+`can_manage` is true for `work:approvals:update:all`, or for `work:approvals:update:own` when the caller is `assigned_user_id` or a member of `assigned_group_id`.
 
-`service:requests:read:all` lets a coordinator, practice manager, or auditor list and read every approval. `service:requests:update:all` does not set `can_manage`. Deciding an approval assigned to someone else returns `WORK_AP-ERR-002`.
+`role.work.admin` holds `work:approvals:update:all`. That grant sets `can_manage` true on every approval, including one assigned to someone else. This is the administrative decision override.
 
-Visibility without `service:requests:read:all` matches the other activity lists: assignee, assigned-group member, assigned-group owner, company head, or a relationship to the parent service request or service order.
+`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:approvals:update:all`. They stay read-only: `can_manage` is false unless the caller is also the assigned user or a member of the assigned group. `work:requests:work:update:all` does not set `can_manage`. Deciding in that case returns `WORK_AP-ERR-002`.
 
-Approvals have no `/api/fs` entity type. There is no attachment script.
+`work:approvals:read:all` (admin, coordinator, practice manager, auditor) lists and reads every approval. `role.users.registered` holds `read:own`, `update:own`, and `parent:read`.
+
+Visibility without `read:all`: assignee, assigned-group member, assigned-group owner, or a parent relationship. On a service request that is the parent assignee, fulfillment group or its owner, service owner, technical owner, dispatcher, or a member of a group linked to the service. On a service order that is the service owner, technical owner, dispatcher, or a member of a group linked to the service. Requester, beneficiary, watcher, and company head are not readers.
+
+Detail `data.capabilities`:
+
+| Flag | Rule |
+| --- | --- |
+| `can_manage` | `work:approvals:update:all`, or `update:own` plus assignee or assigned-group member |
+| `can_view_parent` | `work:approvals:parent:read`, or service support with `work:module:access` |
+| `can_view_related` | `work:approvals:related:read`, or service support with `work:module:access` |
+| `can_view_history` | `work:approvals:history:read`, `history:export`, or service support with `work:module:access` |
+| `can_export_history` | `work:approvals:history:export`, or service owner, technical owner, or dispatcher with `work:module:access` |
+
+`can_view_parent` false sets `service_order` to null. `can_view_related` false replaces `related_items` with `[]` and `related_items_total` with `0`. When the flag is true, related rows the caller cannot read are removed before the window.
+
+Approvals have no `/api/fs` entity type. There is no attachment script on this skill.
 
 ## Endpoints
 
@@ -59,13 +79,13 @@ Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `st
 
 `sortBy`: `created_at`, `approval_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`.
 
-Success `WORK_AP-SUC-001`.
+Success `WORK_AP-SUC-001`. List rows include `can_manage` and do not include `capabilities`.
 
 ### `GET /api/work/activities/approvals/:id`
 
-Script: `work-approvals-get.sh`. Optional `language`. Success `WORK_AP-SUC-002`. Missing id: `WORK_AP-ERR-001`.
+Script: `work-approvals-get.sh`. Optional `language`. Success `WORK_AP-SUC-002`. Missing or hidden id: `WORK_AP-ERR-001`.
 
-Detail adds `related_items`. When `parent_kind` is `service_order` or `service_request`, `service_order` is the stamped parent:
+Detail adds `capabilities`, `related_items`, and `related_items_total`. When `can_view_parent` is true and `parent_kind` is `service_order` or `service_request`, `service_order` is the stamped parent:
 
 | Field | Meaning |
 | --- | --- |
@@ -85,7 +105,7 @@ The approval row also includes `process_token_id`, `approval_notes`, `rejection_
 
 ### `PATCH /api/work/activities/approvals/:id`
 
-Script: `work-approvals-update.sh`. Allowed only when `can_manage` is true.
+Script: `work-approvals-update.sh`. Allowed when `can_manage` is true, including the `role.work.admin` override.
 
 ```json
 {"status": "complete", "outcome": "approved", "approvalNotes": "Matches the request."}
@@ -103,22 +123,37 @@ Success `WORK_AP-SUC-003`.
 
 A row whose status is already `complete` rejects every later PATCH with `WORK_AP-ERR-003` (409). Completion publishes `work.approval.completed`. A non-empty `process_token_id` on that event resumes the waiting process token.
 
+### Parent service-request files
+
+`role-basic` `fs-files-list.sh service_request <parent_request_id>` lists requester files on the parent request. A child approval assignee, or a member of that approval's assigned group, is a reader of those files. `role.users.registered` holds `work:requests:attachments_requester:read`. Download with `fs-file-get.sh <file_uuid>`. This skill does not write them.
+
+### History
+
+`role-basic` calls `GET /api/work/history` and `GET /api/work/history/export`.
+
+- `history-list.sh --entity-type approval --entity-id <approval_uuid>`
+- `history-export.sh --entity-type approval --entity-id <approval_uuid> --output <file>`
+
+Requires `can_view_history` or `can_export_history`. A hidden approval is `WORK_AP-ERR-001`. A visible approval with the flag false is `AZN-ERR-403`. List success is `WORK-SUC-006`.
+
 ## Error handling
 
 | Code | What to do |
 | --- | --- |
 | `AUT-ERR-401` | The wrapper re-authenticates once. If it persists, check `API_KEY` and `BASE_URL`. |
+| `AZN-ERR-403` | The row is visible but `can_view_history` or `can_export_history` is false. |
 | `REQ-ERR-001` | The body could not be bound. Send `Content-Type: application/json` and camelCase keys. |
 | `VAL-ERR-001` / `VAL-ERR-400` | A field is missing or not in the allowed set. A rejection note shorter than 10 characters is this case. |
 | `WORK_AP-ERR-001` | Approval id does not exist or is not visible. |
-| `WORK_AP-ERR-002` | `can_manage` is false. Update-all does not override this. |
+| `WORK_AP-ERR-002` | `can_manage` is false. Coordinator, practice manager, and auditor do not override this unless they are assigned. `role.work.admin` does. |
 | `WORK_AP-ERR-003` | The approval is already complete. Reload. Do not retry. |
 | `SYS-ERR-500` | Server failure. Retry once, then stop. |
 
 ## Non-goals
 
+- `POST /api/work/activities/approvals/delete` (that is `role-work-admin`)
 - Service-request work tab and discussion
 - Manual tasks and acceptances
-- Any `/api/fs` call for an approval
+- Any `/api/fs` call that uploads or reconciles files for an approval
 - Creating an approval
-- Deciding an approval assigned to another user or group
+- Deciding an approval when `can_manage` is false

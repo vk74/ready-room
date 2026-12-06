@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.28.18
 # Decide or update an acceptance when can_manage is true (PATCH /api/work/activities/acceptances/:id).
 # File: work-acceptances-update.sh
+#
+# Changes in v0.28.18:
+# - Usage notes that role.work.admin (work:acceptances:update:all) sets can_manage alongside the assigned user or an assigned-group member.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -26,7 +29,7 @@ attachmentFileIds, wbsCode, phase, workStream, plannedStartAt, plannedEndAt, sta
 Omit attachmentFileIds unless you intend to replace the attachment set.
 status: new, in_progress, complete. outcome: accepted, rejected.
 rejected requires rejectionNotes of at least 10 characters.
-The server allows the PATCH only when can_manage is true (the caller is the assigned user or a member of the assigned group).
+The server allows the PATCH only when can_manage is true (the assigned user, a member of the assigned group, or role.work.admin, whose work:acceptances:update:all grant is an admin decision override).
 EOF
   exit 1
 }

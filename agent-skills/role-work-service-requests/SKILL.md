@@ -1,12 +1,12 @@
 ---
 name: role-work-service-requests
 description: >
-  Lists, reads, updates, assigns, and cancels Work service requests for any
-  bot that can see them: requester or beneficiary, watcher, assigned engineer,
-  fulfillment group, support tier, service owner, technical owner, dispatcher,
-  practice manager, coordinator, or auditor. Use when working the request
-  queue, the work tab, watchers, escalation, or AdminApp.Practices settings.
-last_release: "0.28.13"
+  Lists, reads, updates, assigns, cancels, and reconciles attachments on Work
+  service requests for any bot that can see them. Use when working the request
+  queue, the work tab, watchers, escalation, requester or support files, request
+  chat, request history, the access probe, or the practice and Work settings
+  the account may read.
+last_release: "0.28.18"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +34,16 @@ required_environment_variables:
 # role-work-service-requests
 
 <!--
-version: 0.28.13
+version: 0.28.18
 Short description: Service-request operations for any Work bot persona.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Replace the old read-all and update-all role story with work:* gates, the four system roles, and per-service dynamic roles.
+- Act from data.capabilities. Document server redaction and the work_notes PATCH caveat.
+- Add the access probe and the requester and support attachment preserve scripts.
+- Point chat, both attachment zones, and history export at role-basic. Point bulk delete and Work settings writes at role-work-admin.
 
 Changes in v0.28.13:
 - Document kb_article_id on request rows and the work-tab PATCH, including --kb-article.
@@ -49,7 +55,7 @@ Changes in v0.28.3:
 - Directory search and the notifications inbox are role-basic scripts. Discussion is role-basic.
 -->
 
-Work service requests for any bot that can see a request. Read `can_manage` and `can_cancel` on the row before writing. This skill does not decide approvals or acceptances, and it does not execute manual tasks.
+Work service requests for any bot that can see a request. Read `data.capabilities` on `GET /api/work/requests/:id` before writing. The list row does not carry that object. This skill does not decide approvals or acceptances, and it does not execute manual tasks.
 
 Run the scripts that ship in this skill directory. Do not recreate them by writing their source back out. Install the skill by direct download or, once the pack bundle exists, by `base64 -d | tar xz`.
 
@@ -58,21 +64,26 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 - `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
 - Pick a user or a group with `role-basic` `scripts/core-search-users.sh` and `scripts/core-search-groups.sh`.
 - The in-app inbox is `role-basic`: `notifications-inbox-list.sh`, `notifications-inbox-get.sh`, `notifications-inbox-read.sh`, `notifications-inbox-unread.sh`, `notifications-inbox-read-all.sh`, `notifications-inbox-read-by-subject.sh`, `notifications-inbox-delete.sh`, and the mute scripts.
-- Discussion is `role-basic`. On a service request the channel keys are `requester` and `internal`. Read them with `chat-channel-get.sh service_request <request_uuid> requester` or `internal`.
-- Files are `role-basic` with `entity_type=service_request`. This skill does not upload or replace them. After the request exists, list files and leave the set unchanged.
+- Chat, file upload, file list, file download, and work-item history are `role-basic`. The playbooks below name the exact commands. This skill reconciles the two service-request file zones after the upload.
+- Bulk delete (`POST /api/work/requests/delete`) and writes of `Work.*` settings belong to `role-work-admin`. This skill only reads the settings sections the account may see.
+
+## Route gates
+
+Every route this skill calls requires `work:module:access`. List and detail also require `work:requests:read`. Finer actions are enforced inside the handler from `data.capabilities`, not from a second route permission.
+
+`work-access-get.sh` calls `GET /api/work/access` (`WORK-SUC-007`). It returns `has_service_support_role`, `has_assigned_requests`, `has_manual_tasks`, `has_approvals`, and `has_acceptances`. Those are membership facts. They do not grant permissions. `has_service_support_role` is a service owner, technical owner, dispatcher, support tier 1..3 member, or the owner of a group currently assigned on a service request or a manual task. The company head is not a membership fact.
 
 ## Who can see a request
 
-Without `service:requests:read:all`, a request is visible when the bot is any of:
+Without `work:requests:read:all`, list and detail include a request when the bot is any of:
 
 - the requester (`requester_user_id`) or the beneficiary (`requested_for_user_id`)
 - a watcher (`watch_list`)
 - the assigned user, a member of the assigned group, or the owner of that group
 - the service owner, technical owner, or dispatcher
 - a member of any group linked to the service
-- the company head (staff standard account with no manager)
 
-`service:requests:read:all` removes that filter. `role.service.coordinator`, `role.service.practiceManager`, and `role.service.auditor` hold it, so `scope=all` returns every request.
+`work:requests:read:all` removes that filter. The company head has no hidden read path. `company_head` in `escalation_targets` is only a person who may be added to `watch_list` when `allowed` is true.
 
 `scope` is a queue filter on top of visibility:
 
@@ -80,37 +91,76 @@ Without `service:requests:read:all`, a request is visible when the bot is any of
 | --- | --- |
 | `mine` | Requester, beneficiary, or watcher. Use this for a requester or beneficiary bot. |
 | `assigned` | `assigned_user_id` is the bot. |
-| `team` | `assigned_group_id` is one of the bot's groups. This is the assigned fulfillment group, not "every request on services I support". |
+| `team` | `assigned_group_id` is one of the bot's groups. This is the assigned fulfillment group, not every request on services the bot supports. |
 | `unassigned` | No assigned user. |
 | `all` | No extra queue filter. Default on the server. A support-tier member who is not in the assigned group still sees the service's requests here. |
 
-## Who can manage and who can cancel
+## System roles
 
-`can_manage` is true when any of these hold:
+`role.work.admin` holds all 66 `work:*` permissions, including `work:requests:cancel:all` and `work:requests:attachments_requester:update:all`. On an open request every capability can be true, including cancel and both attachment edits.
 
-- `service:requests:update:all` (coordinator and practice manager: true on every request)
-- the bot is the company head
-- the bot is the assigned user, a member of the assigned fulfillment group, or the owner of that group
-- the bot is the service owner, technical owner, or dispatcher
-- the bot is in a support tier 1, 2, or 3 group on that service
+`role.work.auditor` is read-only oversight across the queue: both chats read, history read and export, work notes, both attachment zones, related items, the process, and `Work.*` settings read (`work:settings:read:all`). That role does not include update, assign, post, `work:requests:cancel:all`, or delete.
 
-A requester, beneficiary, or watcher who holds none of those has `can_manage` false. The work-tab scripts then receive `WORK-ERR-002`.
+`role.work.servicePracticeManager` is the coordinator grant plus queue delete and `Work.*` settings read and update. Delete and settings writes are `role-work-admin`. This skill's read of settings is `work-practices-settings-get.sh`.
 
-`can_cancel` is true only when the bot is the requester or the beneficiary, and status is not `resolved`, `closed`, `cancelled`, or `failed`. Coordinator, practice manager, assignee, and auditor do not gain cancel from their roles. `work-requests-cancel.sh` is that POST. A non-party receives `WORK-ERR-002`. A party on a terminal status receives `VAL-ERR-400`.
+`role.work.serviceCoordinator` is cross-service operational management: work fields, notes, assign, escalate, support attachments, both chats (read and post), related items, process, and history read and export. That role does not include delete, settings, `work:requests:cancel:all`, or `work:requests:attachments_requester:update:all`.
 
-## Personas
+Every account also holds `role.users.registered`. Own-scope cancel and requester-attachment update still apply when that account is the requester or the beneficiary. Requester-chat post own also applies to a watcher. Read the capability flags on the row. Do not treat the role name as a denial of those own-scope flags.
 
-**Requester or beneficiary.** List with `--scope mine`. Cancel only when `can_cancel` is true. Discussion is the `requester` channel in `role-basic`. `service:requests:read:all` alone does not grant posting there. Do not PATCH `/work`.
+`role.users.registered` is the own-scope baseline: `work:requests:read:own`, `work:requests:cancel:own`, requester-attachment read and `update:own`, support-attachment read, requester chat read and `post:own`, and history read. Visibility is still the relationship list above. Own-scope does not show every request.
 
-**Assigned engineer, fulfillment group, support tier 1..3, dispatcher, technical owner, or service owner.** `can_manage` is true on the matching requests. Discussion uses both `requester` and `internal`. `internal` requires `can_manage` (`canManageRequest`) to read or post. Update the work tab with the scripts below. They GET the row first so omitted assignment and notes are not cleared.
+## Dynamic service roles
 
-**Coordinator (`role.service.coordinator`) and practice manager (`role.service.practiceManager`).** Both hold `service:requests:read:all` and `service:requests:update:all`. They see every request and `can_manage` is true on every request. Functional escalation assigns `data.escalation_targets.support_tier2.group_id` or `support_tier3.group_id` with `work-requests-assign.sh --group-id` when that target's `allowed` is true. Hierarchical escalation adds every `practice_manager.users[].user_id` and `company_head.user_id` with `work-requests-watchers-add.sh` when `allowed` is true. `practice_manager.user_id` is only the first member. A caller with `service:requests:update:all` is treated as `coordinator` by the hierarchical policy. `WORK-ERR-002` refuses a watcher the policy does not allow.
+`owner`, `technical_owner`, `dispatcher`, and `support_tier1` .. `support_tier3` apply to one service. On a request for that service, a support relationship (assignee, fulfillment-group member, assigned-group owner, owner, technical owner, dispatcher, or support tier 1..3) plus `work:module:access` sets the support capabilities: view and edit work and notes, assign, escalate, view both attachment zones, edit support attachments, both chats, related items, process, and history read. Export of history is additionally true for the service owner, technical owner, or dispatcher. Requester-attachment edit and cancel stay with the requester or beneficiary, or with `role.work.admin`.
 
-**Auditor (`role.service.auditor`).** Holds `service:requests:read:all` and not `service:requests:update:all`. Read every request. Do not PATCH, assign, change status, add watchers, or cancel. The auditor can read the `requester` channel and cannot post there. `internal` stays closed unless that same bot also has `can_manage`.
+A support relationship does not grant delete or settings writes.
+
+## Capabilities
+
+`GET /api/work/requests/:id` returns `data.capabilities`. Act on these flags. `can_manage` is still on the row. It is true for a support relationship or any of the five cross-queue work mutations (work update, work notes update, assign, escalate, support-attachment update, each `:all`). It is not a substitute for the flags below. The company head does not set `can_manage`.
+
+| Flag | When it is true |
+| --- | --- |
+| `can_cancel` | Status is not `resolved`, `closed`, `cancelled`, or `failed`, and the caller has `work:requests:cancel:all` or has `work:requests:cancel:own` and is the requester or beneficiary. |
+| `can_view_work` | Work read, work update `:all`, or a support relationship. |
+| `can_edit_work` | Status is not `closed`, `cancelled`, or `failed` (resolved stays editable), and the caller has work update `:all` or a support relationship. |
+| `can_view_work_notes` | Notes read, notes update `:all`, or a support relationship. |
+| `can_edit_work_notes` | Same open window as `can_edit_work`, and notes update `:all` or a support relationship. `work:requests:work_notes:update:own` does not set this flag. |
+| `can_assign` | Same open window, and assign `:all` or a support relationship. |
+| `can_escalate` | Same open window, and escalate `:all` or a support relationship. |
+| `can_view_requester_attachments` | Requester-attachment read, requester-attachment update `:all`, or a support relationship. |
+| `can_edit_requester_attachments` | Status is not `resolved`, `closed`, `cancelled`, or `failed`, and the caller has requester-attachment update `:all`, or has `update:own` and is the requester or beneficiary. |
+| `can_view_support_attachments` | Support-attachment read, support-attachment update `:all`, or a support relationship. The requester can read this zone. |
+| `can_edit_support_attachments` | Same closed window as requester attachments, and support-attachment update `:all` or a support relationship. |
+| `can_view_requester_chat` | Requester-chat read, requester-chat post `:all`, or a support relationship. |
+| `can_post_requester_chat` | Same open window as `can_edit_work`, and post `:all`, or post `:own` while the caller is requester, beneficiary, watcher, or support, or a support relationship. |
+| `can_view_internal_chat` | Internal-chat read, internal-chat post `:all`, or a support relationship. |
+| `can_post_internal_chat` | Internal-chat post `:all` or a support relationship. Stays open after the request is closed. |
+| `can_view_related_items` | Related read, or a support relationship. |
+| `can_view_process` | Process read, or a support relationship. |
+| `can_view_history` | History read, history export, or a support relationship. |
+| `can_export_history` | History export, or the caller is service owner, technical owner, or dispatcher and holds `work:module:access`. |
+
+## Server redaction
+
+When the matching flag is false, detail hides the field:
+
+- `can_view_work_notes` false: `work_notes` is null. The list applies the same rule per row.
+- `can_view_process` false: `process_instance` is omitted.
+- `can_view_related_items` false: `related_items` is `[]` and `related_items_total` is 0.
+- `can_escalate` false: `escalation_targets` is an empty object.
+
+The same `work_notes` redaction is applied to the response of `PATCH /work`, cancel, and the requester-attachment PATCH.
+
+Custom-role caveat on `PATCH /work`: a role can hold `can_edit_work` or `can_edit_support_attachments` without `can_view_work_notes`. The GET then shows `work_notes` as null. `work-requests-update-work.sh` and both support-attachment scripts copy that null into the body. Omitted and null are the same on this route: the server compares them with the stored notes. When stored notes are non-empty and `can_edit_work_notes` is false, the call is `WORK-ERR-002` and nothing is written. The script cannot preserve notes it was not allowed to read. Seeded coordinator, practice manager, admin, and support relationships can read notes, so they do not hit this.
 
 ## Work-tab safety
 
-`PATCH /api/work/requests/:id/work` replaces `kb_article_id` on every call (`kb_article_id = $15`). Omitting it stores null and clears the linked article. The same PATCH clears `assigned_group_id`, `assigned_user_id`, and `work_notes` when those keys are omitted. `work-requests-update-work.sh`, `work-requests-assign.sh`, `work-requests-status.sh`, and `work-requests-watchers-add.sh` GET the request and send the current values, including `kb_article_id`, for every overwrite field the command does not change.
+`PATCH /api/work/requests/:id/work` replaces `kb_article_id` on every call. Omitting it stores null and clears the linked article. The same PATCH clears `assigned_group_id`, `assigned_user_id`, and `work_notes` when those keys are omitted. `work_notes` longer than 4000 characters is `VAL-ERR-400`.
+
+`support_attachment_file_ids` is different. Omitting it, or sending null, leaves support files in place. An array, including `[]`, replaces the whole `service_request_support` set. The baseline inside `work-requests-update-work.sh`, `work-requests-assign.sh`, `work-requests-status.sh`, and `work-requests-watchers-add.sh` does not send that key.
+
+`work-requests-update-work.sh` warns when the patch contains `support_attachment_file_ids` and points at `work-requests-support-attachments-add.sh` and `work-requests-support-attachments-remove.sh`.
 
 The GET body names the assigned group `group_id`. The PATCH body names it `assigned_group_id`. The scripts copy `group_id` into `assigned_group_id`.
 
@@ -118,33 +168,93 @@ The GET body names the assigned group `group_id`. The PATCH body names it `assig
 
 `pause_reason` while `status` is `paused`: `awaiting_requester`, `awaiting_third_party`, `scheduled`, `other`.
 
-Read `AdminApp.Practices` with `work-practices-settings-get.sh` before escalating or closing: `escalation.practice_manager.policy`, `escalation.company_head.policy`, `priority.matrix`, `time_tracking.require_actual_on_close`.
+Closed, cancelled, and failed requests are not updated (`VAL-ERR-400`). Resolved requests still accept work-field edits. Attachment edits stop at `resolved` as well as the three terminal statuses.
+
+Read settings with `work-practices-settings-get.sh` before escalating or closing. `AdminApp.Practices` holds `escalation.practice_manager.policy`, `escalation.company_head.policy`, `priority.matrix`, and `time_tracking.require_actual_on_close` for any account with `settings:read:common`. `Work.Retention` and `Work.Fs.Quotas` are on the same response when the account has `work:settings:read:all` or `settings:read:common`. `Work.Visibility` is public and is not on this route.
+
+Functional escalation assigns `data.escalation_targets.support_tier2.group_id` or `support_tier3.group_id` with `work-requests-assign.sh --group-id` when `allowed` is true. Hierarchical escalation adds every `practice_manager.users[].user_id` and `company_head.user_id` with `work-requests-watchers-add.sh` when `allowed` is true. `practice_manager.user_id` is only the first member. A caller with `work:requests:work:update:all` or `work:requests:escalate:all` is treated as `coordinator` by the hierarchical policy. `WORK-ERR-002` refuses a watcher the policy does not allow.
 
 ## Knowledge-base article and dictionary answers
 
-`GET /api/work/requests` and `GET /api/work/requests/:id` include `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. Those four are response fields. The work PATCH accepts only `kb_article_id` (UUID string, `null`, or `""`, all of which store null when empty).
+`GET /api/work/requests` and `GET /api/work/requests/:id` include `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. The work PATCH accepts only `kb_article_id` (UUID string, `null`, or `""`, all of which store null when empty).
 
-`work-requests-update-work.sh` keeps the current `kb_article_id` unless the patch sets it or you pass `--kb-article <uuid>|none`. `none` and `""` send null. The other three work scripts always copy `kb_article_id` from the GET row.
+`work-requests-update-work.sh` keeps the current `kb_article_id` unless the patch sets it or you pass `--kb-article <uuid>|none`. `none` and `""` send null. The other work scripts always copy `kb_article_id` from the GET row.
 
-`data.answers` holds the stamped form. A custom field with `type: "reference"` is a dictionary answer:
+`data.answers` holds the stamped form. A custom field with `type: "reference"` is a dictionary answer: `bindingMode: "linked"` stores item UUID strings, and `bindingMode: "snapshot"` stores `id`, `code`, and `label`. Discover dictionaries with `role-basic` `scripts/reference-dictionaries-options.sh` and item UUIDs with `scripts/reference-dictionary-items.sh <dictionary_id>`.
 
-- `bindingMode: "linked"` and `multiple: false` stores one item UUID string. `multiple: true` stores an array of item UUID strings.
-- `bindingMode: "snapshot"` stores the selected item's `id`, `code`, and `label` (one object, or an array of those objects). A caller may submit a UUID string or an array of UUID strings; the server copies the label from the active dictionary item.
+## Chat on a service request
 
-Discover dictionaries with `role-basic` `scripts/reference-dictionaries-options.sh` (`GET /api/reference/dictionaries/options`) and item UUIDs with `scripts/reference-dictionary-items.sh <dictionary_id>` (`GET /api/reference/dictionaries/:id/items`).
+Check `can_view_requester_chat` and `can_post_requester_chat` for the `requester` channel. Posting while the work window is open is true for support, the coordinator, the practice manager, and admin, and for a requester, beneficiary, or watcher who holds post own. The auditor role grants read. It does not grant post. Read-all alone does not grant posting.
+
+Check `can_view_internal_chat` and `can_post_internal_chat` for the `internal` channel. Support, the coordinator, the practice manager, and admin can read and post. The auditor role grants read. The requester does not get this channel from own-scope. Internal posts stay allowed after the request is closed.
+
+```text
+role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester
+role-basic/scripts/chat-channel-get.sh service_request <request_uuid> internal
+role-basic/scripts/chat-message-post.sh service_request <request_uuid> requester <payload.json>
+role-basic/scripts/chat-message-post.sh service_request <request_uuid> internal <payload.json>
+role-basic/scripts/chat-conversation-read.sh <conversation_uuid> [<last_read_message_uuid>]
+```
+
+`conversation_id` is on the channel payload. Message files are a separate zone. Post with `hasAttachments: true`, keep `data.id`, then upload:
+
+```text
+role-basic/scripts/attachments-upload-flow.sh comm_message <message_uuid> <path>
+role-basic/scripts/fs-files-list.sh comm_message <message_uuid>
+role-basic/scripts/fs-file-get.sh <file_uuid>
+```
+
+## Two attachment zones
+
+Zone 1 is `service_request` (requester attachments). List and download with `role-basic`. Add and remove with this skill so the work route records history and notifications.
+
+```text
+role-basic/scripts/fs-files-list.sh service_request <request_uuid>
+role-basic/scripts/fs-file-get.sh <file_uuid>
+role-basic/scripts/attachments-upload-flow.sh service_request <request_uuid> <path>
+scripts/work-requests-requester-attachments-add.sh <request_uuid> <file_uuid> [<file_uuid>...]
+scripts/work-requests-requester-attachments-remove.sh <request_uuid> <file_uuid> [<file_uuid>...]
+```
+
+The PATCH body is camelCase `{"attachmentFileIds":[...]}`. The remove script sends `[]` when the last file is dropped. If none of the named ids are active, it exits non-zero and does not PATCH. Do not `DELETE /api/fs/:id` for this zone: that skips Work history and notifications.
+
+Zone 2 is `service_request_support` (support attachments). The requester can read this zone when `can_view_support_attachments` is true. Edit requires `can_edit_support_attachments`.
+
+```text
+role-basic/scripts/fs-files-list.sh service_request_support <request_uuid>
+role-basic/scripts/fs-file-get.sh <file_uuid>
+role-basic/scripts/attachments-upload-flow.sh service_request_support <request_uuid> <path>
+scripts/work-requests-support-attachments-add.sh <request_uuid> <file_uuid> [<file_uuid>...]
+scripts/work-requests-support-attachments-remove.sh <request_uuid> <file_uuid> [<file_uuid>...]
+```
+
+The support scripts copy the work baseline and send snake_case `support_attachment_file_ids`. The remove script allows `[]`. If none of the named ids are active, it exits non-zero and does not PATCH.
+
+## History and export
+
+Check `can_view_history` before the feed and `can_export_history` before the file. Both are `role-basic`:
+
+```text
+role-basic/scripts/history-list.sh --entity-type service_request --entity-id <request_uuid> [--include-children] [--category lifecycle|assignment|decision|attributes|attachments|children|all] [--actor-id <uuid>] [--limit N] [--before-at ISO --before-id <uuid>]
+role-basic/scripts/history-export.sh --entity-type service_request --entity-id <request_uuid> --output <file> [--format csv|json] [--include-children] [--category <cat>] [--actor-id <uuid>]
+```
+
+The history gate sets `can_view_internal_notes` from `can_view_work_notes`. When that flag is false, `work_notes` is removed from changes and from create or delete snapshots. An update whose only change was `work_notes` is dropped. A missing or hidden request is `WORK-ERR-001`. A visible request with the capability false is `AZN-ERR-403`.
 
 ## Scope
 
 | Script concern | Method and route |
 | --- | --- |
+| Module access probe | `GET /api/work/access` |
 | List requests | `GET /api/work/requests` |
 | Read one request | `GET /api/work/requests/:id` |
 | Update work fields | `PATCH /api/work/requests/:id/work` |
+| Requester attachments | `PATCH /api/work/requests/:id/requester-attachments` |
 | Cancel | `POST /api/work/requests/:id/cancel` |
 | Search services | `GET /api/work/services/search` |
-| Practices settings | `GET /api/core/settings` |
+| Practices and Work settings read | `GET /api/core/settings` |
 
-Explicitly out of this skill: creating a request, manual tasks, approvals, acceptances, discussion messages, attachment upload, and settings writes.
+Explicitly out of this skill: creating a request, manual tasks, approvals, acceptances, and settings writes. Bulk delete is `role-work-admin`.
 
 ## JWT contract
 
@@ -158,6 +268,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 ## Script map
 
+- `scripts/work-access-get.sh`
 - `scripts/work-requests-list.sh [--scope mine|assigned|team|unassigned|all] [--search "<text>"] [--status <status>]... [--urgency low|medium|high|critical]... [--service-id <uuid>] [--assignee all|me|unassigned|user] [--assigned-user-id <uuid>] [--assigned-group-id <uuid>] [--requester all|me|user] [--requester-user-id <uuid>] [--language english|russian] [--page N] [--items-per-page N] [--sort-by <key>] [--sort-desc [true|false]]`
 - `scripts/work-requests-get.sh <request_uuid> [--language english|russian]`
 - `scripts/work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <uuid>|none]`
@@ -165,6 +276,10 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 - `scripts/work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>] [--actual-minutes <N>] [--work-notes "<text>"]`
 - `scripts/work-requests-watchers-add.sh <request_uuid> <user_uuid> [<user_uuid>...]`
 - `scripts/work-requests-cancel.sh <request_uuid>`
+- `scripts/work-requests-requester-attachments-add.sh <request_uuid> <file_uuid> [<file_uuid>...]`
+- `scripts/work-requests-requester-attachments-remove.sh <request_uuid> <file_uuid> [<file_uuid>...]`
+- `scripts/work-requests-support-attachments-add.sh <request_uuid> <file_uuid> [<file_uuid>...]`
+- `scripts/work-requests-support-attachments-remove.sh <request_uuid> <file_uuid> [<file_uuid>...]`
 - `scripts/work-services-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/work-practices-settings-get.sh`
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.28.18
 # Decide or update an approval when can_manage is true (PATCH /api/work/activities/approvals/:id).
 # File: work-approvals-update.sh
+#
+# Changes in v0.28.18:
+# - Usage notes that role.work.admin (work:approvals:update:all) sets can_manage alongside the assigned user or an assigned-group member.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -26,7 +29,7 @@ status: new, in_progress, paused, complete.
 outcome: approved, rejected. complete requires outcome.
 pauseReason when paused: more_info_required, awaiting_additional_approver, awaiting_cab, deferred.
 rejected requires rejectionNotes of at least 10 characters.
-The server allows the PATCH only when can_manage is true (the caller is the assigned user or a member of the assigned group).
+The server allows the PATCH only when can_manage is true (the assigned user, a member of the assigned group, or role.work.admin, whose work:approvals:update:all grant is an admin decision override).
 EOF
   exit 1
 }

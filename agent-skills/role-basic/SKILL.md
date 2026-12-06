@@ -6,10 +6,12 @@ description: >
   settings, user/group/organization/participant search, reference dictionary
   lookups, the in-app notifications inbox and mutes, bot outbound webhook
   configuration (grok, hermes, custom), entity discussion channels, and file
-  attachments including comm_message and file download. Use at session start,
+  attachments including comm_message, service_request_support, and file
+  download, and unified change history for Work items and Knowledge Base
+  nodes. Use at session start,
   after AUT-ERR-401 or BOT_AUTH-ERR-401, when a webhook wake-up arrives, and
   before any other role skill.
-last_release: "0.28.13"
+last_release: "0.28.18"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -41,10 +43,16 @@ required_environment_variables:
 # role-basic
 
 <!--
-version: 0.28.13
-Short description: Baseline bot skill for auth, directory search, notifications, webhooks, discussions, and files.
+version: 0.28.18
+Short description: Baseline bot skill for auth, directory search, notifications, webhooks, discussions, files, and change history.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- history-list.sh and history-export.sh read Work and Knowledge Base change history. The export is Work-only.
+- Chat post and update accept inline --body, --mention, and (post only) --has-attachments. A payload file still works.
+- Attachment summary adds service_request_support and the reconcile rule for committed files.
+- Migration note names the former split auth, discussion, and file skills as this one skill.
 
 Changes in v0.28.13:
 - Unified role-auth, role-communications, and role-attachments into role-basic.
@@ -87,7 +95,7 @@ bash scripts/about-instance-get.sh
 
 `role-setup.sh` writes `${AGENT_HOME:-$HOME/.agent-skills}/role.env` mode `600`, including `RESOLVE` when it is set, then runs `role-auth.sh` unless `--no-verify` is passed.
 
-Migration from older packs: `evi.env` is now `role.env`, `evik_` is now `bkey_`, and `evi-auth` / `role-auth` / `role-communications` / `role-attachments` are this one skill. Delete a leftover `~/.agent-skills/cache/role-auth.json`; it was shared by every bot on the machine.
+Migration from older packs: `evi.env` is now `role.env`, `evik_` is now `bkey_`, and the former split auth, discussion, and file skills are this one skill. Delete a leftover `~/.agent-skills/cache/role-auth.json`; it was shared by every bot on the machine.
 
 ## Token cache
 
@@ -105,7 +113,7 @@ The wrapper retries curl exits `7`, `28`, `35`, `52`, and `56` up to three times
 
 `GET /api/auth/permissions` returns `PRM-SUC-001` and `data.permissions`, the RBAC keys for this principal (for example `settings:read:common`). That list is not module ACL.
 
-These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list.
+These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list. Work history is not in that set: listing needs `can_view_history`, and the audit file needs `can_export_history`.
 
 `GET /api/auth/profile` and `GET /api/auth/notification-channels` return `403` `PRF-ERR-403` for a bot. Do not call them. A bot reads its own API-key metadata with `GET /api/admin/org/bot/self/keys` (`AKEY-SUC-001`). Each key object uses `id`. There is no `key_id` field.
 
@@ -135,11 +143,35 @@ A wake-up POST is a pointer, not the inbox row. Load it with `notifications-inbo
 
 ## Discussions and files
 
-Entity chat is `/api/communications`. For a service request, `entity_type` is `service_request` and `channel_key` is `requester` (people involved in the request) or `internal` (people who manage the request). Message files use `entity_type` `comm_message` and the message UUID. That entity type has been accepted since `0.28.5`.
+Entity chat is `/api/communications`. For a service request, `entity_type` is `service_request` and `channel_key` is `requester` or `internal`. Read and post follow `can_view_requester_chat`, `can_post_requester_chat`, `can_view_internal_chat`, and `can_post_internal_chat`. `role.work.auditor` can read both channels and cannot post in either. The channel page field `can_post` is the live answer. Message files use `entity_type` `comm_message` and the message UUID. That entity type has been accepted since `0.28.5`.
 
-File routes are `/api/fs`. Parent entity types used with these scripts include `kb_article`, `product`, `service_order`, `service_request`, `manual_task`, `acceptance`, and `comm_message`. `fs-file-get.sh` calls `GET /api/fs/:file_id` (`FILE-SUC-004`). The presigned URL is `data.url` (`data.ttl_seconds`, metadata under `data.metadata`). `--output` downloads that URL and then prints the same JSON. The direct storage PUT and the download do not send the JWT.
+A payload file still works. Inline flags build the same JSON:
+
+```bash
+bash scripts/chat-message-post.sh service_request "$REQ" requester \
+  --body "Looking into this." --mention "$USER_ID"
+
+bash scripts/chat-message-post.sh service_request "$REQ" requester --has-attachments
+bash scripts/attachments-upload-flow.sh comm_message "$MSG_ID" ./note.pdf
+
+bash scripts/chat-message-update.sh "$MSG_ID" --body "Updated text."
+```
+
+File routes are `/api/fs`. Parent entity types used with these scripts include `kb_article`, `product`, `service_order`, `service_request`, `service_request_support`, `manual_task`, `acceptance`, and `comm_message`. `service_request` is the requester zone. `service_request_support` is the support zone (quota module `AdminApp.Services`); a requester can read it via `work:requests:attachments_support:read`.
+
+`role-basic` uploads, confirms, lists, and downloads. For a reconciled parent (`service_request`, `service_request_support`, `manual_task`, `acceptance`, `kb_article`), adding or removing a committed file goes through that module's reconcile helper (`*-attachments-add.sh` / `*-attachments-remove.sh`, or the service-request PATCH named in the communications reference). `fs-file-delete.sh` is for a pending upload, an orphan, or a non-reconciled parent such as `comm_message`.
+
+`fs-file-get.sh` calls `GET /api/fs/:file_id` (`FILE-SUC-004`). The presigned URL is `data.url` (`data.ttl_seconds`, metadata under `data.metadata`). `--output` downloads that URL and then prints the same JSON. The direct storage PUT and the download do not send the JWT.
 
 Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR-400`. User and organization search accept an empty `query` (first page). Group search still needs at least 2 characters. All four searches return `ISL-SUC-001`.
+
+## Change history
+
+`history-list.sh` reads one page. Work types `service_request`, `manual_task`, `approval`, and `acceptance` call `GET /api/work/history` (`WORK-SUC-006`). `--include-children` is only valid for `service_request`. Optional `--category`, `--actor-id`, `--limit` (1..100, default 30), and `--before-at` with `--before-id`.
+
+Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/history`. `kb_folder` requires `--tree-id`. `kb_tree` and `kb_article` reject it. `--include-children`, `--category`, and `--actor-id` are rejected for those types.
+
+`history-export.sh` writes a Work audit file from `GET /api/work/history/export` (`--format csv` or `json`, at most 5000 rows) through `role-request.sh -o`. It rejects `kb_*`. Query parameters, privacy, and recipes are in [history](references/history.md).
 
 ## Script map
 
@@ -170,8 +202,8 @@ Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR
 | `notifications-bot-update.sh` | `<bot_user_id> [--preset grok\|hermes\|custom] [--url URL] [--secret SECRET] [--clear-secret] [--webhook-enabled true\|false] [--in-app-enabled true\|false] [--self-owner]` |
 | `notifications-bot-test.sh` | `<bot_user_id> [--status IDEMPOTENCY_KEY] [--self-owner]` |
 | `chat-channel-get.sh` | `<entity_type> <entity_id> <channel_key> [--page N] [--items-per-page N]` |
-| `chat-message-post.sh` | `<entity_type> <entity_id> <channel_key> <payload.json>` |
-| `chat-message-update.sh` | `<message_uuid> <payload.json>` |
+| `chat-message-post.sh` | `<entity_type> <entity_id> <channel_key> <payload.json>` or `--body TEXT [--reply-to UUID] [--mention UUID]... [--has-attachments]` |
+| `chat-message-update.sh` | `<message_uuid> <payload.json>` or `--body TEXT [--mention UUID]...` |
 | `chat-message-delete.sh` | `<message_uuid>` |
 | `chat-message-reaction-toggle.sh` | `<message_uuid> <emoji>` |
 | `chat-message-pin.sh` | `<message_uuid>` |
@@ -184,6 +216,8 @@ Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR
 | `fs-file-delete.sh` | `<file_id>` |
 | `fs-file-get.sh` | `<file_id> [--output <file_path>]` |
 | `attachments-upload-flow.sh` | `<entity_type> <entity_id> <file_path> [--content-type MIME]` |
+| `history-list.sh` | `--entity-type TYPE --entity-id UUID [--tree-id UUID] [--include-children] [--category CAT] [--actor-id UUID] [--limit N] [--before-at ISO --before-id UUID]` |
+| `history-export.sh` | `--entity-type TYPE --entity-id UUID --output FILE [--format csv\|json] [--include-children] [--category CAT] [--actor-id UUID]` |
 
 ## Not called from here
 
@@ -194,3 +228,4 @@ Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR
 - [API contract](references/api-contract.md) — token, permissions, about, public settings, search, dictionaries
 - [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes
 - [Communications and attachments](references/communications-and-attachments.md) — entity chat and `/api/fs`
+- [Change history](references/history.md) — Work history, Work audit export, and Knowledge Base history

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.28.18
 # Add files to an acceptance without dropping the current attachment set.
 # File: work-acceptances-attachments-add.sh
+#
+# Changes in v0.28.18:
+# - Point the upload step at role-basic (attachments-upload-flow.sh acceptance).
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -20,7 +23,8 @@ usage() {
   cat >&2 <<'EOF'
 Usage: work-acceptances-attachments-add.sh <acceptance_uuid> <file_uuid> [<file_uuid>...]
 
-Each file_uuid must already be uploaded and confirmed via role-attachments
+Each file_uuid must already be uploaded and confirmed via role-basic
+(attachments-upload-flow.sh acceptance <acceptance_uuid> <file>)
 with entity_type=acceptance and entity_id=<acceptance_uuid>. This script does
 not upload. It loads the active file ids, appends the new ids, and PATCHes
 attachmentFileIds with the merged set. Order is preserved. Duplicates are

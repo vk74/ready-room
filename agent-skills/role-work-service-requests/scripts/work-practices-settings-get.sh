@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
-# Read standard settings the caller may see, including AdminApp.Practices when settings:read:common is held.
+# version: 0.28.18
+# Read standard settings the caller may see, including AdminApp.Practices and the standard Work sections.
 # File: work-practices-settings-get.sh
+#
+# Changes in v0.28.18:
+# - Document Work.Retention and Work.Fs.Quotas on this route, and that Work.Visibility is public.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -20,9 +23,17 @@ usage() {
   cat >&2 <<'EOF'
 Usage: work-practices-settings-get.sh
 
-Returns data.settings and data.defaults filtered to sections this account may read.
-AdminApp.Practices holds escalation.practice_manager.policy, escalation.company_head.policy,
+Returns data.settings and data.defaults for standard sections this account may read.
+Standard means not public and not confidential. Success code STG-SUC-002.
+AdminApp.Practices is included with settings:read:common. It holds
+escalation.practice_manager.policy, escalation.company_head.policy,
 priority.matrix, and time_tracking.require_actual_on_close.
+Work.Retention and Work.Fs.Quotas are standard. They are included when the
+account holds work:settings:read:all (role.work.auditor,
+role.work.servicePracticeManager, role.work.admin) or settings:read:common.
+The Work prefix is one section, so settings:read:common also returns the quota keys.
+Work.Visibility is public, so this route does not return it.
+This script does not update settings. Writes of Work.* settings belong to role-work-admin.
 EOF
   exit 1
 }

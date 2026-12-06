@@ -2,12 +2,13 @@
 name: role-kb-reader
 description: >
   Read-only Knowledge Base skill for evi. Uses JWT authentication from role-basic
-  and lists/reads KB trees and articles, searches, lists change history, adds or
-  removes personal article favorites, and navigates the personal shelf (library
-  with canExport, shelf add/remove/reorder, trees list with scope shelf or
-  accessible). Use when an agent needs KB read access or personal navigation
-  without writing article bodies or administering trees.
-last_release: "0.28.16"
+  and lists/reads KB trees and articles, searches, adds or removes personal
+  article favorites, and navigates the personal shelf (library with canExport,
+  shelf add/remove/reorder, trees list with scope shelf or accessible). KB
+  change history is role-basic (history-list.sh). Use when an agent needs KB
+  read access or personal navigation without writing article bodies or
+  administering trees.
+last_release: "0.28.18"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -35,10 +36,13 @@ required_environment_variables:
 # role-kb-reader
 
 <!--
-version: 0.28.16
-Short description: Read-only Knowledge Base methods plus personal shelf, favorites, and watch subscriptions.
+version: 0.28.18
+Short description: Read-only Knowledge Base methods plus personal shelf, favorites, and watch subscriptions. Change history is role-basic.
 File: SKILL.md
-Last release: 0.28.16
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Moved KB change-history reads (`GET /api/kb/history`) to `role-basic` (`history-list.sh --entity-type kb_tree|kb_folder|kb_article`).
 
 Changes in v0.28.16:
 - Documented that scope=accessible on a loaded lab exceeds the client timeout (MAX_TIME default 120 seconds, curl exit 28) before a body arrives. Discovery is the library list, then one tree.
@@ -97,13 +101,14 @@ Changes in v1.0.0:
 - Added role-composition guidance for reader/author/admin bundles.
 -->
 
-Read-only Knowledge Base access for external agents and bots. This skill covers listing and reading KB content, listing change history, and **personal navigation** helpers (KB Library shelf add/remove, shelf reorder, and article favorite add/remove). Shelf and favorites adjust only the caller's own panel — they do not mutate KB tree content, nodes, or articles.
+Read-only Knowledge Base access for external agents and bots. This skill covers listing and reading KB content and **personal navigation** helpers (KB Library shelf add/remove, shelf reorder, and article favorite add/remove). Shelf and favorites adjust only the caller's own panel — they do not mutate KB tree content, nodes, or articles. Change history is `role-basic` (see History).
 
 ## Role composition
 
 - For **KB reader** role: load `role-kb-reader`.
 - For **KB author** role: load `role-kb-reader` + `role-kb-author`.
 - For **KB admin** role: load `role-kb-reader` + `role-kb-author` + `role-kb-admin`.
+- KB change history (`GET /api/kb/history` for a tree, a folder subtree, or an article) is `role-basic`. Commands are in History below.
 
 ## Scope
 
@@ -119,7 +124,6 @@ Included methods:
 - `kb.subscriptions.add` -> `POST /api/kb/subscriptions`
 - `kb.subscriptions.remove` -> `DELETE /api/kb/subscriptions/:scopeType/:scopeId`
 - `kb.trees.reorder` -> `PUT /api/kb/trees/reorder` (caller **personal shelf** order)
-- `kb.history.list` -> `GET /api/kb/history` (tree / folder+tree / article scope; keyset pagination)
 - `kb.articleTypes.list` -> `GET /api/kb/article-types`
 - `kb.articles.listPublished` -> `GET /api/kb/articles` (`q`, `tree_id`)
 - `kb.articles.get` -> `GET /api/kb/articles/:id`
@@ -141,33 +145,6 @@ Shelf, library, and one tree:
 Non-active trees (`draft`, `hidden`, `archived`) are hidden from read-only callers. The caller still receives them when they are the tree owner, have `kb:trees:read:all` or `kb:trees:update:all`, or hold the tree-local `update` (author) ACL. That gate applies to shelf, accessible, `tree_id`, and `GET /api/kb/trees/:id`.
 
 `kb.library.removeFromShelf` returns `KB-SUC-025` and does not delete the tree. If that call leaves the personal shelf empty, the next `kb.library.list` or `kb.trees.list` (shelf scope) puts the system HELP KB tree back on the shelf when the caller can read it. Seeing that tree again after a successful remove is this reseed.
-
-History access (`CheckKbTreeHistoryReadAccess`):
-
-- Allowed: `kb:trees:read:all` (auditor), tree owner, tree-local update ACL, or `kb:trees:update:all`.
-- Denied: read-ACL-only readers. The handler maps that denial to `KB-ERR-001` (404, existence hidden). `KB-ERR-403` is the module-level gate when the caller cannot view KB at all.
-- Success is `KB-SUC-019`. `data` is `{events, next_cursor, has_more}`.
-- Each event is `KBHistoryEventDTO`. There is no flat `created_at`, `actor_user_id`, `tree_id`, `node_id`, `article_id`, or `language_code` on the row. Use the names below.
-
-| JSON field | Meaning |
-| --- | --- |
-| `id` | Event UUID |
-| `event_type` | Event type string |
-| `operation` | `create`, `update`, `delete`, or another stored operation |
-| `subject_kind` | `tree`, `folder`, or `article` |
-| `subject_short_id` | Short-id snapshot; omitted when empty |
-| `subject_title` | Title snapshot; omitted when empty |
-| `subject_article_id` | Article UUID when `subject_kind` is `article` |
-| `occurred_at` | Event time |
-| `actor` | `{user_id, username, account_type}` plus optional `first_name`, `last_name`, `display_name` |
-| `content_version_after` | From event meta; omitted when the event did not bump content |
-| `event_subtype` | From event meta; omitted when absent |
-| `previous_audience`, `new_audience` | From event meta; omitted when absent |
-| `is_import` | Present and `true` only when meta recorded an import |
-| `previous_status`, `new_status` | From `changes.status` from/to |
-| `subject_translations` | Map of language code to the live title; omitted when empty |
-
-`tree_id`, `folder_id`, and `article_id` are query parameters that choose the feed, not fields of each event.
 
 `kb.articles.get` (`GET /api/kb/articles/:id`, `KB-SUC-009`) includes `tree_id`, `short_id`, and `translations.<lang>.title` next to `translations.<lang>.content`. A PUT may omit `title`; the GET still returns it.
 
@@ -218,6 +195,15 @@ Explicitly excluded:
 
 - KB content writes: tree/node/article create/update/delete (author/admin skills)
 - Tree governance: create/import/export/delete/change-owner/ACL (`role-kb-admin`)
+- Change history: `GET /api/kb/history` (`role-basic`, `scripts/history-list.sh`, `references/history.md`)
+
+## History
+
+`GET /api/kb/history` is owned by `role-basic`. Contract: `role-basic/references/history.md`. Script: `role-basic/scripts/history-list.sh`.
+
+- Tree history: `role-basic/scripts/history-list.sh --entity-type kb_tree --entity-id <tree_uuid> [--limit N] [--before-at ISO --before-id UUID]`
+- Folder subtree history: `role-basic/scripts/history-list.sh --entity-type kb_folder --tree-id <tree_uuid> --entity-id <folder_uuid> [--limit N] [--before-at ISO --before-id UUID]`
+- Article history: `role-basic/scripts/history-list.sh --entity-type kb_article --entity-id <article_uuid> [--limit N] [--before-at ISO --before-id UUID]`
 
 ## JWT contract
 
@@ -250,9 +236,6 @@ If a protected call returns `AUT-ERR-401`, `role-request.sh` re-authenticates on
 - `scripts/kb-subscriptions-list.sh`
 - `scripts/kb-subscriptions-add.sh <tree|folder|article> <scope_id>`
 - `scripts/kb-subscriptions-remove.sh <tree|folder|article> <scope_id>`
-- `scripts/kb-history-list.sh --tree-id <uuid> [--folder-id <uuid>]`
-- `scripts/kb-history-list.sh --article-id <uuid>`
-- `scripts/kb-history-list.sh` also accepts `[--limit N] [--before-at ISO] [--before-id UUID]` on either form
 - `scripts/kb-trees-reorder.sh <payload.json>`
 - `scripts/kb-article-types-list.sh`
 - `scripts/kb-articles-list-published.sh`
@@ -276,9 +259,6 @@ bash scripts/kb-subscriptions-list.sh
 bash scripts/kb-subscriptions-add.sh tree "e1b10000-0000-4000-8000-000000000001"
 bash scripts/kb-subscriptions-remove.sh tree "e1b10000-0000-4000-8000-000000000001"
 bash scripts/kb-trees-reorder.sh ./payloads/reorder-shelf.json
-bash scripts/kb-history-list.sh --tree-id "e1b10000-0000-4000-8000-000000000001"
-bash scripts/kb-history-list.sh --tree-id "e1b10000-0000-4000-8000-000000000001" --folder-id "f0lder00-0000-4000-8000-000000000001"
-bash scripts/kb-history-list.sh --article-id "b7de7d69-7e16-4f45-a389-8e7f45e4587e" --limit 30
 bash scripts/kb-articles-list-published.sh --query "backup"
 bash scripts/kb-articles-get.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e"
 bash scripts/kb-articles-related-get.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e"

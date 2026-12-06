@@ -1,10 +1,13 @@
 # evi API contract - KB reader
 
 <!--
-version: 0.28.16
+version: 0.28.18
 Short description: Read-only Knowledge Base endpoint contract for role-kb-reader.
 File: api-contract.md
-Last release: 0.28.16
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Moved KB change-history reads (`GET /api/kb/history`) to `role-basic` (`references/history.md`, `history-list.sh --entity-type kb_tree|kb_folder|kb_article`).
 
 Changes in v0.28.16:
 - Documented that capabilities.canDelete deletes the tree only. Article and node deletion follow write access, the same gate as canUpdate.
@@ -335,86 +338,24 @@ Failure:
 
 ### `GET /api/kb/history`
 
-- Purpose: paginated change-history feed (newest first) for one tree, folder subtree, or article
-- Success code: `KB-SUC-019`
-- Query params (exactly one scope):
-  - `tree_id` — whole-tree scope
-  - `folder_id` + `tree_id` — folder subtree (`folder_path_ids` containment)
-  - `article_id` — article scope (tree is resolved server-side)
-  - `limit` (optional): default 30, max 100
-  - `before_at` + `before_id` (optional, together): keyset cursor from `next_cursor`
-- Missing / empty scope tree id → `VAL-ERR-001`
-- Invalid uuid query values → `VAL-ERR-001`
-- Access (`CheckKbTreeHistoryReadAccess` in `kb_history.go`):
-  - Allowed: `kb:trees:read:all` (auditor), owner, tree-local update ACL, or `kb:trees:update:all`
-  - Denied: read-ACL-only readers. The handler maps denial to `KB-ERR-001` (404, existence hidden). `KB-ERR-403` is the module-level gate when the caller cannot view KB at all.
-- `data` shape:
+Delegated to `role-basic`. Contract: `role-basic/references/history.md`. Script: `role-basic/scripts/history-list.sh`.
 
-```json
-{
-  "events": [
-    {
-      "id": "event-uuid",
-      "event_type": "kb.article.updated",
-      "operation": "update",
-      "subject_kind": "article",
-      "subject_short_id": "kba-0000001",
-      "subject_title": "Runbook",
-      "subject_article_id": "article-uuid",
-      "occurred_at": "2026-01-01T00:00:00Z",
-      "actor": {
-        "user_id": "user-uuid",
-        "username": "alice",
-        "account_type": "standard",
-        "first_name": "Alice",
-        "last_name": "Ng",
-        "display_name": null
-      },
-      "content_version_after": 4,
-      "event_subtype": "content",
-      "previous_audience": "custom",
-      "new_audience": "registered",
-      "is_import": true,
-      "previous_status": "draft",
-      "new_status": "published",
-      "subject_translations": { "english": "Runbook" }
-    }
-  ],
-  "next_cursor": { "at": "2026-01-01T00:00:00Z", "id": "event-uuid" },
-  "has_more": true
-}
-```
-
-Fields on each event (`KBHistoryEventDTO`). Omitted keys are absent, not null, except inside `actor` where profile names are null when that profile has none.
-
-| JSON field | Meaning |
-| --- | --- |
-| `id` | Event UUID |
-| `event_type` | Event type string |
-| `operation` | Stored operation (`create`, `update`, `delete`, …) |
-| `subject_kind` | `tree`, `folder`, or `article` |
-| `subject_short_id` | Short-id snapshot |
-| `subject_title` | Title snapshot |
-| `subject_article_id` | Article UUID when the subject is an article |
-| `occurred_at` | Event time. There is no `created_at` on the event |
-| `actor` | `user_id`, `username`, `account_type`, and optional `first_name`, `last_name`, `display_name`. There is no flat `actor_user_id` |
-| `content_version_after` | From meta; omitted when the event did not bump content |
-| `event_subtype` | From meta |
-| `previous_audience`, `new_audience` | From meta |
-| `is_import` | Present and `true` only when meta `import` is true |
-| `previous_status`, `new_status` | From `changes.status` from/to |
-| `subject_translations` | Language code → live title |
-
-`tree_id`, `folder_id`, and `article_id` select the feed. They are not columns of the event object. There is no `node_id`, `article_short_id`, or `language_code` field; the short id is `subject_short_id`, and language codes are the keys of `subject_translations`.
+- Tree: `role-basic/scripts/history-list.sh --entity-type kb_tree --entity-id <tree_uuid> [--limit N] [--before-at ISO --before-id UUID]`
+- Folder subtree: `role-basic/scripts/history-list.sh --entity-type kb_folder --tree-id <tree_uuid> --entity-id <folder_uuid> [--limit N] [--before-at ISO --before-id UUID]`
+- Article: `role-basic/scripts/history-list.sh --entity-type kb_article --entity-id <article_uuid> [--limit N] [--before-at ISO --before-id UUID]`
 
 ## Common reader-relevant error codes
 
 - `AUT-ERR-401`: missing/invalid/expired JWT (retry after re-auth)
-- `KB-ERR-001`: KB item not found or hidden by access policy (including history denial)
+- `KB-ERR-001`: KB item not found or hidden by access policy
 - `KB-ERR-403`: caller has no KB module access (`RequireKbModuleAccess`)
-- `VAL-ERR-001`: invalid query/params (bad uuid, missing history scope tree, invalid trees `scope`)
+- `VAL-ERR-001`: invalid query/params (bad uuid, invalid trees `scope`)
 - `SYS-ERR-500`: internal error
 
 ## Non-goals for this skill
+
+Delegated to `role-basic`:
+
+- `GET /api/kb/history` — `role-basic/references/history.md`, `role-basic/scripts/history-list.sh`
 
 `role-kb-reader` does not create/import/export trees or manage tree ACL (`role-kb-admin`), and does not write article bodies (`role-kb-author`). Shelf add/remove/reorder and personal favorites are navigation only — they do not change KB content.

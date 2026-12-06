@@ -1,11 +1,12 @@
 ---
 name: role-work-approvals
 description: >
-  Lists, inspects, and decides Work approvals for the bot that is the assigned
-  approver or a member of the assigned group. Use when reading the service-order
-  snapshot and recording approved or rejected, including a pause for more
-  information. Holding update-all does not grant the decision.
-last_release: "0.28.13"
+  Lists, inspects, and decides Work approvals. Use when reading the parent
+  service-request files and the service-order snapshot, recording approved or
+  rejected, or reading and exporting approval history. role.work.admin
+  (work:approvals:update:all) may decide any approval. A coordinator, practice
+  manager, or auditor may decide one only when assigned to it.
+last_release: "0.28.18"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +34,15 @@ required_environment_variables:
 # role-work-approvals
 
 <!--
-version: 0.28.13
-Short description: Approval list, detail with order snapshot, and assignee-only decision.
+version: 0.28.18
+Short description: Approval list, parent snapshot, admin decision override, and history.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.28.18
+
+Changes in v0.28.18:
+- Visibility and can_manage follow work:approvals:* . work:approvals:update:all sets can_manage.
+- Document data.capabilities, parent service-request files, and history export.
+- Point bulk delete at role-work-admin.
 
 Changes in v0.28.13:
 - Point auth at role-basic. Approvals still have no file entity type.
@@ -45,29 +51,71 @@ Changes in v0.28.3:
 - Initial skill: list, get, and update for approvals, with the assignee-only decision gate.
 -->
 
-Work approvals (`approval`) for any bot that can see the row. Decide only when `can_manage` is true. That flag is the assignee-or-group gate. A completed approval is locked.
+Work approvals (`approval`) for any bot that can see the row. Decide only when `can_manage` is true. `role.work.admin` gets that flag on every approval. Coordinator, practice manager, and auditor do not, unless they are the assigned user or a member of the assigned group. A completed approval is locked.
 
 Run the scripts that ship in this skill directory. Do not recreate them by writing their source back out. Install the skill by direct download or, once the pack bundle exists, by `base64 -d | tar xz`.
 
 ## Role composition
 
 - `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
-- Approvals have no `/api/fs` entity type. Do not upload files for an approval.
+- Approvals have no `/api/fs` entity type. Do not upload files for an approval. Read the parent service request's files with `role-basic`.
+- History list and export are `role-basic`.
 - The parent request's discussion and work tab are other skills. This skill does not call them.
+- Bulk delete (`POST /api/work/activities/approvals/delete`) is `role-work-admin`.
+
+## Permissions and roles
+
+`0.28.18` uses `work:approvals:*`.
+
+| Role | Approval grants that matter here |
+| --- | --- |
+| `role.work.admin` | Every `work:approvals:*` grant, including `update:all` |
+| `role.work.serviceCoordinator` | `read:all`, `parent:read`, `related:read`, history read and export. No `update:all` and no `update:own` from this role |
+| `role.work.servicePracticeManager` | The coordinator grants, plus `delete:all`. No decision override |
+| `role.work.auditor` | `read:all`, `parent:read`, `related:read`, history read and export. No update grant |
+| `role.users.registered` | `read:own`, `update:own`, `parent:read`, history read |
+
+`work:requests:work:update:all` does not decide an approval. Company head is not a read or manage bypass.
 
 ## Visibility and the decision gate
 
-Without `service:requests:read:all`, an approval is visible on the same parent-and-assignee predicate as other activities: assignee, assigned-group member, assigned-group owner, company head, or a relationship to the parent service request or service order.
+`work:approvals:read:all` (admin, coordinator, practice manager, auditor) lists and reads every approval.
 
-`service:requests:read:all` (coordinator, practice manager, auditor) lists and reads every approval.
+Without that grant, an approval is visible when the bot is the assignee, a member of the assigned group, or the owner of that group, or when the parent admits the bot. On a service request: parent assignee, fulfillment-group member, owner of that group, service owner, technical owner, dispatcher, or a member of a group linked to the service. On a service order: service owner, technical owner, dispatcher, or a member of a group linked to the service. The requester, the beneficiary, and a watcher are not readers.
 
-`can_manage` is `canManageDecisionActivity`. It is true only when the bot itself is `assigned_user_id` or a member of `assigned_group_id`. `service:requests:update:all` does not set it. A coordinator or practice manager can read an approval assigned to someone else and cannot decide it. That PATCH returns `WORK_AP-ERR-002`.
+`can_manage` is true when the bot holds `work:approvals:update:all`, or holds `work:approvals:update:own` and is `assigned_user_id` or a member of `assigned_group_id`.
+
+`role.work.admin` holds `work:approvals:update:all`, so `can_manage` is true on every approval. That is the administrative decision override: an admin may approve or reject a row assigned to someone else.
+
+`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:approvals:update:all`. Their `can_manage` stays false unless the bot is also the assigned user or a member of the assigned group (`update:own` comes from `role.users.registered`). A PATCH in that read-only case returns `WORK_AP-ERR-002`.
 
 `scope=team` means the approval's assigned group is one of the bot's groups.
 
+## data.capabilities
+
+`GET /api/work/activities/approvals/:id` returns `data.capabilities` and mirrors `can_manage` onto `data.can_manage`. List rows carry `can_manage` only. The five flags:
+
+| Flag | When it is true |
+| --- | --- |
+| `can_manage` | `work:approvals:update:all`, or `update:own` and the bot is the assignee or an assigned-group member |
+| `can_view_parent` | `work:approvals:parent:read`, or service support with `work:module:access` |
+| `can_view_related` | `work:approvals:related:read`, or service support with `work:module:access` |
+| `can_view_history` | History read, history export, or service support with `work:module:access` |
+| `can_export_history` | `work:approvals:history:export`, or the bot is the service owner, technical owner, or dispatcher and holds `work:module:access` |
+
+`can_view_parent` false sets `service_order` to null. `can_view_related` false clears `related_items` to `[]` and `related_items_total` to `0`. When related items are returned, rows the bot cannot read are dropped before the 30-item window.
+
 ## What the detail contains
 
-`GET /api/work/activities/approvals/:id` adds `related_items` and, when the parent is a service order or a service request, `service_order`. That stamp is the order or request the bot is approving: number, title, description, service, form and form version, urgency, impact, quantity, watch list, requester, beneficiary, `answers`, `definition`, and `created_at`. Read it before deciding. It is not writable from this skill.
+When `can_view_parent` is true and the parent is a service order or a service request, `service_order` is the stamp the bot is approving: number, title, description, service, form and form version, urgency, impact, quantity, watch list, requester, beneficiary, `answers`, `definition`, and `created_at`. Read it before deciding. It is not writable from this skill.
+
+## Parent service-request files
+
+An approval has no files of its own. The assignee, or a member of the assigned group, of an approval whose parent is a service request can read that request's requester files. `role.users.registered` holds `work:requests:attachments_requester:read`, which is the grant that read uses.
+
+`role-basic/scripts/fs-files-list.sh service_request <parent_request_id>`
+
+Download one file with `role-basic/scripts/fs-file-get.sh <file_uuid>`. This skill does not upload or reconcile those files.
 
 ## Status
 
@@ -82,6 +130,15 @@ Request JSON is camelCase (`approvalNotes`, `rejectionNotes`, `pauseReason`). Re
 `rejected` requires `rejectionNotes` of at least 10 characters. Completing as `approved` clears `rejection_notes`. Completing as `rejected` clears `approval_notes`.
 
 Schedule keys: `description`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
+
+## History
+
+Read history only when `can_view_history` is true. Export only when `can_export_history` is true.
+
+- `role-basic/scripts/history-list.sh --entity-type approval --entity-id <approval_uuid>`
+- `role-basic/scripts/history-export.sh --entity-type approval --entity-id <approval_uuid> --output <file>`
+
+A hidden approval returns `WORK_AP-ERR-001`. A visible approval with the flag false returns `AZN-ERR-403`.
 
 ## Completion lock
 
@@ -117,3 +174,4 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 - [API contract](references/api-contract.md)
 - [role-basic](../role-basic/SKILL.md)
+- [role-work-admin](../role-work-admin/SKILL.md) for bulk delete
