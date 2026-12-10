@@ -5,7 +5,7 @@ description: >
   (service_request, user, and bot), owner assignment, catalog binding, and
   AdminApp.Services, AdminApp.Forms, and AdminApp.Practices settings for bots
   mapped to role.adminServices.admin.
-last_release: "0.29.7"
+last_release: "0.29.9"
 compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,14 @@ required_environment_variables:
 # role-admin-services-admin
 
 <!--
-version: 0.29.7
+version: 0.29.9
 Short description: Design-time admin skill for catalog services, work-item forms, and AdminApp service settings.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.9
+
+Changes in v0.29.9:
+- A second user or bot form returns ADM_FRM-ERR-009 with meta.reason singleton_form_already_exists and meta.kind.
+- Form delete is refused while bound to a catalog service (ADM_FRM-ERR-002) or referenced by runtime records (ADM_FRM-ERR-008). An unbound, unreferenced delete removes dictionary links, catalog translations, and versions. Discarding the only draft of an unpublished form returns ADM_FRM-ERR-010. A blank or overlong name is ADM_FRM-ERR-011; a concurrent lock or deadlock is ADM_FRM-ERR-012.
 
 Changes in v0.29.7:
 - Catalog binding no longer sends or filters a publication state. Visibility is a bound service, an active form version, and the service status.
@@ -171,8 +175,8 @@ Registered kinds the server can seed (`IsKindImplemented`):
 | --- | --- | --- | --- | --- |
 | `service_request` | `frozen` | false | true | Catalog binding. Do not send `regionId`. |
 | `organization` | `forward_active` | true | false | Required core field `org_name`. Bound to one region. `regionId` is a regions-dictionary item UUID. Omit it to take the first free region. |
-| `user` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = user` and `region_id` null. `admin-forms-create.sh` drops `regionId`. A second user form returns `ADM_FRM-ERR-002` with `meta.reason` `singleton_form_already_exists`. |
-| `bot` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = bot` and `region_id` null. Core fields `username`, `display_name`, `accountable_user_id`, `description`. `admin-forms-create.sh` drops `regionId`. A second bot form returns `ADM_FRM-ERR-002` with `meta.reason` `singleton_form_already_exists`. |
+| `user` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = user` and `region_id` null. `admin-forms-create.sh` drops `regionId`. A second user form returns `ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`. |
+| `bot` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = bot` and `region_id` null. Core fields `username`, `display_name`, `accountable_user_id`, `description`. `admin-forms-create.sh` drops `regionId`. A second bot form returns `ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`. |
 
 `incident`, `problem`, and `change` are accepted by the list filter. They are not registered kinds, so create returns `ADM_FRM-ERR-004` with `meta.reason` `work_item_kind_not_implemented`.
 
@@ -202,9 +206,9 @@ Catalog update is an authoritative write:
 
 `admin-forms-catalog-update.sh` prints that warning on every call.
 
-A form delete is refused while the form is bound to a service, or while a request still references one of its versions. Unbind first.
+A form delete is refused while the form is bound to a catalog service (`ADM_FRM-ERR-002`) or while existing runtime records reference one of its versions (`ADM_FRM-ERR-008`). Unbind first, or wait until those records are gone. Deleting an unbound, unreferenced form removes its dictionary links, catalog translations, and versions automatically.
 
-Publish and discard act on a draft version. A published version is frozen.
+Publish and discard act on a draft version. A published version is frozen. Discarding the only draft of an unpublished form is refused (`ADM_FRM-ERR-010`).
 
 ## Destructive operations
 

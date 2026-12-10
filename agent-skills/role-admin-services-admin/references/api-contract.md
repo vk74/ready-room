@@ -1,10 +1,15 @@
 # API contract — role-admin-services-admin
 
 <!--
-version: 0.29.7
+version: 0.29.9
 Short description: Endpoint contract for role-admin-services-admin (design-time services, forms, AdminApp settings).
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.9
+
+Changes in v0.29.9:
+- A second user or bot form returns 409 ADM_FRM-ERR-009 (meta.reason singleton_form_already_exists, meta.kind). A blank or longer-than-250-character name returns 400 ADM_FRM-ERR-011 (meta.reason name_blank or name_too_long) on create and update.
+- Delete bound to a catalog service is 409 ADM_FRM-ERR-002 (meta.reason bound_to_catalog_service, meta.serviceName when available). Versions referenced by runtime records are 409 ADM_FRM-ERR-008 (meta.reason referenced_by_records, meta.counts and meta.totalCount, or meta.blocker on a concurrent foreign-key conflict). A concurrent lock or deadlock is 409 ADM_FRM-ERR-012 (meta.reason form_locked). An unbound, unreferenced delete removes dictionary links, catalog translations, and versions in one transaction.
+- Discard of a missing version is 404 ADM_FRM-ERR-001. A published version is 409 ADM_FRM-ERR-003. The only draft of an unpublished form is 409 ADM_FRM-ERR-010 (meta.reason cannot_discard_only_version).
 
 Changes in v0.29.7:
 - Form list and detail no longer carry a catalog publication state. Visibility is a bound service, an active form version, and the service status.
@@ -391,7 +396,7 @@ Implemented kinds:
 | `user` | `forward_active` | false | false |
 | `bot` | `forward_active` | false | false |
 
-`organization` requires core field `org_name`. Omit `regionId` and the server binds the first free region. `user` and `bot` are singletons with `region_id` null. `bot` core fields are `username`, `display_name`, `accountable_user_id`, and `description`. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user` or `bot`. A second user form or a second bot form returns `ADM_FRM-ERR-002` `singleton_form_already_exists`.
+`organization` requires core field `org_name`. Omit `regionId` and the server binds the first free region. `user` and `bot` are singletons with `region_id` null. `bot` core fields are `username`, `display_name`, `accountable_user_id`, and `description`. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user` or `bot`. A second user form or a second bot form returns `409 ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`.
 
 `regionId` on a kind that does not require a region returns `VAL-ERR-001` with `meta.reason` `region_requires_organization_kind`. No free region: `ADM_FRM-ERR-007` with `meta.reason` `no_free_regions`. A region already bound to a form: `ADM_FRM-ERR-007` with `region_already_bound`. Unknown region: `VAL-ERR-001` `region_not_found`. A kind the server cannot seed, including `incident`, `problem`, and `change`: `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
 
@@ -409,7 +414,7 @@ On a saved service request, a linked answer is a UUID string or an array of UUID
 
 Success `ADM_FRM-SUC-003`. `data` is the form detail.
 
-`name` is 1–250 characters.
+`name` is 1–250 characters. A blank `name`, or a `name` longer than 250 characters, returns `400 ADM_FRM-ERR-011` with `meta.reason` `name_blank` or `name_too_long`.
 
 ### `PUT /api/admin/app/forms/<form_uuid>`
 
@@ -420,7 +425,7 @@ Success `ADM_FRM-SUC-003`. `data` is the form detail.
 }
 ```
 
-Omitted `name` or `regionId` is left unchanged (`COALESCE`). `regionId` is a regions-dictionary item UUID. It is rejected on a form whose kind does not require a region (`service_request`, `user`, `bot`) with `region_requires_organization_kind`. A region already bound to another form: `ADM_FRM-ERR-007` `region_already_bound`.
+Omitted `name` or `regionId` is left unchanged (`COALESCE`). A blank `name`, or a `name` longer than 250 characters, returns `400 ADM_FRM-ERR-011` with `meta.reason` `name_blank` or `name_too_long`. `regionId` is a regions-dictionary item UUID. It is rejected on a form whose kind does not require a region (`service_request`, `user`, `bot`) with `region_requires_organization_kind`. A region already bound to another form: `ADM_FRM-ERR-007` `region_already_bound`.
 
 Identity `status` is not writable.
 
@@ -458,7 +463,7 @@ To unbind, send `serviceId: null` and the translations you want to keep. Omittin
 
 Success `ADM_FRM-SUC-005`: `data` is `{ "id", "name" }`.
 
-A form bound to a service: `ADM_FRM-ERR-002` with `meta.reason` `bound_to_catalog_service`. A form whose version is still referenced by a request: `ADM_FRM-ERR-002` without that reason. Unbind, or wait until those requests are gone, before deleting.
+Bound to a catalog service: `409 ADM_FRM-ERR-002` with `meta.reason` `bound_to_catalog_service` and `meta.serviceName` when a service name is available. Versions referenced by existing runtime records (`service_orders`, `service_requests`, `organizations`, `users`, `bots`): `409 ADM_FRM-ERR-008` with `meta.reason` `referenced_by_records` and `meta.counts` / `meta.totalCount`, or `meta.blocker` on a concurrent foreign-key conflict. A concurrent lock or deadlock: `409 ADM_FRM-ERR-012` with `meta.reason` `form_locked`. For an unbound, unreferenced form, cleanup removes dictionary links, catalog translations, and versions automatically in one transaction.
 
 ### `POST /api/admin/app/forms/<form_uuid>/draft`
 
@@ -495,7 +500,7 @@ No body. Deletes a draft version.
 
 Success `ADM_FRM-SUC-009`: `data.form_id` and `data.versions`.
 
-A published version: `ADM_FRM-ERR-003`.
+Missing version: `404 ADM_FRM-ERR-001`. A published version: `409 ADM_FRM-ERR-003`. The only draft version of an unpublished form: `409 ADM_FRM-ERR-010` with `meta.reason` `cannot_discard_only_version`.
 
 ## Settings
 
