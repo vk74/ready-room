@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.12
-# Purpose: Phase 5/5 of an application update: restart db, start services, verify health, prune replaced images, and finalize the update. Takes APP_HOME as $1.
+# Version: 0.29.7
+# Purpose: Phase 5/5 of an application update: restart db, start services, verify health, enqueue a bot agent-skills notification when due, prune replaced images, and finalize the update. Takes APP_HOME as $1.
 # File: update-5-start-and-verify.sh
+#
+# Changes in v0.29.7:
+# - After a healthy start, enqueue system.notify-bots-skills-updated when the
+#   previous version is older than package.json agentSkills.lastUpdatedVersion.
+#   A missing snapshot, an empty skills version, or a failed insert does not
+#   fail the upgrade.
 #
 # Changes in v0.28.12:
 # - verify_health requires the seven application services. pgAdmin is reported and does not fail the update when it is stopped.
@@ -318,6 +324,82 @@ finalize_updates_json() {
   fi
 }
 
+# Read a string from package.json. field is a dotted jq path.
+# jq is preferred. Without jq, only "version" and "agentSkills.lastUpdatedVersion"
+# are read, via grep/sed, matching the finalize_updates_json fallback style.
+read_package_json_field() {
+  local file="$1"
+  local field="$2"
+  local value=""
+  if [[ ! -f "$file" ]]; then
+    printf ''
+    return 0
+  fi
+  if command -v jq >/dev/null 2>&1; then
+    value=$(jq -r --arg f "$field" 'getpath($f | split(".")) // ""' "$file" 2>/dev/null || printf '')
+    if [[ "$value" == "null" ]]; then
+      value=""
+    fi
+    printf '%s' "$value"
+    return 0
+  fi
+  if [[ "$field" == "version" ]]; then
+    value=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$file" 2>/dev/null | head -1 | sed 's/.*:[[:space:]]*"\([^"]*\)".*/\1/' || true)
+    printf '%s' "$value"
+    return 0
+  fi
+  if [[ "$field" == "agentSkills.lastUpdatedVersion" ]]; then
+    value=$(grep -o '"lastUpdatedVersion"[[:space:]]*:[[:space:]]*"[^"]*"' "$file" 2>/dev/null | head -1 | sed 's/.*:[[:space:]]*"\([^"]*\)".*/\1/' || true)
+    printf '%s' "$value"
+    return 0
+  fi
+  printf ''
+  return 0
+}
+
+# Enqueue a worker job when this upgrade crosses agentSkills.lastUpdatedVersion.
+# Runs only after verify_health. Never fails an already-healthy upgrade.
+enqueue_bot_skills_update_notification() {
+  local skills_ver=""
+  skills_ver=$(read_package_json_field "${APP_HOME}/package.json" "agentSkills.lastUpdatedVersion")
+  if [[ -z "$skills_ver" ]]; then
+    log_tee " agent skills notification skipped (agentSkills.lastUpdatedVersion is empty)"
+    return 0
+  fi
+
+  if [[ -z "${SNAPSHOT_PKG_PATH:-}" || ! -f "$SNAPSHOT_PKG_PATH" ]]; then
+    log_tee " ${SYM_WARN} pre-update package.json snapshot is missing; bot skills notification skipped"
+    return 0
+  fi
+
+  local old_version=""
+  old_version=$(read_package_json_field "$SNAPSHOT_PKG_PATH" "version")
+  if [[ -z "$old_version" ]]; then
+    log_tee " ${SYM_WARN} previous version is empty; bot skills notification skipped"
+    return 0
+  fi
+
+  # compare_versions: 0 equal, 1 old > skills, 2 old < skills.
+  local cmp_rc=0
+  compare_versions "$old_version" "$skills_ver" || cmp_rc=$?
+  if [[ "$cmp_rc" -ne 2 ]]; then
+    return 0
+  fi
+
+  local db_name=""
+  db_name="$(get_postgres_db_name)"
+  if podman exec -i db psql -v ON_ERROR_STOP=1 -U postgres -d "$db_name" <<'SQL'
+INSERT INTO app.worker_jobs (job_type, payload)
+VALUES ('system.notify-bots-skills-updated', jsonb_build_object('run_id', gen_random_uuid()::text));
+SQL
+  then
+    log_tee " ${SYM_OK} enqueued bot agent-skills update notification (skills updated in v${skills_ver})"
+  else
+    log_tee " ${SYM_WARN} could not enqueue bot agent-skills update notification (non-fatal)"
+  fi
+  return 0
+}
+
 # --- Remove staging directory ---
 cleanup_staging() {
   if [[ -d "$UPDATE_VERSION_DIR" ]]; then
@@ -333,6 +415,9 @@ set +e
 restart_db || exit 1
 start_services
 verify_health || exit 1
+
+# Notify bots only after the new stack is healthy, and before the snapshot is removed.
+enqueue_bot_skills_update_notification
 
 # Load replaced image refs before deleting the list, then drop the snapshot.
 # The dump is discarded only after a fully healthy new stack.

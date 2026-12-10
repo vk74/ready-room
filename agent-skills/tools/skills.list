@@ -1,14 +1,19 @@
-# version: 0.28.18
+# version: 0.29.7
 # Ordered manifest of external skills. One directory name per line.
 # Blank lines and # comments are ignored. role-basic is listed; sync-lib.sh
 # does not vendor scripts back into it.
 # File: skills.list
+#
+# Changes in v0.29.7:
+# - Registered the five role-admin-org-* skills. The manifest now lists 20 skills.
+# - Registered role-chats. The manifest now lists 21 skills.
 #
 # Changes in v0.28.18:
 # - Initial manifest of the fifteen external skills, read by sync-lib.sh,
 #   pack-skills.sh, and check-skills.sh.
 
 role-basic
+role-chats
 role-kb-reader
 role-kb-author
 role-kb-admin
@@ -23,3 +28,8 @@ role-work-manual-activities
 role-work-approvals
 role-work-acceptances
 role-work-admin
+role-admin-org-users
+role-admin-org-groups
+role-admin-org-organizations
+role-admin-org-api-keys
+role-admin-org-admin

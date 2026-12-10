@@ -1,9 +1,12 @@
 {
   "name": "evi",
-  "version": "0.29.6-beta",
+  "version": "0.29.7-beta",
   "installRepo": "vk74/ready-room",
   "updateCompatibility": {
     "minVersion": "0.29.1"
+  },
+  "agentSkills": {
+    "lastUpdatedVersion": "0.29.7-beta"
   },
   "agreements": {
     "licenseVersion": "2.0",

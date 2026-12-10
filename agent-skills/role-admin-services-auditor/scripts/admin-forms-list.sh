@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.7
 # List work-item forms with optional pagination, search, kind, and catalog filters.
 # File: admin-forms-list.sh
+#
+# Changes in v0.29.7:
+# - Drop the catalog publication-state filter. Derived --status and --catalog-binding remain.
 #
 # Changes in v0.28.18:
 # - Accept --kind bot. The server kindFilter allow-list keeps user and bot.
@@ -26,11 +29,10 @@ Usage: admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"]
        [--status draft|active]
        [--kind service_request|incident|problem|change|organization|user|bot]
        [--service-id <uuid>]
-       [--catalog-status "draft|active|on hold|discontinued"]
        [--catalog-binding bound|unbound]
        [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at]
        [--sort-desc]
-       --status, --kind, --catalog-status, and --catalog-binding may be repeated.
+       --status, --kind, and --catalog-binding may be repeated.
 EOF
   exit 1
 }
@@ -73,7 +75,6 @@ SORT_DESC=""
 SERVICE_ID=""
 STATUSES=()
 KINDS=()
-CATALOG_STATUSES=()
 BINDINGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -112,12 +113,6 @@ while [[ $# -gt 0 ]]; do
       [[ $# -gt 0 ]] || die "missing value after --service-id"
       SERVICE_ID="$(printf '%s' "$1" | xargs)"
       require_id service-id "$SERVICE_ID"
-      ;;
-    --catalog-status)
-      shift
-      [[ $# -gt 0 ]] || die "missing value after --catalog-status"
-      one_of catalog-status "$1" draft active "on hold" discontinued
-      CATALOG_STATUSES+=("$1")
       ;;
     --catalog-binding)
       shift
@@ -175,9 +170,6 @@ done
 if [[ -n "$SERVICE_ID" ]]; then
   CURL_ARGS+=(--data-urlencode "serviceId=${SERVICE_ID}")
 fi
-for catalog_status in ${CATALOG_STATUSES[@]+"${CATALOG_STATUSES[@]}"}; do
-  CURL_ARGS+=(--data-urlencode "catalog_status=${catalog_status}")
-done
 for binding in ${BINDINGS[@]+"${BINDINGS[@]}"}; do
   CURL_ARGS+=(--data-urlencode "catalogBinding=${binding}")
 done

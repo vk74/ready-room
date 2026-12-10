@@ -5,7 +5,7 @@ description: >
   (service_request, user, and bot), owner assignment, catalog binding, and
   AdminApp.Services, AdminApp.Forms, and AdminApp.Practices settings for bots
   mapped to role.adminServices.admin.
-last_release: "0.28.18"
+last_release: "0.29.7"
 compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,13 @@ required_environment_variables:
 # role-admin-services-admin
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Design-time admin skill for catalog services, work-item forms, and AdminApp service settings.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Catalog binding no longer sends or filters a publication state. Visibility is a bound service, an active form version, and the service status.
 
 Changes in v0.28.18:
 - Maps to role.adminServices.admin (Role Admin Services Administrators). Grants are adminServices only.
@@ -134,7 +137,7 @@ back into those bodies.
 - Request `translations` is an object keyed by `english` and `russian`.
 - Response `translations` on a single service is an array of rows with `language_code`.
 - Delete and assign-owner use camelCase: `serviceIds`, `newOwnerUsername`.
-- Form bodies are camelCase (`workItemKind`, `regionId`, `serviceId`, `catalogStatus`, `languageCode`, `changeNote`).
+- Form bodies are camelCase (`workItemKind`, `regionId`, `serviceId`, `languageCode`, `changeNote`).
 - Form and service response rows are snake_case.
 - List pagination keys are camelCase (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 
@@ -194,8 +197,7 @@ Catalog update is an authoritative write:
 - omitted or `null` `serviceId` unbinds the form
 - `translations` replaces every catalog translation
 - `order` is the 1-based position when bound, and is ignored when unbound
-- `catalogStatus` `active` requires a bound service and a current (published) version
-- `on hold` and `discontinued` require a bound service
+- catalog visibility is a bound service, an active form version (`status = active`), and the service's status
 - only a `service_request` form can be bound
 
 `admin-forms-catalog-update.sh` prints that warning on every call.
@@ -258,7 +260,7 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-services-update.sh <payload.json>`
 - `scripts/admin-services-delete.sh <payload.json>`
 - `scripts/admin-services-assign-owner.sh <payload.json>`
-- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot] [--service-id <uuid>] [--catalog-status "draft|active|on hold|discontinued"] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
+- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot] [--service-id <uuid>] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
 - `scripts/admin-forms-get.sh <form_uuid>`
 - `scripts/admin-forms-regions.sh`
 - `scripts/admin-forms-create.sh <payload.json>`
@@ -357,7 +359,6 @@ Catalog payload:
 {
   "serviceId": "service-uuid",
   "order": 1,
-  "catalogStatus": "draft",
   "translations": [
     {
       "languageCode": "english",

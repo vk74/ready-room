@@ -1,10 +1,13 @@
 # API contract — role-admin-services-auditor
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Design-time read contract for role-admin-services-auditor.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Form list query parameters and form rows no longer include a catalog publication state.
 
 Changes in v0.28.18:
 - Maps to role.adminServices.auditor. Design-time reads only.
@@ -53,7 +56,7 @@ Failure:
 
 ## Field naming
 
-- Query parameters are the names below. Several are camelCase (`itemsPerPage`, `searchQuery`, `sortBy`, `sortDesc`, `serviceId`, `statusFilter`, `kindFilter`, `catalogBinding`). Exceptions that stay a single lowercase word, or snake_case, are called out per endpoint (`status`, `search`, `q`, `language`, `catalog_status`, `unbound`).
+- Query parameters are the names below. Several are camelCase (`itemsPerPage`, `searchQuery`, `sortBy`, `sortDesc`, `serviceId`, `statusFilter`, `kindFilter`, `catalogBinding`). Exceptions that stay a single lowercase word, or snake_case, are called out per endpoint (`status`, `search`, `q`, `language`, `unbound`).
 - Response entities are snake_case (`service_id`, `work_item_kind`).
 - Pagination blocks use camelCase (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 - This skill sends no JSON bodies. Do not mirror response snake_case keys into write bodies in other skills.
@@ -160,11 +163,10 @@ Catalog service and form routes also require the services module to be enabled. 
   - `statusFilter` — repeatable `draft` | `active`. This is the derived identity status (`draft` when there is no current version, otherwise `active`). Unknown values are dropped.
   - `kindFilter` — repeatable `service_request` | `incident` | `problem` | `change` | `organization` | `user` | `bot`. The server allow-list keeps `user` and `bot`.
   - `serviceId` — UUID; omit to list every service
-  - `catalog_status` — repeatable `draft` | `active` | `on hold` | `discontinued`. The space in `on hold` is part of the value. This is `app.work_item_forms.catalog_status`, not the derived `status`.
   - `catalogBinding` — repeatable `bound` | `unbound`
   - `sortBy` — `form_id` | `name` | `work_item_kind` | `status` | `service_name` | `owner` | `created_at` | `updated_at` (unknown falls back to `name`)
   - `sortDesc` — `true` or omitted
-- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`
+- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`
 - `data.pagination` matches the service list
 
 ### `GET /api/admin/app/forms/:id`

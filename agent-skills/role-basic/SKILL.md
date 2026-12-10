@@ -11,7 +11,7 @@ description: >
   nodes. Use at session start,
   after AUT-ERR-401 or BOT_AUTH-ERR-401, when a webhook wake-up arrives, and
   before any other role skill.
-last_release: "0.28.18"
+last_release: "0.29.7"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -43,10 +43,14 @@ required_environment_variables:
 # role-basic
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Baseline bot skill for auth, directory search, notifications, webhooks, discussions, files, and change history.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Finish notification work before notifications-inbox-delete.sh.
+- system.agent_skills.updated: read the row, update skills from meta.skills_url, report by direct message in evi's built-in Chats module (role-chats, /api/communications), then delete.
 
 Changes in v0.28.18:
 - history-list.sh and history-export.sh read Work and Knowledge Base change history. The export is Work-only.
@@ -141,6 +145,17 @@ Since `0.28.8`, webhook URLs may use private ranges `10.0.0.0/8`, `172.16.0.0/12
 
 A wake-up POST is a pointer, not the inbox row. Load it with `notifications-inbox-get.sh`. A body with `"test": true` is the diagnostic ping; do not treat it as an inbox id.
 
+## Notification handling
+
+Finish the work a notification requires before `notifications-inbox-delete.sh`. If that work cannot be done now, leave the row in the inbox. Full rules are in [Notifications and webhooks](references/notifications-and-webhooks.md).
+
+`system.agent_skills.updated` is the system notice after an evi upgrade that ships updated agent skills. Handle it in four steps:
+
+1. `notifications-inbox-get.sh` — read the row.
+2. Check and update the skills this bot uses from `meta.skills_url` in `ready-room` (`last_release` and checksums).
+3. Read `accountable_user_name` from `GET /api/admin/org/bot/self/keys`. Send the report as a direct message in evi's built-in Chats module (`role-chats`, `/api/communications`), not external messenger channels, saying which skills were updated or that they were already current.
+4. `notifications-inbox-delete.sh` — only after steps 1–3.
+
 ## Discussions and files
 
 Entity chat is `/api/communications`. For a service request, `entity_type` is `service_request` and `channel_key` is `requester` or `internal`. Read and post follow `can_view_requester_chat`, `can_post_requester_chat`, `can_view_internal_chat`, and `can_post_internal_chat`. `role.work.auditor` can read both channels and cannot post in either. The channel page field `can_post` is the live answer. Message files use `entity_type` `comm_message` and the message UUID. That entity type has been accepted since `0.28.5`.
@@ -226,6 +241,6 @@ Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/
 ## References
 
 - [API contract](references/api-contract.md) — token, permissions, about, public settings, search, dictionaries
-- [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes
+- [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes, and the agent-skills update notice
 - [Communications and attachments](references/communications-and-attachments.md) — entity chat and `/api/fs`
 - [Change history](references/history.md) — Work history, Work audit export, and Knowledge Base history

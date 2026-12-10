@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
-# Replace a form's catalog binding, status, order, and catalog translations.
+# version: 0.29.7
+# Replace a form's catalog binding, order, and catalog translations.
 # File: admin-forms-catalog-update.sh
+#
+# Changes in v0.29.7:
+# - The example payload no longer includes a catalog publication state.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -21,7 +24,7 @@ die() {
 usage() {
   cat >&2 <<'EOF'
 Usage: admin-forms-catalog-update.sh <form_uuid> <payload.json>
-Payload: { "serviceId": "<uuid>|null", "order": 1, "catalogStatus": "draft|active|on hold|discontinued", "translations": [{ "languageCode": "english", "title": "...", "subject": "..." }] }
+Payload: { "serviceId": "<uuid>|null", "order": 1, "translations": [{ "languageCode": "english", "title": "...", "subject": "..." }] }
 EOF
   exit 1
 }

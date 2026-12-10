@@ -1,10 +1,14 @@
 # API contract — role-admin-services-admin
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Endpoint contract for role-admin-services-admin (design-time services, forms, AdminApp settings).
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Form list and detail no longer carry a catalog publication state. Visibility is a bound service, an active form version, and the service status.
+- PUT /api/admin/app/forms/<id>/catalog no longer accepts a catalog publication state.
 
 Changes in v0.28.18:
 - Document workItemKind bot (singleton, forward_active, no region) and kindFilter values user and bot.
@@ -309,7 +313,7 @@ Unknown username: `VAL-ERR-400`. A missing service id is an entry in `errors` (`
 
 ## Form endpoints
 
-List `status` is derived: `draft` when the form has no current version, otherwise `active`. `catalog_status` is a different column: `draft`, `active`, `on hold`, `discontinued`.
+List `status` is derived: `draft` when the form has no current version, otherwise `active`. Catalog visibility is a bound service, an active form version (`status = active`), and the service's status.
 
 ### `GET /api/admin/app/forms/fetch-all`
 
@@ -321,7 +325,6 @@ List `status` is derived: `draft` when the form has no current version, otherwis
 | `statusFilter` | `--status` | `draft` or `active` |
 | `kindFilter` | `--kind` | `service_request`, `incident`, `problem`, `change`, `organization`, `user`, `bot`. The server allow-list keeps `user` and `bot`. |
 | `serviceId` | `--service-id` | UUID. Limits the list to forms bound to that service |
-| `catalog_status` | `--catalog-status` | `draft`, `active`, `on hold`, `discontinued`. The value `on hold` contains a space |
 | `catalogBinding` | `--catalog-binding` | `bound` or `unbound` |
 | `sortBy` | `--sort-by` | `form_id`, `name`, `work_item_kind`, `status`, `service_name`, `owner`, `created_at`, `updated_at`. Unknown falls back to `name` |
 | `sortDesc` | `--sort-desc` | Sent as `true` |
@@ -330,7 +333,7 @@ The server accepts repeated values for the filter params. This skill's list scri
 
 Success `ADM_FRM-SUC-001`: `data.forms[]` plus `data.pagination` (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 
-A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `catalog_status`, `region_id`, `region_name`, and `owner`.
+A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, and `owner`.
 
 ### `GET /api/admin/app/forms/<form_uuid>`
 
@@ -429,7 +432,6 @@ Success `ADM_FRM-SUC-004`. `data` is the list row.
 {
   "serviceId": "service-uuid",
   "order": 1,
-  "catalogStatus": "draft",
   "translations": [
     {
       "languageCode": "english",
@@ -445,12 +447,12 @@ This call replaces the binding and replaces every catalog translation.
 - `serviceId` omitted, `null`, or blank unbinds the form. `catalog_order` is stored as 0 and `order` is ignored.
 - A non-null `serviceId` must be an existing service UUID, and the form's kind must be `service_request` (`catalog_binding_requires_service_request` otherwise).
 - When bound, `order` must be at least 1. The server clamps it to the sibling count plus one.
-- `catalogStatus`: `draft` is always legal. `active` needs a bound service and a current version (`catalog_status_requires_bind`, `catalog_status_requires_active_version`). `on hold` and `discontinued` need a bound service. Anything else is `invalid_catalog_status`.
+- Catalog visibility is a bound service, an active form version (`status = active`), and the service's status. This request does not set a publication state.
 - `translations` is required, 1–20 items. Each needs `languageCode` and `title` (1–250). `subject` is optional, max 250. A language outside `AdminApp.Forms` `allowed.languages` is `language_not_allowed`. The previous catalog translations are deleted first.
 
 Success `ADM_FRM-SUC-010`. `data` is the form detail.
 
-To unbind, send `serviceId: null`, a legal unbound `catalogStatus` (`draft`), and the translations you want to keep. Omitting `translations` fails validation.
+To unbind, send `serviceId: null` and the translations you want to keep. Omitting `translations` fails validation.
 
 ### `DELETE /api/admin/app/forms/<form_uuid>`
 

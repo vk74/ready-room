@@ -5,7 +5,7 @@ description: >
   (service_request, organization, user, and bot), and AdminApp.Services,
   AdminApp.Forms, and AdminApp.Practices settings for bots mapped to
   role.adminServices.auditor.
-last_release: "0.28.18"
+last_release: "0.29.7"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,13 @@ required_environment_variables:
 # role-admin-services-auditor
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Design-time read-only oversight for role.adminServices.auditor.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- The forms list no longer filters by a catalog publication state. Derived status and catalog binding remain.
 
 Changes in v0.28.18:
 - Maps to role.adminServices.auditor (Role Admin Services Auditors) and its four design-time read grants.
@@ -149,12 +152,12 @@ JWT is obtained and refreshed by shared auth scripts (vendored at `scripts/_lib/
 - `scripts/admin-services-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/admin-services-forms-search.sh [<query>] [--limit N] [--unbound]`
 - `scripts/admin-services-catalog-section-options.sh`
-- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot] [--service-id <uuid>] [--catalog-status "draft|active|on hold|discontinued"] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
+- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot] [--service-id <uuid>] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
 - `scripts/admin-forms-get.sh <form_uuid>`
 - `scripts/admin-forms-regions.sh`
 - `scripts/admin-services-settings-get.sh`
 
-`--status` on `admin-services-list.sh` may be repeated. Each value is sent as its own `status` query parameter. The same repeat rule applies to `--status`, `--kind`, `--catalog-status`, and `--catalog-binding` on the forms list.
+`--status` on `admin-services-list.sh` may be repeated. Each value is sent as its own `status` query parameter. The same repeat rule applies to `--status`, `--kind`, and `--catalog-binding` on the forms list.
 
 ## Runtime audit
 

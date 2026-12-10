@@ -1,10 +1,13 @@
 # API contract — authentication, instance, settings, directory, dictionaries
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Token exchange, permissions, about, public settings, item-selector search, and reference dictionaries for role-basic.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- GET /api/admin/org/bot/self/keys includes bot_is_privileged on each key. It is true when the bot is an active member of any active system group other than role.users.registered.
 
 Changes in v0.28.18:
 - Scope now includes Work and Knowledge Base change history. The contract lives in history.md. Chat and file rules for this release live in communications-and-attachments.md.
@@ -74,7 +77,9 @@ Active bot principal only. A non-bot receives `AZN-ERR-403`. Success `AKEY-SUC-0
 
 Each element of `data.keys` has these fields and no others from this handler:
 
-`id`, `bot_user_id`, `bot_username`, `bot_display_name`, `name`, `token_prefix`, `status` (`active`, `expired`, or `revoked`), `issued_by_name`, `accountable_user_first_name`, `accountable_user_last_name`, `accountable_user_name`, `created_at`, `expires_at`, `last_used_at`, `last_used_ip`, `revoked_at`.
+`id`, `bot_user_id`, `bot_username`, `bot_display_name`, `bot_is_privileged`, `name`, `token_prefix`, `status` (`active`, `expired`, or `revoked`), `issued_by_name`, `accountable_user_first_name`, `accountable_user_last_name`, `accountable_user_name`, `created_at`, `expires_at`, `last_used_at`, `last_used_ip`, `revoked_at`.
+
+`bot_is_privileged` is a boolean. It is `true` when the bot is an active member of any active system group other than `role.users.registered`.
 
 There is no `key_id` field. The key UUID is `id`. `data.total` is the length of `keys`. The secret is never returned.
 

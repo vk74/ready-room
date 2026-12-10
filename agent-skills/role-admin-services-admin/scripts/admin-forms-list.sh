@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.7
 # List work item forms with optional pagination, search, filters, and sort.
 # File: admin-forms-list.sh
+#
+# Changes in v0.29.7:
+# - Drop the catalog publication-state filter. Derived --status and --catalog-binding remain.
 #
 # Changes in v0.28.18:
 # - Accept --kind bot. The server kindFilter allow-list keeps user and bot.
@@ -26,7 +29,6 @@ Usage: admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"]
        [--status draft|active]
        [--kind service_request|incident|problem|change|organization|user|bot]
        [--service-id <uuid>]
-       [--catalog-status "draft|active|on hold|discontinued"]
        [--catalog-binding bound|unbound]
        [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at]
        [--sort-desc]
@@ -66,7 +68,6 @@ SEARCH=""
 STATUS=""
 KIND=""
 SERVICE_ID=""
-CATALOG_STATUS=""
 CATALOG_BINDING=""
 SORT_BY=""
 SORT_DESC=""
@@ -113,15 +114,6 @@ while [[ $# -gt 0 ]]; do
       [[ $# -gt 0 ]] || die "missing value after --service-id"
       SERVICE_ID="$(printf '%s' "$1" | xargs)"
       require_uuid "--service-id" "$SERVICE_ID"
-      ;;
-    --catalog-status)
-      shift
-      [[ $# -gt 0 ]] || die "missing value after --catalog-status"
-      CATALOG_STATUS="$1"
-      case "$CATALOG_STATUS" in
-        draft|active|"on hold"|discontinued) ;;
-        *) die "invalid --catalog-status: ${CATALOG_STATUS}" ;;
-      esac
       ;;
     --catalog-binding)
       shift
@@ -184,9 +176,6 @@ if [[ -n "$KIND" ]]; then
 fi
 if [[ -n "$SERVICE_ID" ]]; then
   CURL_ARGS+=(--data-urlencode "serviceId=${SERVICE_ID}")
-fi
-if [[ -n "$CATALOG_STATUS" ]]; then
-  CURL_ARGS+=(--data-urlencode "catalog_status=${CATALOG_STATUS}")
 fi
 if [[ -n "$CATALOG_BINDING" ]]; then
   CURL_ARGS+=(--data-urlencode "catalogBinding=${CATALOG_BINDING}")

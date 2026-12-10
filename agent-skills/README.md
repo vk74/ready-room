@@ -1,10 +1,18 @@
 # evi Agent Skills
 
 <!--
-version: 0.28.18
+version: 0.29.7
 Short description: Index of external vendor-neutral evi agent skills.
 File: README.md
-Last release: 0.28.18
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Skill table lists 21 skills. role-basic and role-chats are at 0.29.7. role-chats wraps the direct-message subset: participants, conversation list and read, 1:1 open, post, and mute. Message edit, delete, pin, reaction, read, and comm_message files stay in role-basic.
+- Chats role composition, endpoint index, directory layout, and smoke checklist name those six scripts.
+- Skill table lists 20 skills. The five role-admin-org-* skills are at 0.29.7. Both admin-services table rows match their existing frontmatter at 0.29.7. The other thirteen keep their existing last-release markers.
+- Admin Org role composition maps the seven adminOrg system groups onto role-basic and the five composable skills. Bot notifications and GET /api/admin/org/bot/self/keys stay in role-basic.
+- Admin Org endpoint index lists the 50 wrapped routes plus the role-basic bot self-keys and bot notification routes.
+- Roadmap drops adminOrg. Smoke checklist adds users, groups, organizations, API keys, and org settings reads. Directory layout lists the five new skills.
 
 Changes in v0.28.18:
 - Skill table lists 15 skills. role-basic, role-kb-reader, both admin-services skills, the four work queue skills, and role-work-admin are at 0.28.18. KB author, KB admin, and the four products skills keep their existing last-release markers.
@@ -145,7 +153,8 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 
 | Skill | Last release | Description |
 |-------|--------------|-------------|
-| [role-basic](role-basic/SKILL.md) | 0.28.18 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes, discussion channels with inline chat flags, `/api/fs` including `service_request_support`, and unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work) |
+| [role-basic](role-basic/SKILL.md) | 0.29.7 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes, discussion channels with inline chat flags, `/api/fs` including `service_request_support`, and unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work) |
+| [role-chats](role-chats/SKILL.md) | 0.29.7 | Direct messages in Chats: reachable participants, conversation list and read, open a 1:1, post, and mute. Channel and group-direct management are not wrapped. Message edit, delete, pin, reaction, read, and `comm_message` files stay in `role-basic` |
 | [role-kb-reader](role-kb-reader/SKILL.md) | 0.28.18 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid). Knowledge Base history moved to `role-basic` `history-list.sh` |
 | [role-kb-author](role-kb-author/SKILL.md) | 0.28.16 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
 | [role-kb-admin](role-kb-admin/SKILL.md) | 0.28.13 | Admin-only KB governance: tree lifecycle, .kbz export/import, owner changes, KB tree ACL management, protected system-tree delete behavior |
@@ -153,21 +162,26 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | [role-admin-products-editor](role-admin-products-editor/SKILL.md) | 0.28.13 | Editor: read-all + update/import + placement/status/bulk helpers for products and lines |
 | [role-admin-products-specialist](role-admin-products-specialist/SKILL.md) | 0.28.13 | Specialist: read-own + create/update/assign-owner-own + placement/status/bulk helpers |
 | [role-admin-products-admin](role-admin-products-admin/SKILL.md) | 0.28.13 | Admin: full adminProducts scope including placement/status/bulk, clear-all, settings |
-| [role-admin-services-admin](role-admin-services-admin/SKILL.md) | 0.28.18 | Design-time administration (`role.adminServices.admin`): catalog services, work-item forms and versions, owner assignment, catalog binding, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
-| [role-admin-services-auditor](role-admin-services-auditor/SKILL.md) | 0.28.18 | Design-time read oversight (`role.adminServices.auditor`): catalog services, work-item forms, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-services-admin](role-admin-services-admin/SKILL.md) | 0.29.7 | Design-time administration (`role.adminServices.admin`): catalog services, work-item forms and versions, owner assignment, catalog binding, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-services-auditor](role-admin-services-auditor/SKILL.md) | 0.29.7 | Design-time read oversight (`role.adminServices.auditor`): catalog services, work-item forms, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
 | [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.28.18 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
 | [role-work-manual-activities](role-work-manual-activities/SKILL.md) | 0.28.18 | Work manual tasks: queues, detail, status and outcome, time tracking, WBS and schedule, KB link, and attachment add and remove |
 | [role-work-approvals](role-work-approvals/SKILL.md) | 0.28.18 | Work approvals: queues, detail with the service-order snapshot, and decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`) |
 | [role-work-acceptances](role-work-acceptances/SKILL.md) | 0.28.18 | Work acceptances: queues, detail, decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`), and attachment add and remove |
 | [role-work-admin](role-work-admin/SKILL.md) | 0.28.18 | Bulk delete of service requests, manual tasks, approvals, and acceptances, plus `Work.Visibility`, `Work.Retention`, and `Work.Fs.Quotas`, for `role.work.admin` and `role.work.servicePracticeManager` |
+| [role-admin-org-users](role-admin-org-users/SKILL.md) | 0.29.7 | Standard accounts and bots: list, read, create, update, delete, password reset, bulk edit, user-group membership, and user and bot history. For `role.adminOrg.userHelpdesk`, `role.adminOrg.userAdmin`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
+| [role-admin-org-groups](role-admin-org-groups/SKILL.md) | 0.29.7 | Groups: list, read, create, update, delete, members, owner change, candidate search, and group history. For `role.adminOrg.groupOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
+| [role-admin-org-organizations](role-admin-org-organizations/SKILL.md) | 0.29.7 | Organizations: list, regional forms, create, update, delete, staff, hierarchy head, and organization history. For `role.adminOrg.organizationOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
+| [role-admin-org-api-keys](role-admin-org-api-keys/SKILL.md) | 0.29.7 | Bot API keys: cross-bot list, per-bot list, issue, rotate, revoke, and delete. For `role.adminOrg.apiKeyOperator`, `role.adminOrg.auditor` (list only), and `role.adminOrg.admin` |
+| [role-admin-org-admin](role-admin-org-admin/SKILL.md) | 0.29.7 | Staff hierarchy root transfer and `AdminOrgMgmt` settings for `role.adminOrg.admin` |
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. Nine skills are at `0.28.18`: `role-basic`,
-`role-kb-reader`, `role-admin-services-admin`, `role-admin-services-auditor`,
-the four `role-work-*` queue skills, and `role-work-admin`. `role-kb-author`
-and `role-admin-products-auditor` stay at `0.28.16`. `role-kb-admin` and the
-other three products skills stay at `0.28.13`.
+ship with an evi release. The catalog is 21 skills. `role-basic`, `role-chats`, the five `role-admin-org-*`
+skills, and both `role-admin-services-*` skills are at `0.29.7`. Six skills
+stay at `0.28.18`: `role-kb-reader` and the five `role-work-*`
+skills. `role-kb-author` and `role-admin-products-auditor` stay at `0.28.16`.
+`role-kb-admin` and the other three products skills stay at `0.28.13`.
 
 More skills will be added here as separate directories.
 
@@ -179,6 +193,29 @@ More skills will be added here as separate directories.
 - **Admin role**: `role-kb-reader` + `role-kb-author` + `role-kb-admin`
 
 This model keeps scopes unique and avoids method/script duplication across role skills.
+
+### Chats role composition
+
+A bot in `role.users.registered` installs `role-basic` + `role-chats` when `Application.System.Modules` / `chats.module.enabled` is true. `role-chats` is the direct-message subset: reachable participants, conversation list and read, open a 1:1, post, and mute. Channel create, group-direct create, and membership changes are not wrapped. Message edit, delete, pin, reaction, mark-read, and `comm_message` files stay in `role-basic`. Do not add a second copy of those scripts here.
+
+### Chats endpoint index
+
+| Endpoint | Skill |
+| --- | --- |
+| `GET /api/communications/participants` | `role-chats` |
+| `GET /api/communications/conversations` | `role-chats` |
+| `POST /api/communications/conversations/direct` | `role-chats` |
+| `GET /api/communications/conversations/:conversationId` | `role-chats` |
+| `POST /api/communications/conversations/:conversationId/messages` | `role-chats` |
+| `PATCH /api/communications/conversations/:conversationId/mute` | `role-chats` |
+| `PATCH /api/communications/messages/:messageId` | `role-basic` |
+| `DELETE /api/communications/messages/:messageId` | `role-basic` |
+| `POST /api/communications/messages/:messageId/reactions` | `role-basic` |
+| `POST /api/communications/messages/:messageId/pin` | `role-basic` |
+| `DELETE /api/communications/messages/:messageId/pin` | `role-basic` |
+| `POST /api/communications/conversations/:conversationId/read` | `role-basic` |
+
+Entity discussion channels stay on the `role-basic` rows in the Work endpoint index below.
 
 ### Admin Products role composition
 
@@ -313,7 +350,83 @@ One row per route. The skill column is the directory that wraps it.
 | `GET /api/core/item-selector/search-users` | `role-basic` |
 | `GET /api/core/item-selector/search-groups` | `role-basic` |
 
+Direct messages (participants, conversation list, 1:1 open, conversation read, post, and mute) are `role-chats`. The message command rows above stay in `role-basic`. See the Chats endpoint index.
+
 Requester and support attachment reconcile uses the add and remove helpers in `role-work-service-requests`. Preserve-and-add on a manual task or an acceptance lists files through `role-basic`, then PATCHes the activity in its own skill. Message files use `entity_type` `comm_message` on the same skill. Unified history is `role-basic`: `history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work.
+
+### Admin Org role composition
+
+Install the skills a persona needs. User, group, organization, API-key, and settings routes each have one owning skill. Bot outbound notifications (`notifications-bot-get.sh`, `notifications-bot-update.sh`, `notifications-bot-test.sh` on `/api/admin/org/bot/:id/notifications*`) and `GET /api/admin/org/bot/self/keys` stay in `role-basic`.
+
+- **`role.adminOrg.userHelpdesk`**: `role-basic` + `role-admin-org-users`. Read standard accounts and bots, both histories, password reset, and status or expiration. No create, delete, or group-membership writes.
+- **`role.adminOrg.userAdmin`**: `role-basic` + `role-admin-org-users`. Helpdesk plus create, update, and delete of standard accounts and bots, and membership in non-system groups. No system role groups and no API keys.
+- **`role.adminOrg.groupOperator`**: `role-basic` + `role-admin-org-groups`. Full lifecycle, membership, and ownership of non-system groups.
+- **`role.adminOrg.organizationOperator`**: `role-basic` + `role-admin-org-organizations`. Full lifecycle, staff, and hierarchy head for non-system organizations. No system organization, no root transfer, and no organization settings.
+- **`role.adminOrg.apiKeyOperator`**: `role-basic` + `role-admin-org-api-keys`. Read, issue, rotate, revoke, and delete keys for non-privileged bots. Optional `role-admin-org-users` only for `GET /api/admin/org/bot/<uuid>` when a bot has zero keys.
+- **`role.adminOrg.auditor`**: `role-basic` + `role-admin-org-users` + `role-admin-org-groups` + `role-admin-org-organizations` + `role-admin-org-api-keys` (list scripts only). Read-only. Does not install `role-admin-org-admin`.
+- **`role.adminOrg.admin`**: `role-basic` + all five `role-admin-org-*` skills. Every `adminOrg:*` permission, including root transfer, `AdminOrgMgmt` settings, system groups, the system organization, and privileged bot keys. An active `sysadmins` membership is still required to modify `sysadmins` membership, metadata, or owner.
+
+### Admin Org endpoint index
+
+One row per route. The skill column is the directory that wraps it. The 50 organization-administration routes are the five `role-admin-org-*` skills. `role-basic` keeps the calling bot's own key metadata and bot notification channel.
+
+| Endpoint | Skill |
+|---|---|
+| `GET /api/admin/org/users` | `role-admin-org-users` |
+| `GET /api/admin/org/users/manager-root` | `role-admin-org-users` |
+| `GET /api/admin/org/user-form` | `role-admin-org-users` |
+| `GET /api/admin/org/user/:id` | `role-admin-org-users` |
+| `POST /api/admin/org/user` | `role-admin-org-users` |
+| `PUT /api/admin/org/user/:id` | `role-admin-org-users` |
+| `POST /api/admin/org/users/delete` | `role-admin-org-users` |
+| `POST /api/admin/org/users/bulk` | `role-admin-org-users` |
+| `POST /api/core/users/admin-change-password` | `role-admin-org-users` |
+| `GET /api/admin/org/user/:id/groups` | `role-admin-org-users` |
+| `POST /api/admin/org/user/:id/groups` | `role-admin-org-users` |
+| `POST /api/admin/org/user/:id/groups/remove` | `role-admin-org-users` |
+| `GET /api/admin/org/users/history` | `role-admin-org-users` |
+| `GET /api/admin/org/bot-form` | `role-admin-org-users` |
+| `GET /api/admin/org/bot/:id` | `role-admin-org-users` |
+| `POST /api/admin/org/bot` | `role-admin-org-users` |
+| `PUT /api/admin/org/bot/:id` | `role-admin-org-users` |
+| `GET /api/admin/org/bots/history` | `role-admin-org-users` |
+| `GET /api/admin/org/groups` | `role-admin-org-groups` |
+| `GET /api/admin/org/group/:id` | `role-admin-org-groups` |
+| `POST /api/admin/org/group` | `role-admin-org-groups` |
+| `PUT /api/admin/org/group/:id` | `role-admin-org-groups` |
+| `DELETE /api/admin/org/group/:id` | `role-admin-org-groups` |
+| `POST /api/admin/org/groups/delete` | `role-admin-org-groups` |
+| `GET /api/admin/org/group/:id/members` | `role-admin-org-groups` |
+| `POST /api/admin/org/group/:id/members` | `role-admin-org-groups` |
+| `POST /api/admin/org/group/:id/members/delete` | `role-admin-org-groups` |
+| `PUT /api/admin/org/group/:id/owner` | `role-admin-org-groups` |
+| `GET /api/admin/org/group/search-users` | `role-admin-org-groups` |
+| `GET /api/admin/org/groups/history` | `role-admin-org-groups` |
+| `GET /api/admin/org/organizations` | `role-admin-org-organizations` |
+| `GET /api/admin/org/organization-forms` | `role-admin-org-organizations` |
+| `GET /api/admin/org/organization/:id` | `role-admin-org-organizations` |
+| `POST /api/admin/org/organization` | `role-admin-org-organizations` |
+| `PUT /api/admin/org/organization/:id` | `role-admin-org-organizations` |
+| `POST /api/admin/org/organizations/delete` | `role-admin-org-organizations` |
+| `PUT /api/admin/org/organization/:id/head` | `role-admin-org-organizations` |
+| `GET /api/admin/org/organization/:id/staff` | `role-admin-org-organizations` |
+| `POST /api/admin/org/organization/:id/staff` | `role-admin-org-organizations` |
+| `POST /api/admin/org/organization/:id/staff/remove` | `role-admin-org-organizations` |
+| `GET /api/admin/org/organizations/history` | `role-admin-org-organizations` |
+| `GET /api/admin/org/api-keys` | `role-admin-org-api-keys` |
+| `GET /api/admin/org/bot/:id/keys` | `role-admin-org-api-keys` |
+| `POST /api/admin/org/bot/:id/keys` | `role-admin-org-api-keys` |
+| `POST /api/admin/org/bot/:id/keys/:keyId/rotate` | `role-admin-org-api-keys` |
+| `POST /api/admin/org/bot/:id/keys/:keyId/revoke` | `role-admin-org-api-keys` |
+| `DELETE /api/admin/org/bot/:id/keys/:keyId` | `role-admin-org-api-keys` |
+| `POST /api/admin/org/users/transfer-root` | `role-admin-org-admin` |
+| `GET /api/core/settings` (`AdminOrgMgmt`) | `role-admin-org-admin` |
+| `POST /api/admin/settings/update` (`AdminOrgMgmt`) | `role-admin-org-admin` |
+| `GET /api/admin/org/bot/self/keys` | `role-basic` |
+| `GET /api/admin/org/bot/:id/notifications` | `role-basic` (`notifications-bot-get.sh`) |
+| `PUT /api/admin/org/bot/:id/notifications` | `role-basic` (`notifications-bot-update.sh`) |
+| `POST /api/admin/org/bot/:id/notifications/send-test` | `role-basic` (`notifications-bot-test.sh`) |
+| `GET /api/admin/org/bot/:id/notifications/test-status` | `role-basic` (`notifications-bot-test.sh --status`) |
 
 ## Connect skills to your host
 
@@ -442,7 +555,7 @@ The token cache is isolated per bot key: `~/.agent-skills/cache/role-auth-<key_i
 
 ## Roadmap
 
-Later packs add skills for external unregistered bots, and dedicated admin skills for `adminOrg`, `adminCatalog`, `adminReference`, and `referencePricing`. Those directories are not in this release.
+Later packs add skills for external unregistered bots, and dedicated admin skills for `adminCatalog`, `adminReference`, and `referencePricing`. Those directories are not in this release.
 
 ## Testing checklist
 
@@ -487,8 +600,14 @@ Later packs add skills for external unregistered bots, and dedicated admin skill
 39. Verify role-work-admin settings read with `role-work-admin/scripts/work-settings-get.sh`.
 40. Verify discussion with `role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester`.
 41. Verify directory search with `role-basic/scripts/core-search-users.sh <query>`.
-42. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
-43. Optional: force an expired token and verify auto re-auth on next request.
+42. Verify admin-org users with `role-admin-org-users/scripts/org-users-list.sh`.
+43. Verify admin-org groups with `role-admin-org-groups/scripts/org-groups-list.sh`.
+44. Verify admin-org organizations with `role-admin-org-organizations/scripts/org-organizations-list.sh`.
+45. Verify admin-org API keys with `role-admin-org-api-keys/scripts/org-api-keys-list.sh`.
+46. Verify admin-org settings with `role-admin-org-admin/scripts/org-settings-get.sh` (`adminOrg:settings:read:all`).
+47. Verify Chats direct messages with `role-chats/scripts/chats-participants-list.sh --account-type standard`, then `role-chats/scripts/chats-direct-open.sh <target_user_id>` and `role-chats/scripts/chats-message-post.sh <conversation_id> --body "..."`.
+48. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
+49. Optional: force an expired token and verify auto re-auth on next request.
 
 ## Directory layout
 
@@ -508,6 +627,11 @@ agent-skills/
 ├── role-basic/
 │   ├── SKILL.md
 │   ├── scripts/           # canonical role-auth.sh + role-request.sh + role-setup.sh
+│   └── references/
+├── role-chats/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
 │   └── references/
 ├── role-kb-reader/
 │   ├── SKILL.md
@@ -574,7 +698,32 @@ agent-skills/
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-└── role-work-admin/
+├── role-work-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-org-users/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-org-groups/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-org-organizations/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-org-api-keys/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+└── role-admin-org-admin/
     ├── SKILL.md
     ├── scripts/
     │   └── _lib/

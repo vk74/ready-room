@@ -1,10 +1,15 @@
 # Notifications inbox, mutes, and bot webhooks
 
 <!--
-version: 0.28.13
+version: 0.29.7
 Short description: Inbox, subject mutes, wake-up payloads, webhook presets, and bot channel configuration for role-basic.
 File: notifications-and-webhooks.md
-Last release: 0.28.13
+Last release: 0.29.7
+
+Changes in v0.29.7:
+- Inbox subject_type includes agent_skills for the system notice after an upgrade that ships updated agent skills.
+- Do not delete a notification until its work is finished.
+- system.agent_skills.updated: meta keys and the four-step read, skill update, 1:1 DM in evi's built-in Chats module (role-chats, /api/communications), then delete.
 
 Changes in v0.28.13:
 - Inbox and mute contract moved from role-auth.
@@ -36,7 +41,7 @@ Success `NTF-SUC-009`. `data.unread_count` is the principal's unread total, not 
 
 Each `data.items[]` row: `id`, `user_id`, `actor_user_id`, `category`, `module`, `event_type`, `subject_type`, `subject_id`, `subject_number`, `title`, `meta`, `event_count`, `read_at`, `created_at`, `updated_at`.
 
-`subject_type` is `service_request`, `manual_task`, `approval`, `acceptance`, `kb_article`, `conversation`, or another communications entity type. `meta` may include `status`, `priority`, `parent_kind`, `parent_id`, `conversation_id`, `channel_key`.
+`subject_type` is `service_request`, `manual_task`, `approval`, `acceptance`, `kb_article`, `conversation`, or another communications entity type. It is also `agent_skills` for a system notification when an evi upgrade updates agent skills. `meta` may include `status`, `priority`, `parent_kind`, `parent_id`, `conversation_id`, `channel_key`.
 
 A query the server cannot bind is `VAL-ERR-001`.
 
@@ -69,6 +74,38 @@ Script: `notifications-inbox-read-by-subject.sh <subject_type> <subject_uuid>`.
 ### DELETE /api/notifications/inbox/:id
 
 Script: `notifications-inbox-delete.sh`. Success `NTF-SUC-015` with `data.deleted` true and `data.unread_count`. Missing row: `NTF-ERR-006`.
+
+### Notification handling discipline
+
+Do not delete a notification as soon as it is read. Read the full row with `notifications-inbox-get.sh`, finish the work it requires, and call `notifications-inbox-delete.sh` only after that work is complete. If the work cannot be done now, leave the row in the inbox. Mark it read only when that is appropriate; otherwise leave it unread until the work is done.
+
+### Agent skills update notification (`system.agent_skills.updated`)
+
+An evi upgrade that ships updated agent skills writes one system notification for each active bot. When that bot's webhook is enabled, the worker also sends the usual `send_bot_webhook` wake-up. The wake-up is still only a pointer; load the inbox row before acting.
+
+| Field | Value |
+| --- | --- |
+| `category` | `system` |
+| `module` | `system` |
+| `event_type` | `system.agent_skills.updated` |
+| `subject_type` | `agent_skills` |
+
+`meta` keys:
+
+| Key | Value |
+| --- | --- |
+| `repository` | Distribution repository. Default `vk74/ready-room` |
+| `skills_url` | `https://github.com/<repository>/tree/main/agent-skills` |
+| `message` | A generic instruction to check and update installed skills. It contains no release version and no per-skill list |
+
+Handle the row in this order. Call `notifications-inbox-delete.sh` only after steps 1–3 are done.
+
+1. **Read.** `notifications-inbox-get.sh <notification_uuid>`.
+2. **Update skills.** Inspect `meta.skills_url` (the `ready-room` tree). Compare each installed skill's `last_release` and checksum with that repository, and update the skills this bot uses.
+3. **Report via DM.** Read `accountable_user_name` from `GET /api/admin/org/bot/self/keys`. Send the report as a 1:1 direct message in evi's built-in Chats module (`role-chats`, `/api/communications`), not via the bot's own external channels (such as Telegram, Slack, or email). When `role-chats` is installed and the Chats module is enabled, resolve that user with `chats-participants-list.sh`, open the 1:1 DM with `chats-direct-open.sh`, and post a short summary with `chats-message-post.sh`: which skills were updated, or that every installed skill was already current.
+4. **Delete.** `notifications-inbox-delete.sh <notification_uuid>`.
+
+If step 2 fails, or step 3 fails with a transient error (such as `SYS-ERR-500`, a network error, or `COM-ERR-004`), leave the row in the inbox and retry later. If step 2 succeeded and step 3 is permanently unavailable (`role-chats` is not installed, Chats returns `COM-ERR-403-MODULE-DISABLED`, or `accountable_user_name` is null), record that locally and proceed to step 4 so the bot does not loop on the same notice.
 
 ## Subject mutes
 
