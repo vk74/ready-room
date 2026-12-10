@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.8
 # Change a service request's status, preserving assignment and the work fields this command does not set.
 # File: work-requests-status.sh
+#
+# Changes in v0.29.8:
+# - --actual-effort-minutes writes actual_effort_minutes. The payload check uses the effort minute keys.
 #
 # Changes in v0.28.13:
 # - Preserve kb_article_id from the GET payload on every work-tab PATCH.
@@ -20,12 +23,12 @@ die() {
 usage() {
   cat >&2 <<'EOF'
 Usage: work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>]
-       [--actual-minutes <N>] [--work-notes "<text>"]
+       [--actual-effort-minutes <N>] [--work-notes "<text>"]
 
 status: new, in_progress, paused, resolved, reopened, closed.
 When status is paused, pause_reason is required unless the request is already paused
 and still has a reason. Allowed reasons: awaiting_requester, awaiting_third_party, scheduled, other.
---actual-minutes is an integer >= 0. --work-notes replaces work_notes. Omit it to keep the current notes.
+--actual-effort-minutes is an integer >= 0. --work-notes replaces work_notes. Omit it to keep the current notes.
 Assignment and kb_article_id are taken from the current row.
 EOF
   exit 1
@@ -114,8 +117,8 @@ assert_work_payload() {
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
     and ((.work_notes == null) or (.work_notes | type) == "string")
     and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
-    and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
-    and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
+    and ((has("estimated_effort_minutes") | not) or .estimated_effort_minutes == null or ((.estimated_effort_minutes | type) == "number" and .estimated_effort_minutes >= 0 and .estimated_effort_minutes == (.estimated_effort_minutes | floor)))
+    and ((has("actual_effort_minutes") | not) or .actual_effort_minutes == null or ((.actual_effort_minutes | type) == "number" and .actual_effort_minutes >= 0 and .actual_effort_minutes == (.actual_effort_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
   ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, watch_list)"
 }
@@ -156,11 +159,11 @@ while [[ $# -gt 0 ]]; do
       [[ $# -gt 0 ]] || die "missing value after --pause-reason"
       PAUSE_REASON="$(trim "$1")"
       ;;
-    --actual-minutes)
+    --actual-effort-minutes)
       shift
-      [[ $# -gt 0 ]] || die "missing value after --actual-minutes"
+      [[ $# -gt 0 ]] || die "missing value after --actual-effort-minutes"
       ACTUAL="$(trim "$1")"
-      [[ "$ACTUAL" =~ ^[0-9]+$ ]] || die "actual-minutes must be an integer >= 0"
+      [[ "$ACTUAL" =~ ^[0-9]+$ ]] || die "actual-effort-minutes must be an integer >= 0"
       ;;
     --work-notes)
       shift
@@ -202,7 +205,7 @@ OVERLAY="$(jq -n \
   --arg notes "$NOTES" \
   '{status: $status}
    | if $status == "paused" then .pause_reason = $pause else . end
-   | if $actual != "" then .actual_minutes = ($actual | tonumber) else . end
+   | if $actual != "" then .actual_effort_minutes = ($actual | tonumber) else . end
    | if $notes_set == "1" then .work_notes = $notes else . end')" || die "could not build the status overlay"
 MERGED="$(jq -nc --argjson base "$BASELINE" --argjson overlay "$OVERLAY" '$base * $overlay')" || die "could not merge the status"
 send_work "$REQUEST_ID" "$MERGED"

@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.8
 # Destructive-safe PATCH of service-request work fields. Reads the current row, merges the caller's patch, and sends the full overwrite set.
 # File: work-requests-update-work.sh
+#
+# Changes in v0.29.8:
+# - Effort keys are estimated_effort_minutes and actual_effort_minutes.
+# - Optional omit-preserves planning fields: wbs_path, wbs_billing_code, phase,
+#   work_stream, the execution calendar window, and actual_start_at.
 #
 # Changes in v0.28.18:
 # - Leave support_attachment_file_ids off the baseline so an ordinary PATCH preserves support files.
@@ -29,12 +34,21 @@ Usage: work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <u
 
 patch.json is a JSON object of snake_case work fields merged over the current row:
   priority, status, pause_reason, assigned_group_id, assigned_user_id, work_notes,
-  kb_article_id, watch_list, estimated_minutes, actual_minutes, support_attachment_file_ids.
+  kb_article_id, watch_list, estimated_effort_minutes, actual_effort_minutes,
+  wbs_path, wbs_billing_code, phase, work_stream,
+  execution_calendar_window_start_at, execution_calendar_window_end_at, actual_start_at,
+  support_attachment_file_ids.
 Omitted assigned_group_id, assigned_user_id, work_notes, and kb_article_id are filled from the current request.
 Omitting kb_article_id from both the patch and --kb-article keeps the current article.
 --kb-article <uuid> sets kb_article_id. --kb-article none, or an empty value, sets kb_article_id to null.
 The flag wins over kb_article_id in the patch.
-Omitted watch_list, estimated_minutes, actual_minutes, and support_attachment_file_ids stay omitted so the server keeps them.
+Omitted watch_list, estimated_effort_minutes, actual_effort_minutes, wbs_path,
+wbs_billing_code, phase, work_stream, execution_calendar_window_start_at,
+execution_calendar_window_end_at, actual_start_at, and support_attachment_file_ids
+stay omitted so the server keeps them.
+wbs_path and wbs_billing_code are null or a string of at most 64 characters.
+phase and work_stream are null or a string of at most 250 characters.
+The three timestamps are null or a non-empty string.
 watch_list, when present, replaces the whole watcher set.
 support_attachment_file_ids, when present as an array, replaces the whole support attachment set.
 An empty array clears it. null leaves the set unchanged.
@@ -132,8 +146,15 @@ assert_work_payload() {
     and ((.assigned_user_id == null) or ((.assigned_user_id | type) == "string" and (.assigned_user_id | uuid)))
     and ((.work_notes == null) or ((.work_notes | type) == "string" and (.work_notes | length) <= 4000))
     and ((.kb_article_id == null) or (.kb_article_id == "") or ((.kb_article_id | type) == "string" and (.kb_article_id | uuid)))
-    and ((has("estimated_minutes") | not) or .estimated_minutes == null or ((.estimated_minutes | type) == "number" and .estimated_minutes >= 0 and .estimated_minutes == (.estimated_minutes | floor)))
-    and ((has("actual_minutes") | not) or .actual_minutes == null or ((.actual_minutes | type) == "number" and .actual_minutes >= 0 and .actual_minutes == (.actual_minutes | floor)))
+    and ((has("estimated_effort_minutes") | not) or .estimated_effort_minutes == null or ((.estimated_effort_minutes | type) == "number" and .estimated_effort_minutes >= 0 and .estimated_effort_minutes == (.estimated_effort_minutes | floor)))
+    and ((has("actual_effort_minutes") | not) or .actual_effort_minutes == null or ((.actual_effort_minutes | type) == "number" and .actual_effort_minutes >= 0 and .actual_effort_minutes == (.actual_effort_minutes | floor)))
+    and ((has("wbs_path") | not) or .wbs_path == null or ((.wbs_path | type) == "string" and (.wbs_path | length) <= 64))
+    and ((has("wbs_billing_code") | not) or .wbs_billing_code == null or ((.wbs_billing_code | type) == "string" and (.wbs_billing_code | length) <= 64))
+    and ((has("phase") | not) or .phase == null or ((.phase | type) == "string" and (.phase | length) <= 250))
+    and ((has("work_stream") | not) or .work_stream == null or ((.work_stream | type) == "string" and (.work_stream | length) <= 250))
+    and ((has("execution_calendar_window_start_at") | not) or .execution_calendar_window_start_at == null or ((.execution_calendar_window_start_at | type) == "string" and .execution_calendar_window_start_at != ""))
+    and ((has("execution_calendar_window_end_at") | not) or .execution_calendar_window_end_at == null or ((.execution_calendar_window_end_at | type) == "string" and .execution_calendar_window_end_at != ""))
+    and ((has("actual_start_at") | not) or .actual_start_at == null or ((.actual_start_at | type) == "string" and .actual_start_at != ""))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
     and ((has("support_attachment_file_ids") | not) or .support_attachment_file_ids == null or ((.support_attachment_file_ids | type) == "array" and all(.support_attachment_file_ids[]; type == "string" and uuid)))
   ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, work_notes at most 4000 characters, watch_list, support_attachment_file_ids)"
@@ -186,7 +207,7 @@ done
 
 require_jq
 jq -e 'type == "object"' "$PATCH_FILE" >/dev/null || die "patch must be a JSON object"
-if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedMinutes") or has("actualMinutes") or has("kbArticleId") or has("supportAttachmentFileIds")' "$PATCH_FILE" >/dev/null; then
+if jq -e 'has("assignedGroupId") or has("assignedUserId") or has("workNotes") or has("pauseReason") or has("watchList") or has("estimatedEffortMinutes") or has("actualEffortMinutes") or has("wbsPath") or has("wbsBillingCode") or has("workStream") or has("executionCalendarWindowStartAt") or has("executionCalendarWindowEndAt") or has("actualStartAt") or has("kbArticleId") or has("supportAttachmentFileIds")' "$PATCH_FILE" >/dev/null; then
   echo "work-requests-update-work: warning: work PATCH keys are snake_case. camelCase keys are ignored by the server." >&2
 fi
 if jq -e 'has("watch_list")' "$PATCH_FILE" >/dev/null; then

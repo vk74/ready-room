@@ -1,10 +1,14 @@
 # Work manual tasks API contract
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Manual-task endpoint contract for role-work-manual-activities.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- PATCH keys use effort minutes, WBS path, WBS billing code, the execution window, and actual start.
+- List sort keys use the same snake_case names.
 
 Changes in v0.28.18:
 - Replace service-request permissions with work:manual_tasks:* and data.capabilities.
@@ -75,7 +79,7 @@ Script: `work-manual-tasks-list.sh`.
 
 Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search` (script rejects fewer than 2 characters), repeated `status` (`new`, `in_progress`, `paused`, `complete`), `assignee` (`all`, `me`, `unassigned`, `user`), `assignedUserId`, `assignedGroupId`, `page`, `itemsPerPage` (1..100), `sortBy`, `sortDesc`.
 
-`sortBy`: `created_at`, `task_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `estimated_minutes`, `actual_minutes`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`.
+`sortBy`: `created_at`, `task_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `estimated_effort_minutes`, `actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`.
 
 Success `WORK_MT-SUC-001`. List rows include `can_manage` and do not include `capabilities`.
 
@@ -95,7 +99,7 @@ Script: `work-manual-tasks-update.sh`. CamelCase body. Omitted keys stay unchang
 {
   "status": "complete",
   "outcome": "succeeded",
-  "actualMinutes": 25,
+  "actualEffortMinutes": 25,
   "kbArticleId": "uuid"
 }
 ```
@@ -106,9 +110,9 @@ Script: `work-manual-tasks-update.sh`. CamelCase body. Omitted keys stay unchang
 
 `complete` requires `outcome`: `succeeded`, `cancelled`, `failed`, or `skipped`.
 
-When `AdminApp.Practices` / `time_tracking.require_actual_on_close` is true, `complete` with `succeeded` requires `actualMinutes` or the server returns `VAL-ERR-400`. `estimatedMinutes` is optional. Read the flag from `GET /api/core/settings`. This skill does not wrap that call.
+When `AdminApp.Practices` / `time_tracking.require_actual_on_close` is true, `complete` with `succeeded` requires `actualEffortMinutes` or the server returns `VAL-ERR-400`. `estimatedEffortMinutes` is optional. Read the flag from `GET /api/core/settings`. This skill does not wrap that call.
 
-Schedule and link keys: `description`, `kbArticleId`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
+Schedule and link keys: `description`, `kbArticleId`, `estimatedEffortMinutes`, `actualEffortMinutes`, `wbsPath`, `wbsBillingCode`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
 
 Success `WORK_MT-SUC-003`.
 

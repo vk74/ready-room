@@ -6,7 +6,7 @@ description: >
   queue, the work tab, watchers, escalation, requester or support files, request
   chat, request history, the access probe, or the practice and Work settings
   the account may read.
-last_release: "0.28.18"
+last_release: "0.29.8"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +34,15 @@ required_environment_variables:
 # role-work-service-requests
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Service-request operations for any Work bot persona.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- Work-tab effort keys are estimated_effort_minutes and actual_effort_minutes.
+- Omitted WBS, phase, work stream, execution window, and actual start stay unchanged.
+- List sort keys use those names plus the activity and total effort fields.
 
 Changes in v0.28.18:
 - Replace the old read-all and update-all role story with work:* gates, the four system roles, and per-service dynamic roles.
@@ -164,7 +169,7 @@ Custom-role caveat on `PATCH /work`: a role can hold `can_edit_work` or `can_edi
 
 The GET body names the assigned group `group_id`. The PATCH body names it `assigned_group_id`. The scripts copy `group_id` into `assigned_group_id`.
 
-`watch_list`, `estimated_minutes`, and `actual_minutes` stay when omitted. `work-requests-watchers-add.sh` is the preserve-and-add path. A `watch_list` key inside `work-requests-update-work.sh` replaces the whole set.
+`watch_list`, `estimated_effort_minutes`, `actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, and `actual_start_at` stay when omitted. `work-requests-watchers-add.sh` is the preserve-and-add path. A `watch_list` key inside `work-requests-update-work.sh` replaces the whole set.
 
 `pause_reason` while `status` is `paused`: `awaiting_requester`, `awaiting_third_party`, `scheduled`, `other`.
 
@@ -273,7 +278,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 - `scripts/work-requests-get.sh <request_uuid> [--language english|russian]`
 - `scripts/work-requests-update-work.sh <request_uuid> <patch.json> [--kb-article <uuid>|none]`
 - `scripts/work-requests-assign.sh <request_uuid> [--group-id <uuid>|none] [--user-id <uuid>|none] [--priority 1..5]`
-- `scripts/work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>] [--actual-minutes <N>] [--work-notes "<text>"]`
+- `scripts/work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>] [--actual-effort-minutes <N>] [--work-notes "<text>"]`
 - `scripts/work-requests-watchers-add.sh <request_uuid> <user_uuid> [<user_uuid>...]`
 - `scripts/work-requests-cancel.sh <request_uuid>`
 - `scripts/work-requests-requester-attachments-add.sh <request_uuid> <file_uuid> [<file_uuid>...]`
@@ -283,7 +288,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 - `scripts/work-services-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/work-practices-settings-get.sh`
 
-`--sort-by` keys: `created_at`, `request_number`, `status`, `urgency`, `title`, `service`, `requester`, `assignee`, `form`, `impact`, `priority`, `requested_for`, `group`, `quantity`, `pause_reason`, `updated_at`, `resolved_at`, `closed_at`, `estimated_minutes`, `actual_minutes`, `total_estimated_minutes`, `total_actual_minutes`, `activities_estimated_minutes`, `activities_actual_minutes`. The last two are accepted by the script. The server sorts them as `created_at`. `total_estimated_minutes` and `total_actual_minutes` are the keys that include activity minutes.
+`--sort-by` keys: `created_at`, `request_number`, `status`, `urgency`, `title`, `service`, `requester`, `assignee`, `form`, `impact`, `priority`, `requested_for`, `group`, `quantity`, `pause_reason`, `updated_at`, `resolved_at`, `closed_at`, `estimated_effort_minutes`, `actual_effort_minutes`, `total_estimated_effort_minutes`, `total_actual_effort_minutes`, `activities_estimated_effort_minutes`, `activities_actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. `activities_estimated_effort_minutes` and `activities_actual_effort_minutes` are accepted by the script. The server sorts them as `created_at`. `total_estimated_effort_minutes` and `total_actual_effort_minutes` are the keys that include activity effort.
 
 ## References
 

@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.8
 # Decide or update an acceptance when can_manage is true (PATCH /api/work/activities/acceptances/:id).
 # File: work-acceptances-update.sh
+#
+# Changes in v0.29.8:
+# - PATCH keys use wbsPath, executionCalendarWindowStartAt,
+#   executionCalendarWindowEndAt, and actualStartAt.
 #
 # Changes in v0.28.18:
 # - Usage notes that role.work.admin (work:acceptances:update:all) sets can_manage alongside the assigned user or an assigned-group member.
@@ -25,7 +29,8 @@ usage() {
 Usage: work-acceptances-update.sh <acceptance_uuid> <payload.json>
 
 JSON keys are camelCase: status, outcome, acceptanceNotes, rejectionNotes, description,
-attachmentFileIds, wbsCode, phase, workStream, plannedStartAt, plannedEndAt, startedAt, predecessorIds.
+attachmentFileIds, wbsPath, phase, workStream, executionCalendarWindowStartAt,
+executionCalendarWindowEndAt, actualStartAt, predecessorIds.
 Omit attachmentFileIds unless you intend to replace the attachment set.
 status: new, in_progress, complete. outcome: accepted, rejected.
 rejected requires rejectionNotes of at least 10 characters.

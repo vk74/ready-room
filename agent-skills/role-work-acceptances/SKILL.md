@@ -6,7 +6,7 @@ description: >
   service-request files, or exporting acceptance history. role.work.admin
   (work:acceptances:update:all) may decide any acceptance. A coordinator,
   practice manager, or auditor may decide one only when assigned to it.
-last_release: "0.28.18"
+last_release: "0.29.8"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +34,14 @@ required_environment_variables:
 # role-work-acceptances
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Acceptance list, admin decision override, attachments, and history.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- PATCH keys use wbsPath, the execution window, and actual start. There is no billing code and no effort field.
+- List sort keys use the same snake_case names.
 
 Changes in v0.28.18:
 - Visibility and can_manage follow work:acceptances:* . work:acceptances:update:all sets can_manage.
@@ -121,7 +125,7 @@ There is no `paused` status and no `pauseReason`.
 
 `rejected` requires `rejectionNotes` of at least 10 characters. Completing as `accepted` clears `rejection_notes`. Completing as `rejected` clears `acceptance_notes`.
 
-Schedule keys: `description`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
+Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
 
 Omitted keys stay unchanged. `attachmentFileIds` is the exception: omitted keeps current files, and a present array, including `[]`, replaces them. `work-acceptances-update.sh` warns on stderr when that key is present.
 
@@ -181,7 +185,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 - `scripts/work-acceptances-attachments-add.sh <acceptance_uuid> <file_uuid> [<file_uuid>...]`
 - `scripts/work-acceptances-attachments-remove.sh <acceptance_uuid> <file_uuid> [<file_uuid>...]`
 
-`--sort-by` keys the server orders by: `created_at`, `acceptance_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`. Status values are `new`, `in_progress`, and `complete`.
+`--sort-by` keys the server orders by: `created_at`, `acceptance_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`. Status values are `new`, `in_progress`, and `complete`.
 
 ## References
 

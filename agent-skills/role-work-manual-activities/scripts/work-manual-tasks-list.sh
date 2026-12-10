@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.8
 # List manual tasks (GET /api/work/activities/manual-tasks).
 # File: work-manual-tasks-list.sh
+#
+# Changes in v0.29.8:
+# - Usage names the planning sort keys. An unknown key is still sent through;
+#   the server sorts it as created_at.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -25,6 +29,11 @@ Usage: work-manual-tasks-list.sh [--scope assigned|team|unassigned|all]
        [--sort-by <key>] [--sort-desc [true|false]]
 
 Repeat --status to match any listed value. Search must be at least 2 characters.
+sort-by: created_at, task_number, title, status, assignee, group, completed_at,
+parent, estimated_effort_minutes, actual_effort_minutes, wbs_path, wbs_billing_code,
+phase, work_stream, execution_calendar_window_start_at,
+execution_calendar_window_end_at, actual_start_at.
+An unknown key sorts as created_at.
 EOF
   exit 1
 }

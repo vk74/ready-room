@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.8
 # List acceptances (GET /api/work/activities/acceptances).
 # File: work-acceptances-list.sh
+#
+# Changes in v0.29.8:
+# - Usage names the planning sort keys. An unknown key is still sent through;
+#   the server sorts it as created_at.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -26,6 +30,10 @@ Usage: work-acceptances-list.sh [--scope assigned|team|unassigned|all]
 
 Repeat --status to match any listed value. Search must be at least 2 characters.
 Acceptance status has no paused value.
+sort-by: created_at, acceptance_number, title, status, assignee, group, completed_at,
+parent, wbs_path, phase, work_stream, execution_calendar_window_start_at,
+execution_calendar_window_end_at, actual_start_at.
+An unknown key sorts as created_at.
 EOF
   exit 1
 }

@@ -5,7 +5,7 @@ description: >
   them. Use when updating status, outcome, time, WBS or schedule fields, a
   knowledge-base article link, or attachments on a manual_task, including
   adding or removing files and completion that resumes a waiting process token.
-last_release: "0.28.18"
+last_release: "0.29.8"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,14 @@ required_environment_variables:
 # role-work-manual-activities
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Manual-task list, read, update, attachments, capabilities, and history.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- PATCH keys use effort minutes, WBS path, WBS billing code, the execution window, and actual start.
+- List sort keys use the same snake_case names.
 
 Changes in v0.28.18:
 - Visibility and can_manage follow work:manual_tasks:* . Company head is not a bypass.
@@ -111,9 +115,9 @@ Request JSON is camelCase. Response JSON is snake_case. Do not copy response key
 | `paused` | `pauseReason`: `awaiting_requester`, `awaiting_third_party`, `awaiting_parts`, `scheduled` |
 | `complete` | `outcome`: `succeeded`, `cancelled`, `failed`, `skipped` |
 
-When `time_tracking.require_actual_on_close` is true, `complete` with `outcome` `succeeded` requires `actualMinutes`. Read that flag from `GET /api/core/settings` (`AdminApp.Practices`). This skill does not wrap that settings call; `role-work-service-requests` script `work-practices-settings-get.sh` does.
+When `time_tracking.require_actual_on_close` is true, `complete` with `outcome` `succeeded` requires `actualEffortMinutes`. Read that flag from `GET /api/core/settings` (`AdminApp.Practices`). This skill does not wrap that settings call; `role-work-service-requests` script `work-practices-settings-get.sh` does.
 
-Optional fields: `description`, `kbArticleId`, `estimatedMinutes`, `actualMinutes`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
+Optional fields: `description`, `kbArticleId`, `estimatedEffortMinutes`, `actualEffortMinutes`, `wbsPath`, `wbsBillingCode`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
 
 List and detail rows return `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. The PATCH key is camelCase `kbArticleId`. Omit it to leave the article unchanged. A UUID sets it. `""` stores null. JSON `null` is omitted and does not clear the link.
 
@@ -173,7 +177,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 - `scripts/work-manual-tasks-attachments-add.sh <task_uuid> <file_uuid> [<file_uuid>...]`
 - `scripts/work-manual-tasks-attachments-remove.sh <task_uuid> <file_uuid> [<file_uuid>...]`
 
-`--sort-by` keys the server orders by: `created_at`, `task_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `estimated_minutes`, `actual_minutes`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`.
+`--sort-by` keys the server orders by: `created_at`, `task_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `estimated_effort_minutes`, `actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`.
 
 ## References
 

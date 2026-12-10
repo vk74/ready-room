@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.8
 # Update a manual task (PATCH /api/work/activities/manual-tasks/:id). Omit attachmentFileIds to keep current files.
 # File: work-manual-tasks-update.sh
+#
+# Changes in v0.29.8:
+# - PATCH keys use estimatedEffortMinutes, actualEffortMinutes, wbsPath,
+#   wbsBillingCode, executionCalendarWindowStartAt, executionCalendarWindowEndAt,
+#   and actualStartAt.
 #
 # Changes in v0.28.13:
 # - Accept --kb-article <uuid|none> and send kbArticleId. An empty string clears the link.
@@ -23,8 +28,8 @@ usage() {
 Usage: work-manual-tasks-update.sh <task_uuid> [<payload.json>] [--kb-article <uuid>|none]
 
 JSON keys are camelCase: status, outcome, pauseReason, description, kbArticleId,
-estimatedMinutes, actualMinutes, wbsCode, phase, workStream, plannedStartAt,
-plannedEndAt, startedAt, predecessorIds.
+estimatedEffortMinutes, actualEffortMinutes, wbsPath, wbsBillingCode, phase, workStream,
+executionCalendarWindowStartAt, executionCalendarWindowEndAt, actualStartAt, predecessorIds.
 Pass a payload file, --kb-article, or both. --kb-article wins over kbArticleId in the file.
 --kb-article <uuid> sends that id. --kb-article none, or an empty value, sends ""
 which stores null. A JSON null would leave the link unchanged, so this flag does not send null.

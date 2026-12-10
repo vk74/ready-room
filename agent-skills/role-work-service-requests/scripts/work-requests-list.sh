@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.8
 # List service requests visible to the caller (GET /api/work/requests).
 # File: work-requests-list.sh
+#
+# Changes in v0.29.8:
+# - sort-by allows effort minutes, activity and total effort, WBS, phase, work
+#   stream, the execution window, and actual start.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -32,12 +36,14 @@ Repeat --status and --urgency to match any listed value.
 items-per-page is 1..100.
 sort-by: created_at, request_number, status, urgency, title, service, requester,
 assignee, form, impact, priority, requested_for, group, quantity, pause_reason,
-updated_at, resolved_at, closed_at, estimated_minutes, actual_minutes,
-total_estimated_minutes, total_actual_minutes, activities_estimated_minutes,
-activities_actual_minutes.
-activities_estimated_minutes and activities_actual_minutes are accepted here.
+updated_at, resolved_at, closed_at, estimated_effort_minutes, actual_effort_minutes,
+total_estimated_effort_minutes, total_actual_effort_minutes,
+activities_estimated_effort_minutes, activities_actual_effort_minutes,
+wbs_path, wbs_billing_code, phase, work_stream,
+execution_calendar_window_start_at, execution_calendar_window_end_at, actual_start_at.
+activities_estimated_effort_minutes and activities_actual_effort_minutes are accepted here.
 The server has no order expression for those two and sorts them as created_at.
-total_estimated_minutes and total_actual_minutes include activity minutes.
+total_estimated_effort_minutes and total_actual_effort_minutes include activity effort.
 EOF
   exit 1
 }
@@ -256,8 +262,8 @@ if [[ -n "$SORT_DESC" ]]; then
 fi
 if [[ -n "$SORT_BY" ]]; then
   case "$SORT_BY" in
-    created_at|request_number|status|urgency|title|service|requester|assignee|form|impact|priority|requested_for|group|quantity|pause_reason|updated_at|resolved_at|closed_at|estimated_minutes|actual_minutes|total_estimated_minutes|total_actual_minutes|activities_estimated_minutes|activities_actual_minutes) ;;
-    *) die "sort-by must be one of: created_at, request_number, status, urgency, title, service, requester, assignee, form, impact, priority, requested_for, group, quantity, pause_reason, updated_at, resolved_at, closed_at, estimated_minutes, actual_minutes, total_estimated_minutes, total_actual_minutes, activities_estimated_minutes, activities_actual_minutes" ;;
+    created_at|request_number|status|urgency|title|service|requester|assignee|form|impact|priority|requested_for|group|quantity|pause_reason|updated_at|resolved_at|closed_at|estimated_effort_minutes|actual_effort_minutes|total_estimated_effort_minutes|total_actual_effort_minutes|activities_estimated_effort_minutes|activities_actual_effort_minutes|wbs_path|wbs_billing_code|phase|work_stream|execution_calendar_window_start_at|execution_calendar_window_end_at|actual_start_at) ;;
+    *) die "sort-by must be one of: created_at, request_number, status, urgency, title, service, requester, assignee, form, impact, priority, requested_for, group, quantity, pause_reason, updated_at, resolved_at, closed_at, estimated_effort_minutes, actual_effort_minutes, total_estimated_effort_minutes, total_actual_effort_minutes, activities_estimated_effort_minutes, activities_actual_effort_minutes, wbs_path, wbs_billing_code, phase, work_stream, execution_calendar_window_start_at, execution_calendar_window_end_at, actual_start_at" ;;
   esac
 fi
 

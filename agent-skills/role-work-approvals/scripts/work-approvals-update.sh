@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.8
 # Decide or update an approval when can_manage is true (PATCH /api/work/activities/approvals/:id).
 # File: work-approvals-update.sh
+#
+# Changes in v0.29.8:
+# - PATCH keys use wbsPath, executionCalendarWindowStartAt,
+#   executionCalendarWindowEndAt, and actualStartAt.
 #
 # Changes in v0.28.18:
 # - Usage notes that role.work.admin (work:approvals:update:all) sets can_manage alongside the assigned user or an assigned-group member.
@@ -24,7 +28,8 @@ usage() {
 Usage: work-approvals-update.sh <approval_uuid> <payload.json>
 
 JSON keys are camelCase: status, outcome, approvalNotes, rejectionNotes, pauseReason,
-description, wbsCode, phase, workStream, plannedStartAt, plannedEndAt, startedAt, predecessorIds.
+description, wbsPath, phase, workStream, executionCalendarWindowStartAt,
+executionCalendarWindowEndAt, actualStartAt, predecessorIds.
 status: new, in_progress, paused, complete.
 outcome: approved, rejected. complete requires outcome.
 pauseReason when paused: more_info_required, awaiting_additional_approver, awaiting_cab, deferred.

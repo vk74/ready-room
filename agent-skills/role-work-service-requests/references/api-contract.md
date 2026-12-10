@@ -1,10 +1,15 @@
 # Work service requests API contract
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Service-request endpoint contract for role-work-service-requests.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- Work PATCH effort keys are estimated_effort_minutes and actual_effort_minutes.
+- Planning fields are omit-preserves: WBS path, WBS billing code, phase, work stream, the execution window, and actual start.
+- List sort keys use those names. Activity effort keys still sort as created_at.
 
 Changes in v0.28.18:
 - Document work:* route gates, system roles, dynamic service roles, and data.capabilities.
@@ -124,8 +129,15 @@ Custom-role caveat: `can_edit_work` or `can_edit_support_attachments` can be tru
 | `work_notes` | String or null. Omitted clears the notes. A string longer than 4000 characters is `VAL-ERR-400`. |
 | `kb_article_id` | UUID string, `null`, or `""`. Always written. Omitted, `null`, and `""` store null and clear the article. |
 | `watch_list` | UUID string array. Omitted keeps the current list. Present, including `[]`, replaces the list. |
-| `estimated_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
-| `actual_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
+| `estimated_effort_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
+| `actual_effort_minutes` | Integer >= 0, or null to clear. Omitted keeps the current value. |
+| `wbs_path` | String of at most 64 characters, or null to clear. Omitted keeps the current value. |
+| `wbs_billing_code` | String of at most 64 characters, or null to clear. Omitted keeps the current value. |
+| `phase` | String of at most 250 characters, or null to clear. Omitted keeps the current value. |
+| `work_stream` | String of at most 250 characters, or null to clear. Omitted keeps the current value. |
+| `execution_calendar_window_start_at` | Non-empty RFC3339 string, or null to clear. Omitted keeps the current value. |
+| `execution_calendar_window_end_at` | Non-empty RFC3339 string, or null to clear. Omitted keeps the current value. |
+| `actual_start_at` | Non-empty RFC3339 string, or null to clear. Omitted keeps the current value. |
 | `support_attachment_file_ids` | UUID string array, or null. Omitted and null keep the current `service_request_support` files. An array, including `[]`, replaces the set. |
 
 The GET object names the assigned group `group_id`. The scripts read `group_id` and send `assigned_group_id`.
@@ -134,17 +146,17 @@ The GET object names the assigned group `group_id`. The scripts read `group_id` 
 
 A group must be an active non-system group. A user must be an active standard or bot account. Otherwise the server returns `VAL-ERR-400`.
 
-When `AdminApp.Practices` / `time_tracking.require_actual_on_close` is true, resolving or closing a request with no actual minutes returns `VAL-ERR-400`.
+When `AdminApp.Practices` / `time_tracking.require_actual_on_close` is true, resolving or closing a request with no actual effort returns `VAL-ERR-400`.
 
 Closed, cancelled, and failed requests are not updated (`VAL-ERR-400`). A missing id is `WORK-ERR-001`. A caller who cannot change the field, or who adds a practice manager or the company head against the escalation policy, receives `WORK-ERR-002`.
 
 ## Destructive-safe scripts
 
-`work-requests-update-work.sh` loads the current row and builds priority, status, pause_reason, assigned_group_id (from `group_id`), assigned_user_id, work_notes, and kb_article_id. It does not put `support_attachment_file_ids` on that baseline. The caller's snake_case patch is merged on top. `--kb-article <uuid>` sets `kb_article_id`. `--kb-article none` or `""` sets it to null and wins over the patch. Omitting both keeps the current article. `watch_list`, `estimated_minutes`, `actual_minutes`, and `support_attachment_file_ids` stay off the wire unless the patch contains them. A present `support_attachment_file_ids` array replaces the support set. The script warns and points at the support add and remove scripts. An empty patch still rewrites the overwrite fields, including `kb_article_id`.
+`work-requests-update-work.sh` loads the current row and builds priority, status, pause_reason, assigned_group_id (from `group_id`), assigned_user_id, work_notes, and kb_article_id. It does not put `support_attachment_file_ids` or the planning fields on that baseline. The caller's snake_case patch is merged on top. `--kb-article <uuid>` sets `kb_article_id`. `--kb-article none` or `""` sets it to null and wins over the patch. Omitting both keeps the current article. `watch_list`, `estimated_effort_minutes`, `actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`, and `support_attachment_file_ids` stay off the wire unless the patch contains them. A present `support_attachment_file_ids` array replaces the support set. The script warns and points at the support add and remove scripts. An empty patch still rewrites the overwrite fields, including `kb_article_id`.
 
 `work-requests-assign.sh` changes only the flags you pass. `--group-id none` and `--user-id none` send null. An omitted flag keeps the current id. `kb_article_id` is copied from the GET row. Support files stay because the key is omitted.
 
-`work-requests-status.sh` sets `status`. For `paused` it sends `pause_reason` (the flag, or the current reason when the request is already paused). `--actual-minutes` and `--work-notes` are optional. `work_notes` over 4000 characters is rejected by the script and by the server.
+`work-requests-status.sh` sets `status`. For `paused` it sends `pause_reason` (the flag, or the current reason when the request is already paused). `--actual-effort-minutes` and `--work-notes` are optional. `work_notes` over 4000 characters is rejected by the script and by the server.
 
 `work-requests-watchers-add.sh` unions `data.watch_list` with the new user ids, preserving order and dropping case-insensitive duplicates, and sends that array together with the current overwrite fields, including `kb_article_id`.
 
@@ -212,9 +224,9 @@ Query names: `scope` (`mine`, `assigned`, `team`, `unassigned`, `all`), `search`
 
 List status values include `cancelled` and `failed`. The work PATCH does not accept those two.
 
-`sortBy` keys the server orders by: `created_at`, `request_number`, `status`, `urgency`, `title`, `service`, `requester`, `assignee`, `form`, `impact`, `priority`, `requested_for`, `group`, `quantity`, `pause_reason`, `updated_at`, `resolved_at`, `closed_at`, `estimated_minutes`, `actual_minutes`, `total_estimated_minutes`, `total_actual_minutes`. The script also accepts `activities_estimated_minutes` and `activities_actual_minutes`. Those two have no order expression and sort as `created_at`. The response still includes them as fields. `total_estimated_minutes` and `total_actual_minutes` are the keys that include activity minutes.
+`sortBy` keys the server orders by: `created_at`, `request_number`, `status`, `urgency`, `title`, `service`, `requester`, `assignee`, `form`, `impact`, `priority`, `requested_for`, `group`, `quantity`, `pause_reason`, `updated_at`, `resolved_at`, `closed_at`, `estimated_effort_minutes`, `actual_effort_minutes`, `total_estimated_effort_minutes`, `total_actual_effort_minutes`, `wbs_path`, `wbs_billing_code`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. The script also accepts `activities_estimated_effort_minutes` and `activities_actual_effort_minutes`. Those two have no order expression and sort as `created_at`. The response still includes them as fields. `total_estimated_effort_minutes` and `total_actual_effort_minutes` are the keys that include activity effort.
 
-Success `WORK-SUC-001`. Rows are `data.requests`, including `can_cancel`, the minute fields, and `kb_article_id`, `kb_article_short_id`, `kb_article_title`, `kb_article_tree_id`.
+Success `WORK-SUC-001`. Rows are `data.requests`, including `can_cancel`, the effort fields, and `kb_article_id`, `kb_article_short_id`, `kb_article_title`, `kb_article_tree_id`.
 
 ### `GET /api/work/requests/:id`
 

@@ -1,10 +1,14 @@
 # Work approvals API contract
 
 <!--
-version: 0.28.18
+version: 0.29.8
 Short description: Approval endpoint contract for role-work-approvals.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.8
+
+Changes in v0.29.8:
+- PATCH keys use wbsPath, the execution window, and actual start. There is no billing code and no effort field.
+- List sort keys use the same snake_case names.
 
 Changes in v0.28.18:
 - Replace service-request permissions with work:approvals:* . update:all sets can_manage for role.work.admin.
@@ -77,7 +81,7 @@ Script: `work-approvals-list.sh`.
 
 Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `status` (`new`, `in_progress`, `paused`, `complete`), `assignee`, `assignedUserId`, `assignedGroupId`, `language` (`english`, `russian`), `page`, `itemsPerPage`, `sortBy`, `sortDesc`.
 
-`sortBy`: `created_at`, `approval_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_code`, `phase`, `work_stream`, `planned_start_at`, `planned_end_at`, `started_at`. An unknown key sorts by `created_at`.
+`sortBy`: `created_at`, `approval_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`.
 
 Success `WORK_AP-SUC-001`. List rows include `can_manage` and do not include `capabilities`.
 
@@ -117,7 +121,7 @@ Script: `work-approvals-update.sh`. Allowed when `can_manage` is true, including
 
 `complete` requires `outcome` `approved` or `rejected`. `rejected` requires `rejectionNotes` of at least 10 characters. Completing as `approved` stores `rejection_notes` as null. Completing as `rejected` stores `approval_notes` as null.
 
-Schedule keys: `description`, `wbsCode`, `phase`, `workStream`, `plannedStartAt`, `plannedEndAt`, `startedAt`, `predecessorIds`.
+Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
 
 Success `WORK_AP-SUC-003`.
 
