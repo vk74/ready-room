@@ -145,7 +145,7 @@ Changes in v1.0.0:
 - Initial agent-skills index and setup guide.
 -->
 
-Skills for external AI agents and bots that integrate with evi via the public API. They follow the [Agent Skills](https://agentskills.io/specification) open standard and work with compatible skill hosts.
+Skills for AI agents to wnable their work with EVI via the public API. They follow the [Agent Skills](https://agentskills.io/specification) open standard and work with compatible skill hosts.
 
 This directory lives at the repository root (`agent-skills/`) so hosts can point external skill directories directly at a GitHub clone or sparse checkout.
 
