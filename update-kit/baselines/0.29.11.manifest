@@ -1,28 +1,29 @@
 COLUMN	activity_acceptances.acceptance_notes	11|text|text|YES|
 COLUMN	activity_acceptances.acceptance_number	2|character varying|varchar|NO|
+COLUMN	activity_acceptances.actual_start_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.assigned_group_id	7|uuid|uuid|YES|
 COLUMN	activity_acceptances.assigned_user_id	8|uuid|uuid|YES|
 COLUMN	activity_acceptances.completed_at	15|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.completed_by	17|uuid|uuid|YES|
 COLUMN	activity_acceptances.created_at	13|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_acceptances.description	6|text|text|YES|
+COLUMN	activity_acceptances.execution_calendar_window_end_at	23|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_acceptances.execution_calendar_window_start_at	22|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	activity_acceptances.object_version	18|integer|int4|NO|1
 COLUMN	activity_acceptances.outcome	10|USER-DEFINED|activity_acceptance_outcome|YES|
 COLUMN	activity_acceptances.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_acceptances.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
 COLUMN	activity_acceptances.phase	20|character varying|varchar|YES|
-COLUMN	activity_acceptances.planned_end_at	23|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_acceptances.planned_start_at	22|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.predecessor_ids	25|ARRAY|_uuid|YES|
 COLUMN	activity_acceptances.process_token_id	16|uuid|uuid|YES|
 COLUMN	activity_acceptances.rejection_notes	12|text|text|YES|
-COLUMN	activity_acceptances.started_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.status	9|USER-DEFINED|activity_acceptance_status|NO|'new'::app.activity_acceptance_status
 COLUMN	activity_acceptances.title	5|character varying|varchar|NO|
 COLUMN	activity_acceptances.updated_at	14|timestamp with time zone|timestamptz|NO|now()
-COLUMN	activity_acceptances.wbs_code	19|character varying|varchar|YES|
+COLUMN	activity_acceptances.wbs_path	19|character varying|varchar|YES|
 COLUMN	activity_acceptances.work_stream	21|character varying|varchar|YES|
+COLUMN	activity_approvals.actual_start_at	25|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_approvals.approval_notes	12|text|text|YES|
 COLUMN	activity_approvals.approval_number	2|character varying|varchar|NO|
 COLUMN	activity_approvals.assigned_group_id	7|uuid|uuid|YES|
@@ -31,6 +32,8 @@ COLUMN	activity_approvals.completed_at	16|timestamp with time zone|timestamptz|Y
 COLUMN	activity_approvals.completed_by	18|uuid|uuid|YES|
 COLUMN	activity_approvals.created_at	14|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_approvals.description	6|text|text|YES|
+COLUMN	activity_approvals.execution_calendar_window_end_at	24|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_approvals.execution_calendar_window_start_at	23|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_approvals.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	activity_approvals.object_version	19|integer|int4|NO|1
 COLUMN	activity_approvals.outcome	10|USER-DEFINED|activity_approval_outcome|YES|
@@ -38,25 +41,25 @@ COLUMN	activity_approvals.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_approvals.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
 COLUMN	activity_approvals.pause_reason	11|USER-DEFINED|activity_approval_pause_reason|YES|
 COLUMN	activity_approvals.phase	21|character varying|varchar|YES|
-COLUMN	activity_approvals.planned_end_at	24|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_approvals.planned_start_at	23|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_approvals.predecessor_ids	26|ARRAY|_uuid|YES|
 COLUMN	activity_approvals.process_token_id	17|uuid|uuid|YES|
 COLUMN	activity_approvals.rejection_notes	13|text|text|YES|
-COLUMN	activity_approvals.started_at	25|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_approvals.status	9|USER-DEFINED|activity_approval_status|NO|'new'::app.activity_approval_status
 COLUMN	activity_approvals.title	5|character varying|varchar|NO|
 COLUMN	activity_approvals.updated_at	15|timestamp with time zone|timestamptz|NO|now()
-COLUMN	activity_approvals.wbs_code	20|character varying|varchar|YES|
+COLUMN	activity_approvals.wbs_path	20|character varying|varchar|YES|
 COLUMN	activity_approvals.work_stream	22|character varying|varchar|YES|
-COLUMN	activity_manual_tasks.actual_minutes	20|integer|int4|YES|
+COLUMN	activity_manual_tasks.actual_effort_minutes	20|integer|int4|YES|
+COLUMN	activity_manual_tasks.actual_start_at	26|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.assigned_group_id	8|uuid|uuid|YES|
 COLUMN	activity_manual_tasks.assigned_user_id	9|uuid|uuid|YES|
 COLUMN	activity_manual_tasks.completed_at	15|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.completed_by	17|uuid|uuid|YES|
 COLUMN	activity_manual_tasks.created_at	13|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_manual_tasks.description	6|text|text|YES|
-COLUMN	activity_manual_tasks.estimated_minutes	19|integer|int4|YES|
+COLUMN	activity_manual_tasks.estimated_effort_minutes	19|integer|int4|YES|
+COLUMN	activity_manual_tasks.execution_calendar_window_end_at	25|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_manual_tasks.execution_calendar_window_start_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	activity_manual_tasks.kb_article_id	7|uuid|uuid|YES|
 COLUMN	activity_manual_tasks.object_version	18|integer|int4|NO|1
@@ -65,16 +68,14 @@ COLUMN	activity_manual_tasks.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_manual_tasks.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
 COLUMN	activity_manual_tasks.pause_reason	12|USER-DEFINED|activity_manual_task_pause_reason|YES|
 COLUMN	activity_manual_tasks.phase	22|character varying|varchar|YES|
-COLUMN	activity_manual_tasks.planned_end_at	25|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_manual_tasks.planned_start_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.predecessor_ids	27|ARRAY|_uuid|YES|
 COLUMN	activity_manual_tasks.process_token_id	16|uuid|uuid|YES|
-COLUMN	activity_manual_tasks.started_at	26|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.status	10|USER-DEFINED|activity_manual_task_status|NO|'new'::app.activity_manual_task_status
 COLUMN	activity_manual_tasks.task_number	2|character varying|varchar|NO|
 COLUMN	activity_manual_tasks.title	5|character varying|varchar|NO|
 COLUMN	activity_manual_tasks.updated_at	14|timestamp with time zone|timestamptz|NO|now()
-COLUMN	activity_manual_tasks.wbs_code	21|character varying|varchar|YES|
+COLUMN	activity_manual_tasks.wbs_billing_code	28|character varying|varchar|YES|
+COLUMN	activity_manual_tasks.wbs_path	21|character varying|varchar|YES|
 COLUMN	activity_manual_tasks.work_stream	23|character varying|varchar|YES|
 COLUMN	agreement_acceptances.accepted_at	10|timestamp with time zone|timestamptz|NO|now()
 COLUMN	agreement_acceptances.accepted_by_email	16|character varying|varchar|YES|
@@ -177,6 +178,7 @@ COLUMN	comm_calls.status	4|USER-DEFINED|comm_call_status|NO|'ringing'::app.comm_
 COLUMN	comm_calls.transcript_file_id	15|uuid|uuid|YES|
 COLUMN	comm_calls.transcript_status	14|character varying|varchar|NO|'none'::character varying
 COLUMN	comm_calls.updated_at	19|timestamp with time zone|timestamptz|NO|now()
+COLUMN	comm_conversation_members.can_post	10|boolean|bool|NO|false
 COLUMN	comm_conversation_members.conversation_id	1|uuid|uuid|NO|
 COLUMN	comm_conversation_members.is_muted	7|boolean|bool|NO|false
 COLUMN	comm_conversation_members.joined_at	8|timestamp with time zone|timestamptz|NO|now()
@@ -193,6 +195,7 @@ COLUMN	comm_conversations.created_by	12|uuid|uuid|YES|
 COLUMN	comm_conversations.direct_pair_key	11|character varying|varchar|YES|
 COLUMN	comm_conversations.entity_id	5|uuid|uuid|YES|
 COLUMN	comm_conversations.entity_type	4|character varying|varchar|YES|
+COLUMN	comm_conversations.home_organization_id	21|uuid|uuid|YES|
 COLUMN	comm_conversations.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	comm_conversations.is_archived	13|boolean|bool|NO|false
 COLUMN	comm_conversations.kind	2|USER-DEFINED|comm_conversation_kind|NO|
@@ -201,6 +204,7 @@ COLUMN	comm_conversations.last_message_id	15|uuid|uuid|YES|
 COLUMN	comm_conversations.linked_group_id	10|uuid|uuid|YES|
 COLUMN	comm_conversations.message_count	14|integer|int4|NO|0
 COLUMN	comm_conversations.meta	18|jsonb|jsonb|NO|'{}'::jsonb
+COLUMN	comm_conversations.posting_policy	22|character varying|varchar|NO|'all_members'::character varying
 COLUMN	comm_conversations.slug	7|character varying|varchar|YES|
 COLUMN	comm_conversations.title	8|character varying|varchar|NO|''::character varying
 COLUMN	comm_conversations.topic	9|character varying|varchar|NO|''::character varying
@@ -362,6 +366,7 @@ COLUMN	groups.is_system	6|boolean|bool|NO|false
 COLUMN	groups.max_members	13|smallint|int2|YES|
 COLUMN	groups.object_version	14|integer|int4|NO|1
 COLUMN	instance.available_releases	12|jsonb|jsonb|NO|'[]'::jsonb
+COLUMN	instance.bot_skills_auto_notify	40|boolean|bool|NO|false
 COLUMN	instance.deployed_at	5|timestamp with time zone|timestamptz|YES|now()
 COLUMN	instance.ed25519_private_key	15|text|text|YES|
 COLUMN	instance.ed25519_public_key	14|text|text|YES|
@@ -369,6 +374,7 @@ COLUMN	instance.id	1|integer|int4|NO|1
 COLUMN	instance.include_beta	13|boolean|bool|NO|false
 COLUMN	instance.instance_id	4|uuid|uuid|NO|gen_random_uuid()
 COLUMN	instance.last_acceptance_source	38|character varying|varchar|YES|
+COLUMN	instance.last_notified_skills_version	39|character varying|varchar|YES|
 COLUMN	instance.last_pulse_payload	26|jsonb|jsonb|YES|
 COLUMN	instance.last_registered_version	25|character varying|varchar|YES|
 COLUMN	instance.last_registration_error	22|text|text|YES|
@@ -608,6 +614,7 @@ COLUMN	organizations.contact_phone	6|character varying|varchar|YES|
 COLUMN	organizations.created_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	organizations.created_by	10|uuid|uuid|NO|
 COLUMN	organizations.form_version_id	16|uuid|uuid|YES|
+COLUMN	organizations.head_user_id	18|uuid|uuid|YES|
 COLUMN	organizations.is_system	4|boolean|bool|NO|false
 COLUMN	organizations.notes	8|character varying|varchar|YES|
 COLUMN	organizations.object_version	17|integer|int4|NO|1
@@ -932,7 +939,8 @@ COLUMN	service_orders.service_id	3|uuid|uuid|NO|
 COLUMN	service_orders.submitted_at	14|timestamp with time zone|timestamptz|YES|
 COLUMN	service_orders.title	5|character varying|varchar|NO|
 COLUMN	service_orders.urgency	7|USER-DEFINED|work_item_urgency|NO|
-COLUMN	service_requests.actual_minutes	30|integer|int4|YES|
+COLUMN	service_requests.actual_effort_minutes	30|integer|int4|YES|
+COLUMN	service_requests.actual_start_at	38|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.answers	14|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	service_requests.approval_status	27|USER-DEFINED|work_item_approval_status|NO|'not_required'::app.work_item_approval_status
 COLUMN	service_requests.assigned_group_id	17|uuid|uuid|YES|
@@ -942,13 +950,16 @@ COLUMN	service_requests.closed_at	22|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.created_at	24|timestamp with time zone|timestamptz|NO|now()
 COLUMN	service_requests.created_by	23|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	service_requests.description	12|character varying|varchar|YES|
-COLUMN	service_requests.estimated_minutes	29|integer|int4|YES|
+COLUMN	service_requests.estimated_effort_minutes	29|integer|int4|YES|
+COLUMN	service_requests.execution_calendar_window_end_at	37|timestamp with time zone|timestamptz|YES|
+COLUMN	service_requests.execution_calendar_window_start_at	36|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.form_version_id	4|uuid|uuid|NO|
 COLUMN	service_requests.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	service_requests.impact	6|USER-DEFINED|work_item_impact|YES|
 COLUMN	service_requests.kb_article_id	31|uuid|uuid|YES|
 COLUMN	service_requests.object_version	28|integer|int4|NO|1
 COLUMN	service_requests.pause_reason	9|USER-DEFINED|work_item_pause_reason|YES|
+COLUMN	service_requests.phase	34|character varying|varchar|YES|
 COLUMN	service_requests.priority	7|smallint|int2|YES|
 COLUMN	service_requests.quantity	13|integer|int4|YES|
 COLUMN	service_requests.request_number	2|character varying|varchar|NO|
@@ -962,7 +973,10 @@ COLUMN	service_requests.updated_at	26|timestamp with time zone|timestamptz|NO|no
 COLUMN	service_requests.updated_by	25|uuid|uuid|YES|
 COLUMN	service_requests.urgency	5|USER-DEFINED|work_item_urgency|NO|
 COLUMN	service_requests.watch_list	19|ARRAY|_uuid|YES|
+COLUMN	service_requests.wbs_billing_code	33|character varying|varchar|YES|
+COLUMN	service_requests.wbs_path	32|character varying|varchar|YES|
 COLUMN	service_requests.work_notes	20|text|text|YES|
+COLUMN	service_requests.work_stream	35|character varying|varchar|YES|
 COLUMN	service_translations.created_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	service_translations.created_by	8|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	service_translations.description_long	6|character varying|varchar|YES|
@@ -1048,6 +1062,7 @@ COLUMN	users_standard_profiles.last_name	6|character varying|varchar|NO|
 COLUMN	users_standard_profiles.manager_user_id	19|uuid|uuid|YES|
 COLUMN	users_standard_profiles.middle_name	5|character varying|varchar|YES|
 COLUMN	users_standard_profiles.mobile_phone	7|character varying|varchar|YES|
+COLUMN	users_standard_profiles.position_id	22|uuid|uuid|YES|
 COLUMN	users_standard_profiles.preferences	17|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	users_standard_profiles.telephone_confirmed	11|boolean|bool|YES|false
 COLUMN	users_standard_profiles.user_agreement_acceptance_time	16|timestamp with time zone|timestamptz|YES|
@@ -1089,7 +1104,6 @@ COLUMN	work_item_form_versions.updated_at	12|timestamp with time zone|timestampt
 COLUMN	work_item_form_versions.updated_by	11|uuid|uuid|YES|
 COLUMN	work_item_form_versions.version_number	3|integer|int4|NO|
 COLUMN	work_item_forms.catalog_order	12|integer|int4|NO|0
-COLUMN	work_item_forms.catalog_status	14|USER-DEFINED|work_item_form_catalog_status|NO|'draft'::app.work_item_form_catalog_status
 COLUMN	work_item_forms.created_at	8|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_forms.created_by	7|uuid|uuid|NO|
 COLUMN	work_item_forms.current_version_id	5|uuid|uuid|YES|
@@ -1144,12 +1158,12 @@ CONSTRAINT	activity_acceptances.activity_acceptances_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	activity_acceptances.activity_acceptances_status_not_null	n|NOT NULL status
 CONSTRAINT	activity_acceptances.activity_acceptances_title_not_null	n|NOT NULL title
 CONSTRAINT	activity_acceptances.activity_acceptances_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	activity_acceptances.chk_activity_acceptances_execution_calendar_window_order	c|CHECK (execution_calendar_window_start_at IS NULL OR execution_calendar_window_end_at IS NULL OR execution_calendar_window_end_at >= execution_calendar_window_start_at)
 CONSTRAINT	activity_acceptances.chk_activity_acceptances_number_format	c|CHECK (acceptance_number::text ~ '^ac-[0-9a-z]{6}$'::text)
 CONSTRAINT	activity_acceptances.chk_activity_acceptances_object_version_positive	c|CHECK (object_version >= 1)
 CONSTRAINT	activity_acceptances.chk_activity_acceptances_phase_not_blank	c|CHECK (phase IS NULL OR btrim(phase::text) <> ''::text)
-CONSTRAINT	activity_acceptances.chk_activity_acceptances_planned_dates_order	c|CHECK (planned_start_at IS NULL OR planned_end_at IS NULL OR planned_end_at >= planned_start_at)
 CONSTRAINT	activity_acceptances.chk_activity_acceptances_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
-CONSTRAINT	activity_acceptances.chk_activity_acceptances_wbs_code_not_blank	c|CHECK (wbs_code IS NULL OR btrim(wbs_code::text) <> ''::text)
+CONSTRAINT	activity_acceptances.chk_activity_acceptances_wbs_path_not_blank	c|CHECK (wbs_path IS NULL OR btrim(wbs_path::text) <> ''::text)
 CONSTRAINT	activity_acceptances.chk_activity_acceptances_work_stream_not_blank	c|CHECK (work_stream IS NULL OR btrim(work_stream::text) <> ''::text)
 CONSTRAINT	activity_acceptances.uq_activity_acceptances_number	u|UNIQUE (acceptance_number)
 CONSTRAINT	activity_approvals.activity_approvals_approval_number_not_null	n|NOT NULL approval_number
@@ -1165,12 +1179,12 @@ CONSTRAINT	activity_approvals.activity_approvals_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	activity_approvals.activity_approvals_status_not_null	n|NOT NULL status
 CONSTRAINT	activity_approvals.activity_approvals_title_not_null	n|NOT NULL title
 CONSTRAINT	activity_approvals.activity_approvals_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	activity_approvals.chk_activity_approvals_execution_calendar_window_order	c|CHECK (execution_calendar_window_start_at IS NULL OR execution_calendar_window_end_at IS NULL OR execution_calendar_window_end_at >= execution_calendar_window_start_at)
 CONSTRAINT	activity_approvals.chk_activity_approvals_number_format	c|CHECK (approval_number::text ~ '^ap-[0-9a-z]{6}$'::text)
 CONSTRAINT	activity_approvals.chk_activity_approvals_object_version_positive	c|CHECK (object_version >= 1)
 CONSTRAINT	activity_approvals.chk_activity_approvals_phase_not_blank	c|CHECK (phase IS NULL OR btrim(phase::text) <> ''::text)
-CONSTRAINT	activity_approvals.chk_activity_approvals_planned_dates_order	c|CHECK (planned_start_at IS NULL OR planned_end_at IS NULL OR planned_end_at >= planned_start_at)
 CONSTRAINT	activity_approvals.chk_activity_approvals_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
-CONSTRAINT	activity_approvals.chk_activity_approvals_wbs_code_not_blank	c|CHECK (wbs_code IS NULL OR btrim(wbs_code::text) <> ''::text)
+CONSTRAINT	activity_approvals.chk_activity_approvals_wbs_path_not_blank	c|CHECK (wbs_path IS NULL OR btrim(wbs_path::text) <> ''::text)
 CONSTRAINT	activity_approvals.chk_activity_approvals_work_stream_not_blank	c|CHECK (work_stream IS NULL OR btrim(work_stream::text) <> ''::text)
 CONSTRAINT	activity_approvals.uq_activity_approvals_number	u|UNIQUE (approval_number)
 CONSTRAINT	activity_manual_tasks.activity_manual_tasks_assigned_group_id_fkey	f|FOREIGN KEY (assigned_group_id) REFERENCES app.groups(group_id) ON DELETE SET NULL
@@ -1187,14 +1201,15 @@ CONSTRAINT	activity_manual_tasks.activity_manual_tasks_status_not_null	n|NOT NUL
 CONSTRAINT	activity_manual_tasks.activity_manual_tasks_task_number_not_null	n|NOT NULL task_number
 CONSTRAINT	activity_manual_tasks.activity_manual_tasks_title_not_null	n|NOT NULL title
 CONSTRAINT	activity_manual_tasks.activity_manual_tasks_updated_at_not_null	n|NOT NULL updated_at
-CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_actual_minutes_non_negative	c|CHECK (actual_minutes IS NULL OR actual_minutes >= 0)
-CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_estimated_minutes_non_negative	c|CHECK (estimated_minutes IS NULL OR estimated_minutes >= 0)
+CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_actual_effort_non_negative	c|CHECK (actual_effort_minutes IS NULL OR actual_effort_minutes >= 0)
+CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_estimated_effort_non_negative	c|CHECK (estimated_effort_minutes IS NULL OR estimated_effort_minutes >= 0)
+CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_execution_calendar_window_order	c|CHECK (execution_calendar_window_start_at IS NULL OR execution_calendar_window_end_at IS NULL OR execution_calendar_window_end_at >= execution_calendar_window_start_at)
 CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_number_format	c|CHECK (task_number::text ~ '^ma-[0-9a-z]{6}$'::text)
 CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_object_version_positive	c|CHECK (object_version >= 1)
 CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_phase_not_blank	c|CHECK (phase IS NULL OR btrim(phase::text) <> ''::text)
-CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_planned_dates_order	c|CHECK (planned_start_at IS NULL OR planned_end_at IS NULL OR planned_end_at >= planned_start_at)
 CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
-CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_wbs_code_not_blank	c|CHECK (wbs_code IS NULL OR btrim(wbs_code::text) <> ''::text)
+CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_wbs_billing_code_not_blank	c|CHECK (wbs_billing_code IS NULL OR btrim(wbs_billing_code::text) <> ''::text)
+CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_wbs_path_not_blank	c|CHECK (wbs_path IS NULL OR btrim(wbs_path::text) <> ''::text)
 CONSTRAINT	activity_manual_tasks.chk_activity_manual_tasks_work_stream_not_blank	c|CHECK (work_stream IS NULL OR btrim(work_stream::text) <> ''::text)
 CONSTRAINT	activity_manual_tasks.uq_activity_manual_tasks_number	u|UNIQUE (task_number)
 CONSTRAINT	agreement_acceptances.agreement_acceptances_accepted_at_not_null	n|NOT NULL accepted_at
@@ -1314,6 +1329,7 @@ CONSTRAINT	comm_calls.comm_calls_status_not_null	n|NOT NULL status
 CONSTRAINT	comm_calls.comm_calls_transcript_file_id_fkey	f|FOREIGN KEY (transcript_file_id) REFERENCES app.fs(id) ON DELETE SET NULL
 CONSTRAINT	comm_calls.comm_calls_transcript_status_not_null	n|NOT NULL transcript_status
 CONSTRAINT	comm_calls.comm_calls_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	comm_conversation_members.comm_conversation_members_can_post_not_null	n|NOT NULL can_post
 CONSTRAINT	comm_conversation_members.comm_conversation_members_conversation_id_fkey	f|FOREIGN KEY (conversation_id) REFERENCES app.comm_conversations(id) ON DELETE CASCADE
 CONSTRAINT	comm_conversation_members.comm_conversation_members_conversation_id_not_null	n|NOT NULL conversation_id
 CONSTRAINT	comm_conversation_members.comm_conversation_members_is_muted_not_null	n|NOT NULL is_muted
@@ -1326,9 +1342,12 @@ CONSTRAINT	comm_conversation_members.comm_conversation_members_user_id_not_null	
 CONSTRAINT	comm_conversations.chk_comm_conversations_entity_shape	c|CHECK (kind = 'entity'::app.comm_conversation_kind AND entity_type IS NOT NULL AND btrim(entity_type::text) <> ''::text AND entity_id IS NOT NULL AND channel_key IS NOT NULL AND btrim(channel_key::text) <> ''::text OR kind <> 'entity'::app.comm_conversation_kind AND entity_type IS NULL AND entity_id IS NULL AND channel_key IS NULL)
 CONSTRAINT	comm_conversations.chk_comm_conversations_message_count_nonneg	c|CHECK (message_count >= 0)
 CONSTRAINT	comm_conversations.chk_comm_conversations_meta_object	c|CHECK (jsonb_typeof(meta) = 'object'::text AND octet_length(meta::text) <= 4096)
+CONSTRAINT	comm_conversations.chk_comm_conversations_posting_policy	c|CHECK ((posting_policy::text = ANY (ARRAY['all_members'::character varying, 'announcement'::character varying]::text[])) AND (kind = 'channel'::app.comm_conversation_kind OR posting_policy::text = 'all_members'::text))
 CONSTRAINT	comm_conversations.chk_comm_conversations_slug_format	c|CHECK (slug IS NULL OR slug::text ~ '^[a-z0-9][a-z0-9_-]{1,119}$'::text)
+CONSTRAINT	comm_conversations.chk_comm_conversations_visibility_kind	c|CHECK (kind = 'entity'::app.comm_conversation_kind AND visibility = 'entity_bound'::app.comm_channel_visibility OR kind = 'direct'::app.comm_conversation_kind AND visibility = 'direct'::app.comm_channel_visibility OR kind = 'channel'::app.comm_conversation_kind AND (visibility = ANY (ARRAY['public'::app.comm_channel_visibility, 'private'::app.comm_channel_visibility])))
 CONSTRAINT	comm_conversations.comm_conversations_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	comm_conversations.comm_conversations_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	comm_conversations.comm_conversations_home_organization_id_fkey	f|FOREIGN KEY (home_organization_id) REFERENCES app.organizations(org_id) ON DELETE SET NULL
 CONSTRAINT	comm_conversations.comm_conversations_id_not_null	n|NOT NULL id
 CONSTRAINT	comm_conversations.comm_conversations_is_archived_not_null	n|NOT NULL is_archived
 CONSTRAINT	comm_conversations.comm_conversations_kind_not_null	n|NOT NULL kind
@@ -1336,6 +1355,7 @@ CONSTRAINT	comm_conversations.comm_conversations_linked_group_id_fkey	f|FOREIGN 
 CONSTRAINT	comm_conversations.comm_conversations_message_count_not_null	n|NOT NULL message_count
 CONSTRAINT	comm_conversations.comm_conversations_meta_not_null	n|NOT NULL meta
 CONSTRAINT	comm_conversations.comm_conversations_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	comm_conversations.comm_conversations_posting_policy_not_null	n|NOT NULL posting_policy
 CONSTRAINT	comm_conversations.comm_conversations_title_not_null	n|NOT NULL title
 CONSTRAINT	comm_conversations.comm_conversations_topic_not_null	n|NOT NULL topic
 CONSTRAINT	comm_conversations.comm_conversations_updated_at_not_null	n|NOT NULL updated_at
@@ -1554,7 +1574,9 @@ CONSTRAINT	groups.groups_object_version_not_null	n|NOT NULL object_version
 CONSTRAINT	groups.groups_pkey	p|PRIMARY KEY (group_id)
 CONSTRAINT	groups.unique_group_email	u|UNIQUE (group_email)
 CONSTRAINT	groups.unique_group_name	u|UNIQUE (group_name)
+CONSTRAINT	instance.chk_instance_bot_skills_auto_notify	c|CHECK (NOT bot_skills_auto_notify OR service_accepted)
 CONSTRAINT	instance.chk_instance_last_acceptance_source	c|CHECK (last_acceptance_source IS NULL OR (last_acceptance_source::text = ANY (ARRAY['first_login'::character varying, 'settings'::character varying, 'cockpit_update'::character varying, 'cli_update'::character varying, 'post_upgrade_gate'::character varying]::text[])))
+CONSTRAINT	instance.chk_instance_last_notified_skills_version	c|CHECK (last_notified_skills_version IS NULL OR last_notified_skills_version::text ~ '^[0-9]+\.[0-9]+\.[0-9]+$'::text)
 CONSTRAINT	instance.chk_instance_license_locale	c|CHECK (license_locale IS NULL OR char_length(btrim(license_locale::text)) >= 2 AND char_length(btrim(license_locale::text)) <= 16)
 CONSTRAINT	instance.chk_instance_license_text_sha256	c|CHECK (license_text_sha256 IS NULL OR license_text_sha256::text ~ '^[0-9a-f]{64}$'::text)
 CONSTRAINT	instance.chk_instance_registration_data	c|CHECK (NOT license_accepted AND license_version IS NULL AND license_accepted_at IS NULL OR license_accepted AND btrim(COALESCE(license_version, ''::character varying)::text) <> ''::text AND license_accepted_at IS NOT NULL AND btrim(COALESCE(organization_name, ''::character varying)::text) <> ''::text AND (region::text = ANY (ARRAY['KZ'::character varying, 'RU'::character varying, 'ROW'::character varying]::text[])))
@@ -1562,6 +1584,7 @@ CONSTRAINT	instance.chk_instance_service_agreement	c|CHECK (NOT service_accepted
 CONSTRAINT	instance.chk_instance_service_locale	c|CHECK (service_locale IS NULL OR char_length(btrim(service_locale::text)) >= 2 AND char_length(btrim(service_locale::text)) <= 16)
 CONSTRAINT	instance.chk_instance_service_text_sha256	c|CHECK (service_text_sha256 IS NULL OR service_text_sha256::text ~ '^[0-9a-f]{64}$'::text)
 CONSTRAINT	instance.instance_available_releases_not_null	n|NOT NULL available_releases
+CONSTRAINT	instance.instance_bot_skills_auto_notify_not_null	n|NOT NULL bot_skills_auto_notify
 CONSTRAINT	instance.instance_id_not_null	n|NOT NULL id
 CONSTRAINT	instance.instance_include_beta_not_null	n|NOT NULL include_beta
 CONSTRAINT	instance.instance_instance_id_not_null	n|NOT NULL instance_id
@@ -1863,6 +1886,7 @@ CONSTRAINT	organization_staff.organization_staff_user_id_not_null	n|NOT NULL use
 CONSTRAINT	organizations.chk_organizations_answers_object	c|CHECK (jsonb_typeof(answers) = 'object'::text)
 CONSTRAINT	organizations.chk_organizations_object_version_min	c|CHECK (object_version >= 1)
 CONSTRAINT	organizations.fk_organizations_form_version_id	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE RESTRICT
+CONSTRAINT	organizations.fk_organizations_head_user_id	f|FOREIGN KEY (head_user_id) REFERENCES app.users(user_id) ON DELETE RESTRICT
 CONSTRAINT	organizations.fk_organizations_region_id	f|FOREIGN KEY (region_id) REFERENCES app.reference_dictionary_items(item_id) ON DELETE SET NULL
 CONSTRAINT	organizations.organizations_answers_not_null	n|NOT NULL answers
 CONSTRAINT	organizations.organizations_created_at_not_null	n|NOT NULL created_at
@@ -1878,7 +1902,7 @@ CONSTRAINT	organizations.organizations_updated_at_not_null	n|NOT NULL updated_at
 CONSTRAINT	organizations.organizations_updated_by_fkey	f|FOREIGN KEY (updated_by) REFERENCES app.users(user_id)
 CONSTRAINT	organizations.unique_org_name	u|UNIQUE (org_name)
 CONSTRAINT	participants.chk_participants_description_localized	c|CHECK (app.is_localized_text(description))
-CONSTRAINT	participants.chk_participants_entity_kind	c|CHECK (entity_kind::text = ANY (ARRAY['order'::character varying, 'service'::character varying, 'product'::character varying, 'catalog'::character varying, 'process'::character varying]::text[]))
+CONSTRAINT	participants.chk_participants_entity_kind	c|CHECK (entity_kind::text = ANY (ARRAY['order'::character varying, 'service'::character varying, 'product'::character varying, 'catalog'::character varying, 'process'::character varying, 'group'::character varying]::text[]))
 CONSTRAINT	participants.chk_participants_key_format	c|CHECK (participant_key::text ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'::text)
 CONSTRAINT	participants.chk_participants_name_localized	c|CHECK (app.is_localized_text(name))
 CONSTRAINT	participants.chk_participants_resolution_kind	c|CHECK (resolution_kind::text = ANY (ARRAY['user'::character varying, 'group'::character varying, 'mixed'::character varying]::text[]))
@@ -2314,12 +2338,17 @@ CONSTRAINT	service_orders.service_orders_service_id_not_null	n|NOT NULL service_
 CONSTRAINT	service_orders.service_orders_title_not_null	n|NOT NULL title
 CONSTRAINT	service_orders.service_orders_urgency_not_null	n|NOT NULL urgency
 CONSTRAINT	service_orders.uq_service_orders_order_number	u|UNIQUE (order_number)
-CONSTRAINT	service_requests.chk_service_requests_actual_minutes_non_negative	c|CHECK (actual_minutes IS NULL OR actual_minutes >= 0)
+CONSTRAINT	service_requests.chk_service_requests_actual_effort_non_negative	c|CHECK (actual_effort_minutes IS NULL OR actual_effort_minutes >= 0)
 CONSTRAINT	service_requests.chk_service_requests_answers_object	c|CHECK (jsonb_typeof(answers) = 'object'::text)
-CONSTRAINT	service_requests.chk_service_requests_estimated_minutes_non_negative	c|CHECK (estimated_minutes IS NULL OR estimated_minutes >= 0)
+CONSTRAINT	service_requests.chk_service_requests_estimated_effort_non_negative	c|CHECK (estimated_effort_minutes IS NULL OR estimated_effort_minutes >= 0)
+CONSTRAINT	service_requests.chk_service_requests_execution_calendar_window_order	c|CHECK (execution_calendar_window_start_at IS NULL OR execution_calendar_window_end_at IS NULL OR execution_calendar_window_end_at >= execution_calendar_window_start_at)
+CONSTRAINT	service_requests.chk_service_requests_phase_not_blank	c|CHECK (phase IS NULL OR btrim(phase::text) <> ''::text)
 CONSTRAINT	service_requests.chk_service_requests_priority_range	c|CHECK (priority IS NULL OR priority >= 1 AND priority <= 5)
 CONSTRAINT	service_requests.chk_service_requests_request_number_format	c|CHECK (request_number::text ~ '^sr-[0-9a-z]{6}$'::text)
 CONSTRAINT	service_requests.chk_service_requests_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
+CONSTRAINT	service_requests.chk_service_requests_wbs_billing_code_not_blank	c|CHECK (wbs_billing_code IS NULL OR btrim(wbs_billing_code::text) <> ''::text)
+CONSTRAINT	service_requests.chk_service_requests_wbs_path_not_blank	c|CHECK (wbs_path IS NULL OR btrim(wbs_path::text) <> ''::text)
+CONSTRAINT	service_requests.chk_service_requests_work_stream_not_blank	c|CHECK (work_stream IS NULL OR btrim(work_stream::text) <> ''::text)
 CONSTRAINT	service_requests.service_requests_answers_not_null	n|NOT NULL answers
 CONSTRAINT	service_requests.service_requests_approval_status_not_null	n|NOT NULL approval_status
 CONSTRAINT	service_requests.service_requests_assigned_group_id_fkey	f|FOREIGN KEY (assigned_group_id) REFERENCES app.groups(group_id) ON DELETE SET NULL
@@ -2427,6 +2456,7 @@ CONSTRAINT	users_bot_profiles.users_bot_profiles_user_id_not_null	n|NOT NULL use
 CONSTRAINT	users_standard_profiles.chk_users_standard_profiles_manager_not_self	c|CHECK (manager_user_id IS NULL OR manager_user_id <> user_id)
 CONSTRAINT	users_standard_profiles.fk_users_standard_profiles_form_version_id	f|FOREIGN KEY (form_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE RESTRICT
 CONSTRAINT	users_standard_profiles.fk_users_standard_profiles_manager	f|FOREIGN KEY (manager_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	users_standard_profiles.fk_users_standard_profiles_position_id	f|FOREIGN KEY (position_id) REFERENCES app.reference_dictionary_items(item_id) ON DELETE SET NULL
 CONSTRAINT	users_standard_profiles.unique_users_standard_profile_email	u|UNIQUE (email)
 CONSTRAINT	users_standard_profiles.unique_users_standard_profile_mobile_phone	u|UNIQUE (mobile_phone)
 CONSTRAINT	users_standard_profiles.users_standard_profiles_answers_not_null	n|NOT NULL answers
@@ -2488,13 +2518,11 @@ CONSTRAINT	work_item_form_versions.work_item_form_versions_updated_by_fkey	f|FOR
 CONSTRAINT	work_item_form_versions.work_item_form_versions_version_number_not_null	n|NOT NULL version_number
 CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_order_positive	c|CHECK (catalog_order >= 0)
 CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_service_kind	c|CHECK (service_id IS NULL OR work_item_kind::text = 'service_request'::text)
-CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_status	c|CHECK (catalog_status = 'draft'::app.work_item_form_catalog_status OR service_id IS NOT NULL AND (catalog_status <> 'active'::app.work_item_form_catalog_status OR current_version_id IS NOT NULL))
 CONSTRAINT	work_item_forms.chk_work_item_forms_kind_format	c|CHECK (work_item_kind::text ~ '^[a-z][a-z0-9_]{0,63}$'::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_name_not_blank	c|CHECK (btrim(name::text) <> ''::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_region_kind	c|CHECK (work_item_kind::text = 'organization'::text AND region_id IS NOT NULL OR work_item_kind::text <> 'organization'::text AND region_id IS NULL)
 CONSTRAINT	work_item_forms.fk_work_item_forms_region_id	f|FOREIGN KEY (region_id) REFERENCES app.reference_dictionary_items(item_id) ON DELETE RESTRICT
 CONSTRAINT	work_item_forms.work_item_forms_catalog_order_not_null	n|NOT NULL catalog_order
-CONSTRAINT	work_item_forms.work_item_forms_catalog_status_not_null	n|NOT NULL catalog_status
 CONSTRAINT	work_item_forms.work_item_forms_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	work_item_forms.work_item_forms_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE RESTRICT
 CONSTRAINT	work_item_forms.work_item_forms_created_by_not_null	n|NOT NULL created_by
@@ -2592,7 +2620,6 @@ ENUM	system_language_code	english,russian
 ENUM	timezones	GMT-12,GMT-11,GMT-10,GMT-9,GMT-8,GMT-7,GMT-6,GMT-5,GMT-4,GMT-3,GMT-2,GMT-1,GMT,GMT+1,GMT+2,GMT+3,GMT+4,GMT+5,GMT+6,GMT+7,GMT+8,GMT+9,GMT+10,GMT+11,GMT+12,GMT+13,GMT+14
 ENUM	work_item_approval_status	not_required,pending,approved,auto_approved,rejected,auto_rejected,cancelled
 ENUM	work_item_channel	portal,email,api,agent
-ENUM	work_item_form_catalog_status	draft,active,on hold,discontinued
 ENUM	work_item_form_version_status	draft,active,retired
 ENUM	work_item_impact	low,medium,high,critical
 ENUM	work_item_pause_reason	awaiting_requester,awaiting_third_party,scheduled,other
@@ -2634,7 +2661,8 @@ FUNCTION	tgr_kb_articles_assign_short_id()	trigger|834d0daaed8d3909599374b80253a
 FUNCTION	tgr_kb_nodes_assign_short_id()	trigger|c5b2b5faaba1815dee064de1dc3ad6eb
 FUNCTION	tgr_org_history_events_immutable()	trigger|c5c6971c8ea6997809d417776115df35
 FUNCTION	tgr_organization_staff_after()	trigger|16fd1f4c2d7c39617841c86d86b2b506
-FUNCTION	tgr_organization_staff_guard()	trigger|62977880748bfe5eaf427123a9275908
+FUNCTION	tgr_organization_staff_guard()	trigger|3a1c0cd3a7672e8288166c0ceee70cc9
+FUNCTION	tgr_organizations_head_guard()	trigger|6be70a211bc8f0832715fa358b1f7be4
 FUNCTION	tgr_process_inbox_notify()	trigger|fb8bec2664f7b8502fcd144a699457fb
 FUNCTION	tgr_process_instances_guard_update()	trigger|174214a74af50f1d9102279e7f494ea8
 FUNCTION	tgr_process_instances_validate_version()	trigger|eed39e960db5bf73600cd802c498fc61
@@ -2647,12 +2675,13 @@ FUNCTION	tgr_service_orders_assign_number()	trigger|3dbd87b554653cec499709bda2fb
 FUNCTION	tgr_service_requests_answer_lengths()	trigger|32c6a2ea2d69ca01834a63cdfec0c9d5
 FUNCTION	tgr_service_requests_assign_number()	trigger|069a3e938a0ec695995b186c3c492183
 FUNCTION	tgr_service_requests_stamp_immutable()	trigger|f989d5bc40be39b1addf09098d644d24
+FUNCTION	tgr_service_requests_status_transition()	trigger|d8e0a1503027f45342818a683be6fa9d
 FUNCTION	tgr_set_updated_at()	trigger|3b3e675e081055fa5fcf69251b0f0ef6
 FUNCTION	tgr_users_bot_profiles_org_sync()	trigger|fbbbe7c25377f59458b60f53a47c85bd
 FUNCTION	tgr_users_reattribute_completed_activities()	trigger|d94a161366a00ff1b3c0ccaafe4595a0
-FUNCTION	tgr_users_standard_profiles_manager_no_cycle()	trigger|a4fa4da2b432ed18014fe4a6bea09e47
+FUNCTION	tgr_users_standard_profiles_manager_no_cycle()	trigger|38c881591cba2bb3b7210a14197107b9
 FUNCTION	tgr_users_standard_profiles_staff_mirror()	trigger|dffc2bc2138b3697d1fd4a14b0f181f1
-FUNCTION	tgr_work_item_forms_demote_catalog_status()	trigger|abb8675e7073013af7a38f436054ad76
+FUNCTION	tgr_work_item_forms_reset_catalog_order()	trigger|848de29e6fb4b4e4ec7164abdba5eccc
 FUNCTION	tgr_work_item_forms_validate_current_version()	trigger|c867ed0ab2ef64d5509580d133eb904d
 FUNCTION	tgr_work_item_history_events_immutable()	trigger|ff5dd25bbbc3b984ca689ad04a162777
 FUNCTION	update_event_outbox_updated_at()	trigger|885263fde1e352ff837302bec9ac29d2
@@ -2665,16 +2694,20 @@ INDEX	activity_acceptances.activity_acceptances_pkey	CREATE UNIQUE INDEX activit
 INDEX	activity_acceptances.idx_activity_acceptances_assignee_open	CREATE INDEX idx_activity_acceptances_assignee_open ON app.activity_acceptances USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
 INDEX	activity_acceptances.idx_activity_acceptances_group_open	CREATE INDEX idx_activity_acceptances_group_open ON app.activity_acceptances USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
 INDEX	activity_acceptances.idx_activity_acceptances_parent	CREATE INDEX idx_activity_acceptances_parent ON app.activity_acceptances USING btree (parent_kind, parent_id)
+INDEX	activity_acceptances.idx_activity_acceptances_phase_work_stream	CREATE INDEX idx_activity_acceptances_phase_work_stream ON app.activity_acceptances USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	activity_acceptances.idx_activity_acceptances_status	CREATE INDEX idx_activity_acceptances_status ON app.activity_acceptances USING btree (status)
 INDEX	activity_acceptances.idx_activity_acceptances_title_trgm	CREATE INDEX idx_activity_acceptances_title_trgm ON app.activity_acceptances USING gin (lower((title)::text) gin_trgm_ops)
+INDEX	activity_acceptances.idx_activity_acceptances_wbs_path	CREATE INDEX idx_activity_acceptances_wbs_path ON app.activity_acceptances USING btree (wbs_path varchar_pattern_ops) WHERE (wbs_path IS NOT NULL)
 INDEX	activity_acceptances.uq_activity_acceptances_number	CREATE UNIQUE INDEX uq_activity_acceptances_number ON app.activity_acceptances USING btree (acceptance_number)
 INDEX	activity_acceptances.uq_activity_acceptances_process_token	CREATE UNIQUE INDEX uq_activity_acceptances_process_token ON app.activity_acceptances USING btree (process_token_id) WHERE (process_token_id IS NOT NULL)
 INDEX	activity_approvals.activity_approvals_pkey	CREATE UNIQUE INDEX activity_approvals_pkey ON app.activity_approvals USING btree (id)
 INDEX	activity_approvals.idx_activity_approvals_assignee_open	CREATE INDEX idx_activity_approvals_assignee_open ON app.activity_approvals USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_approval_status, 'in_progress'::app.activity_approval_status, 'paused'::app.activity_approval_status]))
 INDEX	activity_approvals.idx_activity_approvals_group_open	CREATE INDEX idx_activity_approvals_group_open ON app.activity_approvals USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_approval_status, 'in_progress'::app.activity_approval_status, 'paused'::app.activity_approval_status]))
 INDEX	activity_approvals.idx_activity_approvals_parent	CREATE INDEX idx_activity_approvals_parent ON app.activity_approvals USING btree (parent_kind, parent_id)
+INDEX	activity_approvals.idx_activity_approvals_phase_work_stream	CREATE INDEX idx_activity_approvals_phase_work_stream ON app.activity_approvals USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	activity_approvals.idx_activity_approvals_status	CREATE INDEX idx_activity_approvals_status ON app.activity_approvals USING btree (status)
 INDEX	activity_approvals.idx_activity_approvals_title_trgm	CREATE INDEX idx_activity_approvals_title_trgm ON app.activity_approvals USING gin (lower((title)::text) gin_trgm_ops)
+INDEX	activity_approvals.idx_activity_approvals_wbs_path	CREATE INDEX idx_activity_approvals_wbs_path ON app.activity_approvals USING btree (wbs_path varchar_pattern_ops) WHERE (wbs_path IS NOT NULL)
 INDEX	activity_approvals.uq_activity_approvals_number	CREATE UNIQUE INDEX uq_activity_approvals_number ON app.activity_approvals USING btree (approval_number)
 INDEX	activity_approvals.uq_activity_approvals_process_token	CREATE UNIQUE INDEX uq_activity_approvals_process_token ON app.activity_approvals USING btree (process_token_id) WHERE (process_token_id IS NOT NULL)
 INDEX	activity_manual_tasks.activity_manual_tasks_pkey	CREATE UNIQUE INDEX activity_manual_tasks_pkey ON app.activity_manual_tasks USING btree (id)
@@ -2682,8 +2715,11 @@ INDEX	activity_manual_tasks.idx_activity_manual_tasks_assignee_open	CREATE INDEX
 INDEX	activity_manual_tasks.idx_activity_manual_tasks_group_open	CREATE INDEX idx_activity_manual_tasks_group_open ON app.activity_manual_tasks USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_manual_task_status, 'in_progress'::app.activity_manual_task_status, 'paused'::app.activity_manual_task_status]))
 INDEX	activity_manual_tasks.idx_activity_manual_tasks_kb_article	CREATE INDEX idx_activity_manual_tasks_kb_article ON app.activity_manual_tasks USING btree (kb_article_id) WHERE (kb_article_id IS NOT NULL)
 INDEX	activity_manual_tasks.idx_activity_manual_tasks_parent	CREATE INDEX idx_activity_manual_tasks_parent ON app.activity_manual_tasks USING btree (parent_kind, parent_id)
+INDEX	activity_manual_tasks.idx_activity_manual_tasks_phase_work_stream	CREATE INDEX idx_activity_manual_tasks_phase_work_stream ON app.activity_manual_tasks USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	activity_manual_tasks.idx_activity_manual_tasks_status	CREATE INDEX idx_activity_manual_tasks_status ON app.activity_manual_tasks USING btree (status)
 INDEX	activity_manual_tasks.idx_activity_manual_tasks_title_trgm	CREATE INDEX idx_activity_manual_tasks_title_trgm ON app.activity_manual_tasks USING gin (lower((title)::text) gin_trgm_ops)
+INDEX	activity_manual_tasks.idx_activity_manual_tasks_wbs_billing_code	CREATE INDEX idx_activity_manual_tasks_wbs_billing_code ON app.activity_manual_tasks USING btree (wbs_billing_code) WHERE (wbs_billing_code IS NOT NULL)
+INDEX	activity_manual_tasks.idx_activity_manual_tasks_wbs_path	CREATE INDEX idx_activity_manual_tasks_wbs_path ON app.activity_manual_tasks USING btree (wbs_path varchar_pattern_ops) WHERE (wbs_path IS NOT NULL)
 INDEX	activity_manual_tasks.uq_activity_manual_tasks_number	CREATE UNIQUE INDEX uq_activity_manual_tasks_number ON app.activity_manual_tasks USING btree (task_number)
 INDEX	activity_manual_tasks.uq_activity_manual_tasks_process_token	CREATE UNIQUE INDEX uq_activity_manual_tasks_process_token ON app.activity_manual_tasks USING btree (process_token_id) WHERE (process_token_id IS NOT NULL)
 INDEX	agreement_acceptances.agreement_acceptances_pkey	CREATE UNIQUE INDEX agreement_acceptances_pkey ON app.agreement_acceptances USING btree (id)
@@ -2714,7 +2750,9 @@ INDEX	comm_conversation_members.comm_conversation_members_pkey	CREATE UNIQUE IND
 INDEX	comm_conversation_members.idx_comm_conversation_members_user	CREATE INDEX idx_comm_conversation_members_user ON app.comm_conversation_members USING btree (user_id, updated_at DESC)
 INDEX	comm_conversations.comm_conversations_pkey	CREATE UNIQUE INDEX comm_conversations_pkey ON app.comm_conversations USING btree (id)
 INDEX	comm_conversations.idx_comm_conversations_entity	CREATE INDEX idx_comm_conversations_entity ON app.comm_conversations USING btree (entity_type, entity_id) WHERE (kind = 'entity'::app.comm_conversation_kind)
+INDEX	comm_conversations.idx_comm_conversations_kind_visibility_org	CREATE INDEX idx_comm_conversations_kind_visibility_org ON app.comm_conversations USING btree (kind, visibility, home_organization_id) WHERE ((kind = 'channel'::app.comm_conversation_kind) AND (is_archived = false))
 INDEX	comm_conversations.idx_comm_conversations_last_message	CREATE INDEX idx_comm_conversations_last_message ON app.comm_conversations USING btree (last_message_at DESC NULLS LAST, created_at DESC)
+INDEX	comm_conversations.idx_comm_conversations_linked_group	CREATE INDEX idx_comm_conversations_linked_group ON app.comm_conversations USING btree (linked_group_id) WHERE (linked_group_id IS NOT NULL)
 INDEX	comm_conversations.uq_comm_conversations_direct_pair	CREATE UNIQUE INDEX uq_comm_conversations_direct_pair ON app.comm_conversations USING btree (direct_pair_key)
 INDEX	comm_conversations.uq_comm_conversations_entity	CREATE UNIQUE INDEX uq_comm_conversations_entity ON app.comm_conversations USING btree (entity_type, entity_id, channel_key)
 INDEX	comm_conversations.uq_comm_conversations_slug	CREATE UNIQUE INDEX uq_comm_conversations_slug ON app.comm_conversations USING btree (slug)
@@ -2724,6 +2762,7 @@ INDEX	comm_messages.comm_messages_pkey	CREATE UNIQUE INDEX comm_messages_pkey ON
 INDEX	comm_messages.idx_comm_messages_conversation_created	CREATE INDEX idx_comm_messages_conversation_created ON app.comm_messages USING btree (conversation_id, created_at DESC, id DESC)
 INDEX	comm_messages.idx_comm_messages_pinned	CREATE INDEX idx_comm_messages_pinned ON app.comm_messages USING btree (conversation_id, pinned_at DESC) WHERE ((pinned_at IS NOT NULL) AND (deleted_at IS NULL))
 INDEX	comm_messages.idx_comm_messages_thread_root	CREATE INDEX idx_comm_messages_thread_root ON app.comm_messages USING btree (thread_root_id, created_at, id) WHERE (thread_root_id IS NOT NULL)
+INDEX	comm_messages.idx_comm_messages_top_level	CREATE INDEX idx_comm_messages_top_level ON app.comm_messages USING btree (conversation_id, created_at DESC, id DESC) WHERE (thread_root_id IS NULL)
 INDEX	currencies.currencies_pkey	CREATE UNIQUE INDEX currencies_pkey ON app.currencies USING btree (code)
 INDEX	email_log.email_log_pkey	CREATE UNIQUE INDEX email_log_pkey ON app.email_log USING btree (id)
 INDEX	email_log.idx_email_log_created_at	CREATE INDEX idx_email_log_created_at ON app.email_log USING btree (created_at)
@@ -2845,6 +2884,7 @@ INDEX	organization_staff.organization_staff_org_user_unique	CREATE UNIQUE INDEX 
 INDEX	organization_staff.organization_staff_pkey	CREATE UNIQUE INDEX organization_staff_pkey ON app.organization_staff USING btree (id)
 INDEX	organization_staff.uq_organization_staff_user	CREATE UNIQUE INDEX uq_organization_staff_user ON app.organization_staff USING btree (user_id)
 INDEX	organizations.idx_organizations_form_version_id	CREATE INDEX idx_organizations_form_version_id ON app.organizations USING btree (form_version_id)
+INDEX	organizations.idx_organizations_head_user_id	CREATE INDEX idx_organizations_head_user_id ON app.organizations USING btree (head_user_id) WHERE (head_user_id IS NOT NULL)
 INDEX	organizations.idx_organizations_org_name_trgm	CREATE INDEX idx_organizations_org_name_trgm ON app.organizations USING gin (org_name gin_trgm_ops)
 INDEX	organizations.idx_organizations_region_id	CREATE INDEX idx_organizations_region_id ON app.organizations USING btree (region_id)
 INDEX	organizations.organizations_pkey	CREATE UNIQUE INDEX organizations_pkey ON app.organizations USING btree (org_id)
@@ -2975,10 +3015,13 @@ INDEX	service_requests.idx_service_requests_answers	CREATE INDEX idx_service_req
 INDEX	service_requests.idx_service_requests_assignee_open	CREATE INDEX idx_service_requests_assignee_open ON app.service_requests USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'reopened'::app.work_item_status, 'paused'::app.work_item_status]))
 INDEX	service_requests.idx_service_requests_form_version	CREATE INDEX idx_service_requests_form_version ON app.service_requests USING btree (form_version_id)
 INDEX	service_requests.idx_service_requests_group_open	CREATE INDEX idx_service_requests_group_open ON app.service_requests USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'reopened'::app.work_item_status, 'paused'::app.work_item_status]))
+INDEX	service_requests.idx_service_requests_phase_work_stream	CREATE INDEX idx_service_requests_phase_work_stream ON app.service_requests USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	service_requests.idx_service_requests_requested_for_created	CREATE INDEX idx_service_requests_requested_for_created ON app.service_requests USING btree (requested_for_user_id, created_at DESC) WHERE (requested_for_user_id IS NOT NULL)
 INDEX	service_requests.idx_service_requests_requester_created	CREATE INDEX idx_service_requests_requester_created ON app.service_requests USING btree (requester_user_id, created_at DESC)
 INDEX	service_requests.idx_service_requests_service_status	CREATE INDEX idx_service_requests_service_status ON app.service_requests USING btree (service_id, status)
 INDEX	service_requests.idx_service_requests_title_trgm	CREATE INDEX idx_service_requests_title_trgm ON app.service_requests USING gin (lower((title)::text) gin_trgm_ops)
+INDEX	service_requests.idx_service_requests_wbs_billing_code	CREATE INDEX idx_service_requests_wbs_billing_code ON app.service_requests USING btree (wbs_billing_code) WHERE (wbs_billing_code IS NOT NULL)
+INDEX	service_requests.idx_service_requests_wbs_path	CREATE INDEX idx_service_requests_wbs_path ON app.service_requests USING btree (wbs_path varchar_pattern_ops) WHERE (wbs_path IS NOT NULL)
 INDEX	service_requests.service_requests_pkey	CREATE UNIQUE INDEX service_requests_pkey ON app.service_requests USING btree (id)
 INDEX	service_requests.uq_service_requests_request_number	CREATE UNIQUE INDEX uq_service_requests_request_number ON app.service_requests USING btree (request_number)
 INDEX	service_translations.idx_service_translations_lang	CREATE INDEX idx_service_translations_lang ON app.service_translations USING btree (language_code)
@@ -3014,6 +3057,7 @@ INDEX	users_standard_profiles.idx_users_standard_profiles_form_version_id	CREATE
 INDEX	users_standard_profiles.idx_users_standard_profiles_gender	CREATE INDEX idx_users_standard_profiles_gender ON app.users_standard_profiles USING btree (gender)
 INDEX	users_standard_profiles.idx_users_standard_profiles_manager	CREATE INDEX idx_users_standard_profiles_manager ON app.users_standard_profiles USING btree (manager_user_id) WHERE (manager_user_id IS NOT NULL)
 INDEX	users_standard_profiles.idx_users_standard_profiles_mobile_phone	CREATE INDEX idx_users_standard_profiles_mobile_phone ON app.users_standard_profiles USING btree (mobile_phone)
+INDEX	users_standard_profiles.idx_users_standard_profiles_position_id	CREATE INDEX idx_users_standard_profiles_position_id ON app.users_standard_profiles USING btree (position_id)
 INDEX	users_standard_profiles.unique_users_standard_profile_email	CREATE UNIQUE INDEX unique_users_standard_profile_email ON app.users_standard_profiles USING btree (email)
 INDEX	users_standard_profiles.unique_users_standard_profile_mobile_phone	CREATE UNIQUE INDEX unique_users_standard_profile_mobile_phone ON app.users_standard_profiles USING btree (mobile_phone)
 INDEX	users_standard_profiles.users_standard_profiles_pkey	CREATE UNIQUE INDEX users_standard_profiles_pkey ON app.users_standard_profiles USING btree (user_id)
@@ -3033,7 +3077,7 @@ INDEX	work_item_form_versions.uq_work_item_form_versions_number	CREATE UNIQUE IN
 INDEX	work_item_form_versions.work_item_form_versions_pkey	CREATE UNIQUE INDEX work_item_form_versions_pkey ON app.work_item_form_versions USING btree (id)
 INDEX	work_item_forms.idx_work_item_forms_kind	CREATE INDEX idx_work_item_forms_kind ON app.work_item_forms USING btree (work_item_kind)
 INDEX	work_item_forms.idx_work_item_forms_owner	CREATE INDEX idx_work_item_forms_owner ON app.work_item_forms USING btree (owner_user_id)
-INDEX	work_item_forms.idx_work_item_forms_service_status_order	CREATE INDEX idx_work_item_forms_service_status_order ON app.work_item_forms USING btree (service_id, catalog_status, catalog_order)
+INDEX	work_item_forms.idx_work_item_forms_service_order	CREATE INDEX idx_work_item_forms_service_order ON app.work_item_forms USING btree (service_id, catalog_order)
 INDEX	work_item_forms.uq_work_item_forms_id_lower	CREATE UNIQUE INDEX uq_work_item_forms_id_lower ON app.work_item_forms USING btree (lower((form_id)::text))
 INDEX	work_item_forms.uq_work_item_forms_region_id	CREATE UNIQUE INDEX uq_work_item_forms_region_id ON app.work_item_forms USING btree (region_id) WHERE (region_id IS NOT NULL)
 INDEX	work_item_forms.uq_work_item_forms_single_bot	CREATE UNIQUE INDEX uq_work_item_forms_single_bot ON app.work_item_forms USING btree (work_item_kind) WHERE ((work_item_kind)::text = 'bot'::text)
@@ -3056,11 +3100,13 @@ PERMISSION_KEY	adminCatalog:settings:access	1
 PERMISSION_KEY	adminCatalog:settings:read:all	1
 PERMISSION_KEY	adminCatalog:settings:update:all	1
 PERMISSION_KEY	adminOrg:apikeys:create:all	1
+PERMISSION_KEY	adminOrg:apikeys:manage_privileged:all	1
 PERMISSION_KEY	adminOrg:apikeys:read:all	1
 PERMISSION_KEY	adminOrg:apikeys:revoke:all	1
 PERMISSION_KEY	adminOrg:bots:create	1
 PERMISSION_KEY	adminOrg:bots:delete:all	1
 PERMISSION_KEY	adminOrg:bots:history:read:all	1
+PERMISSION_KEY	adminOrg:bots:manage_status:all	1
 PERMISSION_KEY	adminOrg:bots:read:all	1
 PERMISSION_KEY	adminOrg:bots:update:all	1
 PERMISSION_KEY	adminOrg:groups:change_owner:all	1
@@ -3068,13 +3114,16 @@ PERMISSION_KEY	adminOrg:groups:create:all	1
 PERMISSION_KEY	adminOrg:groups:delete:all	1
 PERMISSION_KEY	adminOrg:groups:history:read:all	1
 PERMISSION_KEY	adminOrg:groups:manage_members:all	1
+PERMISSION_KEY	adminOrg:groups:manage_system:all	1
 PERMISSION_KEY	adminOrg:groups:read:all	1
 PERMISSION_KEY	adminOrg:groups:update:all	1
 PERMISSION_KEY	adminOrg:module:access	1
+PERMISSION_KEY	adminOrg:organizations:change_head:all	1
 PERMISSION_KEY	adminOrg:organizations:create:all	1
 PERMISSION_KEY	adminOrg:organizations:delete:all	1
 PERMISSION_KEY	adminOrg:organizations:history:read:all	1
 PERMISSION_KEY	adminOrg:organizations:manage_staff:all	1
+PERMISSION_KEY	adminOrg:organizations:manage_system:all	1
 PERMISSION_KEY	adminOrg:organizations:read:all	1
 PERMISSION_KEY	adminOrg:organizations:update:all	1
 PERMISSION_KEY	adminOrg:settings:access	1
@@ -3084,8 +3133,11 @@ PERMISSION_KEY	adminOrg:users:create:all	1
 PERMISSION_KEY	adminOrg:users:delete:all	1
 PERMISSION_KEY	adminOrg:users:history:read:all	1
 PERMISSION_KEY	adminOrg:users:manage_groups:all	1
+PERMISSION_KEY	adminOrg:users:manage_roles:all	1
+PERMISSION_KEY	adminOrg:users:manage_status:all	1
 PERMISSION_KEY	adminOrg:users:read:all	1
 PERMISSION_KEY	adminOrg:users:reset_password:all	1
+PERMISSION_KEY	adminOrg:users:transfer_root:all	1
 PERMISSION_KEY	adminOrg:users:update:all	1
 PERMISSION_KEY	adminProducts:items:change_owner:all	1
 PERMISSION_KEY	adminProducts:items:change_owner:own	1
@@ -3121,6 +3173,8 @@ PERMISSION_KEY	adminServices:module:access	1
 PERMISSION_KEY	adminServices:settings:access	1
 PERMISSION_KEY	adminServices:settings:read:all	1
 PERMISSION_KEY	adminServices:settings:update:all	1
+PERMISSION_KEY	chats:channels:create	1
+PERMISSION_KEY	chats:module:access	1
 PERMISSION_KEY	kb:module:access	1
 PERMISSION_KEY	kb:settings:access	1
 PERMISSION_KEY	kb:settings:read:all	1
@@ -3221,8 +3275,12 @@ ROLE_GROUP	role.adminCatalog.admin	1
 ROLE_GROUP	role.adminCatalog.auditor	1
 ROLE_GROUP	role.adminCatalog.editor	1
 ROLE_GROUP	role.adminOrg.admin	1
+ROLE_GROUP	role.adminOrg.apiKeyOperator	1
 ROLE_GROUP	role.adminOrg.auditor	1
-ROLE_GROUP	role.adminOrg.editor	1
+ROLE_GROUP	role.adminOrg.groupOperator	1
+ROLE_GROUP	role.adminOrg.organizationOperator	1
+ROLE_GROUP	role.adminOrg.userAdmin	1
+ROLE_GROUP	role.adminOrg.userHelpdesk	1
 ROLE_GROUP	role.adminProducts.admin	1
 ROLE_GROUP	role.adminProducts.auditor	1
 ROLE_GROUP	role.adminProducts.editor	1
@@ -3372,8 +3430,9 @@ SETTING_KEY	Application.System.Fs.Infrastructure|presigned.put.ttl.seconds|all	f
 SETTING_KEY	Application.System.Fs.Infrastructure|s3.request.timeout.seconds|all	false|false|c67db578dd023890217c9c865a2bf147
 SETTING_KEY	Application.System.Fs.Policies|max.size.bytes|all	false|false|56957ac87334fb5911209f55292af81d
 SETTING_KEY	Application.System.Fs.Policies|mime.allow|all	false|false|89c3259bdbf9253fd103bc2ed7022a2f
+SETTING_KEY	Application.System.Modules|chats.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	Application.System.Modules|default.module.anonymous.users|all	true|false|f1f2fa54a12262b8483b54227f077198
-SETTING_KEY	Application.System.Modules|default.module.registered.users|all	true|false|77ef2715657ddd5ac702753aec5a109f
+SETTING_KEY	Application.System.Modules|default.module.registered.users|all	true|false|6e0aea1af0001dd59711c55cbc09c5f8
 SETTING_KEY	Application.System.Modules|knowledgebase.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	Application.System.Modules|products.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	Application.System.Modules|reports.module.enabled|all	true|false|ab678747d1d8d0bcf93576dfe6bfeede
@@ -3572,6 +3631,7 @@ TRIGGER	org_logo.tgr_org_logo_set_updated_at	CREATE TRIGGER tgr_org_logo_set_upd
 TRIGGER	organization_staff.tgr_organization_staff_after	CREATE TRIGGER tgr_organization_staff_after AFTER INSERT OR DELETE OR UPDATE ON app.organization_staff FOR EACH ROW EXECUTE FUNCTION app.tgr_organization_staff_after()
 TRIGGER	organization_staff.tgr_organization_staff_guard	CREATE TRIGGER tgr_organization_staff_guard BEFORE INSERT OR DELETE OR UPDATE ON app.organization_staff FOR EACH ROW EXECUTE FUNCTION app.tgr_organization_staff_guard()
 TRIGGER	organizations.prevent_system_organization_deletion	CREATE TRIGGER prevent_system_organization_deletion BEFORE DELETE ON app.organizations FOR EACH ROW WHEN (old.is_system = true) EXECUTE FUNCTION app.prevent_system_organization_deletion()
+TRIGGER	organizations.tgr_organizations_head_guard	CREATE TRIGGER tgr_organizations_head_guard BEFORE INSERT OR UPDATE OF head_user_id ON app.organizations FOR EACH ROW EXECUTE FUNCTION app.tgr_organizations_head_guard()
 TRIGGER	organizations.tgr_organizations_set_updated_at	CREATE TRIGGER tgr_organizations_set_updated_at BEFORE UPDATE ON app.organizations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	participants.tgr_participants_prevent_system_delete	CREATE TRIGGER tgr_participants_prevent_system_delete BEFORE DELETE ON app.participants FOR EACH ROW EXECUTE FUNCTION app.prevent_system_participant_deletion()
 TRIGGER	price_item_types.trg_price_item_types_updated_at	CREATE TRIGGER trg_price_item_types_updated_at BEFORE UPDATE ON app.price_item_types FOR EACH ROW EXECUTE FUNCTION app.update_updated_at_column()
@@ -3610,6 +3670,7 @@ TRIGGER	service_requests.tgr_service_requests_answer_lengths	CREATE TRIGGER tgr_
 TRIGGER	service_requests.tgr_service_requests_assign_number	CREATE TRIGGER tgr_service_requests_assign_number BEFORE INSERT ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_assign_number()
 TRIGGER	service_requests.tgr_service_requests_set_updated_at	CREATE TRIGGER tgr_service_requests_set_updated_at BEFORE UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	service_requests.tgr_service_requests_stamp_immutable	CREATE TRIGGER tgr_service_requests_stamp_immutable BEFORE UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_stamp_immutable()
+TRIGGER	service_requests.tgr_service_requests_status_transition	CREATE TRIGGER tgr_service_requests_status_transition BEFORE UPDATE ON app.service_requests FOR EACH ROW EXECUTE FUNCTION app.tgr_service_requests_status_transition()
 TRIGGER	service_translations.tgr_service_translations_set_updated_at	CREATE TRIGGER tgr_service_translations_set_updated_at BEFORE UPDATE ON app.service_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	user_notification_channels.tgr_user_notification_channels_set_updated_at	CREATE TRIGGER tgr_user_notification_channels_set_updated_at BEFORE UPDATE ON app.user_notification_channels FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	users.tgr_users_reattribute_completed_activities	CREATE TRIGGER tgr_users_reattribute_completed_activities BEFORE DELETE ON app.users FOR EACH ROW EXECUTE FUNCTION app.tgr_users_reattribute_completed_activities()
@@ -3620,7 +3681,7 @@ TRIGGER	users_standard_profiles.tgr_users_standard_profiles_staff_mirror	CREATE 
 TRIGGER	work_item_form_catalog_translations.tgr_work_item_form_catalog_translations_set_updated_at	CREATE TRIGGER tgr_work_item_form_catalog_translations_set_updated_at BEFORE UPDATE ON app.work_item_form_catalog_translations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	work_item_form_versions.tgr_work_item_form_versions_frozen	CREATE TRIGGER tgr_work_item_form_versions_frozen BEFORE UPDATE ON app.work_item_form_versions FOR EACH ROW EXECUTE FUNCTION app.tgr_frozen_version_immutable()
 TRIGGER	work_item_form_versions.tgr_work_item_form_versions_set_updated_at	CREATE TRIGGER tgr_work_item_form_versions_set_updated_at BEFORE UPDATE ON app.work_item_form_versions FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
-TRIGGER	work_item_forms.tgr_work_item_forms_demote_catalog_status	CREATE TRIGGER tgr_work_item_forms_demote_catalog_status BEFORE UPDATE OF service_id, current_version_id ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_forms_demote_catalog_status()
+TRIGGER	work_item_forms.tgr_work_item_forms_reset_catalog_order	CREATE TRIGGER tgr_work_item_forms_reset_catalog_order BEFORE UPDATE OF service_id ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_forms_reset_catalog_order()
 TRIGGER	work_item_forms.tgr_work_item_forms_set_updated_at	CREATE TRIGGER tgr_work_item_forms_set_updated_at BEFORE UPDATE ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	work_item_forms.tgr_work_item_forms_validate_current_version	CREATE TRIGGER tgr_work_item_forms_validate_current_version BEFORE INSERT OR UPDATE OF current_version_id ON app.work_item_forms FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_forms_validate_current_version()
 TRIGGER	work_item_history_events.tgr_work_item_history_events_immutable	CREATE TRIGGER tgr_work_item_history_events_immutable BEFORE UPDATE ON app.work_item_history_events FOR EACH ROW EXECUTE FUNCTION app.tgr_work_item_history_events_immutable()
