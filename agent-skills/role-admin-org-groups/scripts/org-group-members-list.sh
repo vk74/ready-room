@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.12
 # List active members of one group (GET /api/admin/org/group/<group_uuid>/members).
 # File: org-group-members-list.sh
+#
+# Changes in v0.29.12:
+# - email, first_name, last_name, and middle_name are null for bot members
+#   (from users_standard_profiles). is_staff comes from
+#   COALESCE(sp.is_staff, bp.is_staff) and is a boolean for standard, system,
+#   and bot accounts.
 #
 # Changes in v0.29.7:
 # - Initial script: GET /api/admin/org/group/<group_uuid>/members with page, itemsPerPage, sortBy, sortDesc, and search.
@@ -32,8 +38,10 @@ account_status. Omitted sort-by orders by username. sort-desc with no value
 means true. Null sort values are ordered last.
 search has no minimum length. Any non-empty value is a case-insensitive
 substring match on username, email, first_name, or last_name.
-Profile columns are null for bot members, because the row joins standard and
-system profiles only. A missing group still returns an empty page.
+email, first_name, last_name, and middle_name are null for bot members
+(from users_standard_profiles), while is_staff comes from
+COALESCE(sp.is_staff, bp.is_staff) (boolean for standard, system, and bot
+accounts). A missing group still returns an empty page.
 EOF
 }
 

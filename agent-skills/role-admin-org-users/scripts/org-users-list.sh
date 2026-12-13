@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.12
 # List standard, bot, and system accounts (GET /api/admin/org/users).
 # File: org-users-list.sh
+#
+# Changes in v0.29.12:
+# - --staff yes matches is_staff true, including staff bots. --staff no matches
+#   is_staff false, including non-staff bots. Both together keeps every account
+#   with a standard, system, or bot profile.
 #
 # Changes in v0.29.7:
 # - Initial script: page and itemsPerPage default to 1 and 20 because the server requires both.
@@ -34,8 +39,9 @@ sort-desc defaults to ascending when omitted. With no value it means true.
 
 Repeat --status: active, disabled, requires_user_action, expired, pending,
 awaiting_activation.
-Repeat --staff: yes (is_staff true), no (is_staff false), or both (is_staff
-is not null, which drops bots). Omitting --staff keeps bots in the list.
+Repeat --staff: yes (is_staff true), no (is_staff false), or both (all
+accounts with a standard, system, or bot profile). Staff bots match --staff
+yes; non-staff bots match --staff no. Omitting --staff applies no staff filter.
 
 Search matches username, email, and display name. There is no minimum length.
 EOF

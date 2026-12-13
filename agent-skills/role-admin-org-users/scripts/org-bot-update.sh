@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.12
 # Update one bot account (PUT /api/admin/org/bot/<uuid>).
 # File: org-bot-update.sh
+#
+# Changes in v0.29.12:
+# - Documents optional boolean is_staff. The body is still sent unchanged, so the key is not rejected.
 #
 # Changes in v0.29.7:
 # - Initial script: PUT /api/admin/org/bot/<bot_uuid> from a JSON file or stdin.
@@ -26,6 +29,12 @@ Content-Type: application/json
 
 Partial update. An empty object is ADM_ORG-ERR-001.
 expires_at: omitted preserves, JSON null clears, a timestamp sets.
+Optional is_staff is a boolean. Omitted leaves the stored flag. false clears it.
+true is allowed only when the bot's organization is the system organization
+(the accountable user's organization). Otherwise HTTP 400 ADM_ORG-ERR-048.
+Moving the accountable user out of the system organization without sending
+is_staff true lets the database clear the flag. is_staff needs bots:update.
+The body is sent unchanged. This script does not reject is_staff.
 accountable_user_name is a username and cannot name a bot.
 Status-only bodies are allowed with bots:manage_status. Other fields need bots:update.
 There is no organization_id on this body. The script does not print the body.

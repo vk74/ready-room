@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.28.13
-# Add or remove the caller emoji reaction on one message.
+# version: 0.29.12
+# Add, replace, or remove the caller's one reaction on a message.
 # File: chat-message-reaction-toggle.sh
+#
+# Changes in v0.29.12:
+# - Documents the 14-glyph allow-list and one-reaction replace or remove.
+#   The same glyph still removes a stored reaction, including a glyph no longer allowed.
+# - --help prints usage and exits 0.
 #
 # Changes in v0.28.13:
 # - Moved into role-basic. Resolves role-request.sh from REQUEST_SCRIPT, this directory, then scripts/_lib.
@@ -17,13 +22,24 @@ die() {
 }
 
 usage() {
-  cat >&2 <<'EOF'
+  cat <<'EOF'
 Usage: chat-message-reaction-toggle.sh <message_uuid> <emoji>
+       chat-message-reaction-toggle.sh --help
 
-emoji is 1..32 characters. The same call adds the reaction or removes it
-when the caller already reacted with that emoji.
+POST /api/communications/messages/:messageId/reactions
+Success: 200 COM-SUC-005
+Body: {"emoji":"..."}
+
+One reaction per caller per message. emoji is 1..32 characters.
+
+Allowed glyphs for an insert or a replacement:
+👍 👎 ❤️ 🔥 🥰 👏 😁 🤔 🤯 😱 😢 🎉 🤩 🙏
+The red heart is U+2764 followed by U+FE0F. A bare U+2764 is rejected.
+
+The same glyph as the caller's current reaction removes it, including a glyph
+that is no longer on the allow-list. A different allowed glyph replaces it.
+Any other glyph on insert or replace is HTTP 400 VAL-ERR-001.
 EOF
-  exit 1
 }
 
 resolve_auth() {
@@ -48,9 +64,20 @@ trim_text() {
   printf '%s' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
 }
 
-[[ $# -eq 2 ]] || usage
+if [[ $# -eq 1 ]]; then
+  case "$1" in
+    --help|-h)
+      usage
+      exit 0
+      ;;
+  esac
+fi
+[[ $# -eq 2 ]] || { usage >&2; exit 1; }
 case "$1" in
-  --help|-h) usage ;;
+  --help|-h)
+    usage
+    exit 0
+    ;;
 esac
 MESSAGE_ID="$(trim "$1")"
 EMOJI="$(trim_text "$2")"

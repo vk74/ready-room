@@ -4,7 +4,7 @@ description: >
   Knowledge Base admin skill for evi. Covers admin-only governance operations
   when a bot must manage tree lifecycle, ownership, per-tree ACL, or
   export/import a knowledge-base tree as a content-only .kbz package.
-last_release: "0.28.13"
+last_release: "0.29.12"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,13 @@ required_environment_variables:
 # role-kb-admin
 
 <!--
-version: 0.28.13
+version: 0.29.12
 Short description: Admin-only KB governance methods with no overlap with reader/author.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Public KnowledgeBase flags also include allow.staff.to.create.trees. A missing flag must not be written back as null.
 
 Changes in v0.28.13:
 - Auth helpers are role-basic. Monorepo fallback is ../../role-basic/scripts/role-request.sh.
@@ -243,7 +246,7 @@ Payload file must contain `audience`. The API ignores `is_public`. After a succe
 
 `kb-settings-get.sh` prints file quotas from `data.settings["KnowledgeBase.Fs.Quotas"]` (`entity.max.bytes`, `entity.max.count`, `user.per.day.max.bytes`, `module.total.storage.max.bytes`). `0` on a byte quota means unlimited.
 
-`GET /api/core/settings` does not return the public module flags `KnowledgeBase` / `allow.all.registered.to.view.module`, `allow.all.registered.to.create.trees`, or `allowed.languages`. Do not read them from that response and write the result back: a `null` value is `ADM_STG-ERR-001`. The written value is `data.value` on `ADM_STG-SUC-001`.
+`GET /api/core/settings` does not return the public module flags `KnowledgeBase` / `allow.all.registered.to.view.module`, `allow.all.registered.to.create.trees`, `allow.staff.to.create.trees`, or `allowed.languages`. Do not read them from that response and write the result back: a `null` value is `ADM_STG-ERR-001`. The written value is `data.value` on `ADM_STG-SUC-001`.
 
 ```bash
 bash scripts/kb-settings-update.sh KnowledgeBase allow.all.registered.to.create.trees false

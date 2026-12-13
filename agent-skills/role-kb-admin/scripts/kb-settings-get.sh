@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.12
 # Read Knowledge Base file quotas from GET /api/core/settings.
 # File: kb-settings-get.sh
+#
+# Changes in v0.29.12:
+# - The stderr note includes public KnowledgeBase allow.staff.to.create.trees.
 #
 # Changes in v0.28.13:
 # - Auth wrapper monorepo fallback is ../../role-basic/scripts/role-request.sh.
@@ -52,4 +55,4 @@ printf '%s\n' "$BODY" | jq -c '
     }
   }
 '
-echo "kb-settings-get: public KnowledgeBase flags (allow.all.registered.to.view.module, allow.all.registered.to.create.trees, allowed.languages) are not in this response" >&2
+echo "kb-settings-get: public KnowledgeBase flags (allow.all.registered.to.view.module, allow.all.registered.to.create.trees, allow.staff.to.create.trees, allowed.languages) are not in this response" >&2

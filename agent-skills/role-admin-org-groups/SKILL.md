@@ -5,7 +5,7 @@ description: >
   bulk delete, group members, group owner change, candidate user search, and
   group change history. Use for a bot in role.adminOrg.groupOperator,
   role.adminOrg.auditor, or role.adminOrg.admin.
-last_release: "0.29.7"
+last_release: "0.29.12"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,13 @@ required_environment_variables:
 # role-admin-org-groups
 
 <!--
-version: 0.29.7
+version: 0.29.12
 Short description: Organization group CRUD, membership, ownership, candidate search, and group history for group operators, auditors, and organization administrators.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Member list is_staff and sortBy=is_staff read COALESCE(sp.is_staff, bp.is_staff), so bot members return their bot is_staff boolean rather than null.
 
 Changes in v0.29.7:
 - Initial skill: twelve scripts for group list, read, create, update, single delete, bulk delete, members, owner change, candidate user search, and group history.
@@ -159,7 +162,7 @@ Delete and bulk delete are permanent. There is no wildcard. Read the group first
 
 The permission column is the seeded `:all` grant that satisfies the route. Handler narrowing for system groups is in the table above. Update, single delete, and owner change omit `data` on success. Bulk delete returns `data.deleted`. Member add returns `data.added` (rows inserted). Member remove returns `data.removed` (rows deleted). Create returns `data.group_id`.
 
-Group list `sortBy`: `group_id`, `group_name`, `display_name`, `group_status`, `is_system`, `owner_username`, `member_count`, `created_at`. `group_name` and `display_name` both order by `COALESCE(display_name, group_name)`. `created_at` and an omitted `sortBy` order by `group_created_at`. Member list `sortBy`: `username`, `email`, `first_name`, `last_name`, `account_type`, `is_staff`, `account_status`. Omitted member sort is `username`. `status` on the group list is `active`, `disabled`, or `archived`, and may be repeated.
+Group list `sortBy`: `group_id`, `group_name`, `display_name`, `group_status`, `is_system`, `owner_username`, `member_count`, `created_at`. `group_name` and `display_name` both order by `COALESCE(display_name, group_name)`. `created_at` and an omitted `sortBy` order by `group_created_at`. Member list `sortBy`: `username`, `email`, `first_name`, `last_name`, `account_type`, `is_staff`, `account_status`. Omitted member sort is `username`. Member list `is_staff` and `sortBy=is_staff` read `COALESCE(sp.is_staff, bp.is_staff)`, so bot members return their bot `is_staff` boolean rather than null. `status` on the group list is `active`, `disabled`, or `archived`, and may be repeated.
 
 History `category`: `all`, `lifecycle`, `profile`, `owner`, `members`. `search` is accepted (max 120 characters) and is not applied to the feed. There is no history export. Page with `before_at` and `before_id` from `data.next_cursor`. `data.actors` is on the first page only.
 

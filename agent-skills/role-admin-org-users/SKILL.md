@@ -5,7 +5,7 @@ description: >
   edit, user-group memberships, and user and bot history. Use for a bot in
   role.adminOrg.userHelpdesk, role.adminOrg.userAdmin, role.adminOrg.auditor,
   or role.adminOrg.admin.
-last_release: "0.29.7"
+last_release: "0.29.12"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,14 @@ required_environment_variables:
 # role-admin-org-users
 
 <!--
-version: 0.29.7
+version: 0.29.12
 Short description: Standard-account and bot administration, memberships, password reset, bulk edit, and history.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Bot create and update accept optional is_staff. true outside the system organization is ADM_ORG-ERR-048.
+- GET bot returns is_staff. GET /api/admin/org/users reads COALESCE(sp.is_staff, bp.is_staff) for the is_staff column, sorting, and --staff filtering, so staff bots match --staff yes and non-staff bots match --staff no.
 
 Changes in v0.29.7:
 - Initial skill for role.adminOrg.userHelpdesk, role.adminOrg.userAdmin, role.adminOrg.auditor, and role.adminOrg.admin.
@@ -110,6 +114,8 @@ A bulk command must include its field. Omitting `manager_user_id` on command `ma
 Other profile strings (`first_name`, `last_name`, `middle_name`, `email`, `gender`) treat omit and JSON `null` as preserve. `mobile_phone` clears only when the key is present as `""`. `gender` is `m`, `f`, or `n`.
 
 `is_staff: true` while the account already belongs to another organization returns `409` `ADM_ORG-ERR-041` with `meta.conflicts` (`userId`, `username`, `orgId`, `orgName`, `flagWillChange`, `botCount`) unless `replaceExisting` is `true`. Send `true` only after confirming the move into the system organization.
+
+Bot `is_staff` is an optional boolean on `POST /api/admin/org/bot` and `PUT /api/admin/org/bot/<uuid>`. Create treats an omitted flag as false. Update leaves an omitted flag unchanged. `true` is allowed only when the bot's organization is the system organization, which follows the accountable user. Otherwise the response is HTTP 400 `ADM_ORG-ERR-048`. Moving that user out of the system organization without sending `is_staff: true` clears the flag. Create needs `adminOrg:bots:create`. Update of `is_staff` needs `adminOrg:bots:update` (`bots:manage_status` cannot set it). A staff bot receives Visibility `audience` `staff` on Communications channels, Knowledge Base, and Catalog. `GET /api/admin/org/bot/<uuid>` returns `data.bot.is_staff` as a boolean. `GET /api/admin/org/users` reads `COALESCE(sp.is_staff, bp.is_staff)` for the `is_staff` column, sorting, and `--staff` filtering, so staff bots match `--staff yes` and non-staff bots match `--staff no`.
 
 ## Destructive safety and privilege guards
 

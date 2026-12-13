@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.12
 # Create a bot account (POST /api/admin/org/bot).
 # File: org-bot-create.sh
+#
+# Changes in v0.29.12:
+# - Documents optional boolean is_staff. The body is still sent unchanged, so the key is not rejected.
 #
 # Changes in v0.29.7:
 # - Initial script: POST /api/admin/org/bot from a JSON file or stdin.
@@ -24,7 +27,12 @@ Permission: adminOrg:bots:create (stored key has no :all suffix)
 Content-Type: application/json
 
 Required JSON: username, display_name, accountable_user_name (a username, not a UUID).
-Optional: description, account_status (default active), expires_at, answers.
+Optional: description, account_status (default active), expires_at, answers, is_staff.
+is_staff is a boolean. Omitted means false. true is allowed only when the
+accountable user belongs to the system organization. Otherwise the server
+returns HTTP 400 ADM_ORG-ERR-048. A staff bot is granted audience staff
+Visibility on Communications channels, Knowledge Base, and Catalog.
+The body is sent unchanged. This script does not reject is_staff.
 The accountable user cannot be a bot. The new bot joins role.users.registered.
 Its organization follows the accountable user. The script does not print the body.
 EOF

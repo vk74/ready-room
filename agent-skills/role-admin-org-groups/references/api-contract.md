@@ -1,10 +1,13 @@
 # Organization groups API contract
 
 <!--
-version: 0.29.7
+version: 0.29.12
 Short description: Endpoint contract for organization group list, editor, membership, ownership, candidate search, and group history.
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Member list is_staff and sortBy=is_staff read COALESCE(sp.is_staff, bp.is_staff). email, first_name, last_name, and middle_name come from users_standard_profiles and are JSON null for bots. is_staff is a boolean for standard, system, and bot members.
 
 Changes in v0.29.7:
 - Initial contract for the twelve group routes wrapped by role-admin-org-groups.
@@ -286,7 +289,7 @@ Query: `page`, `itemsPerPage`, `sortBy`, `sortDesc`, `search`. Page omitted or 0
 | `first_name` | `sp.first_name` |
 | `last_name` | `sp.last_name` |
 | `account_type` | `u.account_type` |
-| `is_staff` | `sp.is_staff` |
+| `is_staff` | `COALESCE(sp.is_staff, bp.is_staff)` |
 | `account_status` | `u.account_status` |
 | any other value | `u.username` |
 
@@ -313,7 +316,7 @@ Order is `ASC` unless `sortDesc` is true, and nulls are last. Only `group_member
 }
 ```
 
-`members` is `[]` when the page is empty. Email, names, and `is_staff` come from the standard or system profile. They are JSON null for a bot member. A non-UUID path id or a bind failure is HTTP 400 `ADM_ORG-ERR-001`.
+`members` is `[]` when the page is empty. `email`, `first_name`, `last_name`, and `middle_name` come from `users_standard_profiles` and are JSON null for a bot member. `is_staff` comes from `COALESCE(sp.is_staff, bp.is_staff)` and is a boolean for standard, system, and bot members. A non-UUID path id or a bind failure is HTTP 400 `ADM_ORG-ERR-001`.
 
 ## `POST /api/admin/org/group/<group_uuid>/members`
 

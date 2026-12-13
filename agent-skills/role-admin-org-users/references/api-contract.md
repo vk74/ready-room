@@ -1,10 +1,15 @@
 # API contract — role-admin-org-users
 
 <!--
-version: 0.29.7
+version: 0.29.12
 Short description: User and bot admin contract for list, editor, bulk edit, password reset, memberships, and history.
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Bot get, create, and update include is_staff. true outside the system organization is ADM_ORG-ERR-048.
+- Users-list is_staff, sortBy=is_staff, and --staff yes|no read COALESCE(sp.is_staff, bp.is_staff). Staff bots match --staff yes; non-staff bots match --staff no.
+- Bot history organization category includes users.bot.organization_changed and users.bot.staff_changed.
 
 Changes in v0.29.7:
 - Initial contract for the 18 user and bot routes wrapped by role-admin-org-users.
@@ -129,6 +134,7 @@ Bulk commands `manager`, `organization`, and `expiration` require the matching k
 | `ADM_ORG-ERR-043` | A bot's organization follows its accountable user. |
 | `ADM_ORG-ERR-044` | Bulk command does not apply (system account, or bot on `manager`). |
 | `ADM_ORG-ERR-045` | Organization hierarchy head cannot be removed, moved, deleted, or given a manager while other standard members remain. Delete of that case is HTTP 409. |
+| `ADM_ORG-ERR-048` | 400. A bot may have `is_staff` true only when its organization is the system organization. |
 
 Account status values: `active`, `disabled`, `requires_user_action`, `expired`, `pending`, `awaiting_activation`. A non-`active` status bumps `token_version` and drops refresh sessions.
 
@@ -141,7 +147,8 @@ Account status values: `active`, `disabled`, `requires_user_action`, `expired`, 
 - The script sends `page=1` and `itemsPerPage=20` when omitted.
 - `sortBy`: `user_id`, `username`, `email`, `display_name`, `is_staff`, `account_type`, `is_bot`, `account_status`, `manager_display_name`, `direct_reports_count`, `organization_name`. Empty or unknown sorts by `created_at`. The script also accepts `created_at` and rejects any other key. Default direction is ascending.
 - `search` matches username, standard email, and either display name. No minimum length. Unknown `status` or `staff` is `VAL-ERR-001`.
-- Only `yes` keeps `is_staff` true. Only `no` keeps `is_staff` false. Both keep `is_staff IS NOT NULL` (bots drop out). Omitting `staff` keeps bots.
+- The list column `is_staff` is `COALESCE(sp.is_staff, bp.is_staff)`. It is a boolean for standard, system, and bot accounts. `sortBy=is_staff` uses the same expression.
+- `--staff yes` is `COALESCE(sp.is_staff, bp.is_staff) IS TRUE` (staff bots match). `--staff no` is `IS FALSE` (non-staff bots match). Both together is `IS NOT NULL` (every account with a standard, system, or bot profile). Omitting `--staff` applies no staff filter.
 - `data.users[]`: `user_id`, `username`, `email`, `display_name`, `account_status`, `account_type`, `is_active`, `is_staff`, `is_system`, `is_bot`, `created_at`, `manager_user_id`, `manager_username`, `manager_display_name`, `direct_reports_count`, `is_manager_root`, `is_org_head`, `organization_name`.
 - `data.total` is the unpaged count. `users` is `[]` when the page is empty.
 
@@ -296,7 +303,7 @@ Account status values: `active`, `disabled`, `requires_user_action`, `expired`, 
 - Permission: `adminOrg:bots:read`
 - Success: `ADM_ORG-SUC-030` with `data.bot`.
 - Bot accounts only. A standard or system id is `ADM_ORG-ERR-005`.
-- `data.bot`: `user_id`, `username`, `display_name`, `description`, `accountable_user_name`, `account_status`, `is_privileged`, `expires_at`, `last_active_at`, `last_ip`, `answers`, pinned and active form fields, `form_definition`, `has_newer_form_version`, `created_at`, `created_by`, `updated_at`, `updated_by`.
+- `data.bot`: `user_id`, `username`, `display_name`, `description`, `accountable_user_name`, `account_status`, `is_staff` (boolean, default false), `organization_is_system`, `is_privileged`, `expires_at`, `last_active_at`, `last_ip`, `answers`, pinned and active form fields, `form_definition`, `has_newer_form_version`, `created_at`, `created_by`, `updated_at`, `updated_by`.
 
 ## `POST /api/admin/org/bot`
 
@@ -304,7 +311,8 @@ Account status values: `active`, `disabled`, `requires_user_action`, `expired`, 
 - Permission: `adminOrg:bots:create` (stored key has no `:all`)
 - Success: `ADM_ORG-SUC-028` with `data.user_id`
 - Required: `username`, `display_name`, `accountable_user_name` (a username, not a UUID, and not a bot).
-- Optional: `description` (max 5000), `account_status` (default `active`), `expires_at`, `answers`.
+- Optional: `description` (max 5000), `account_status` (default `active`), `expires_at`, `answers`, `is_staff` (boolean, default false when omitted).
+- `is_staff: true` is allowed only when the accountable user belongs to the system organization. Otherwise HTTP 400 `ADM_ORG-ERR-048`. A staff bot receives Visibility `audience` `staff` on Communications channels, Knowledge Base, and Catalog.
 - The bot joins `role.users.registered`. Its organization follows the accountable user. A missing accountable user is `ADM_ORG-ERR-020`. A taken username is `ADM_ORG-ERR-006`. A full registered group is `ADM_ORG-ERR-018`. Invalid answers are `ADM_ORG-ERR-014`.
 
 ## `PUT /api/admin/org/bot/<uuid>`
@@ -313,7 +321,8 @@ Account status values: `active`, `disabled`, `requires_user_action`, `expired`, 
 - Permission: route allows `adminOrg:bots:update` or `adminOrg:bots:manage_status`. Field guard above.
 - Success: `ADM_ORG-SUC-029`. `data` is omitted.
 - An empty object is `ADM_ORG-ERR-001` (unlike the user update).
-- Partial fields: `username`, `display_name`, `description`, `accountable_user_name`, `account_status`, `expires_at`, `answers`, `form_version_id`.
+- Partial fields: `username`, `display_name`, `description`, `accountable_user_name`, `account_status`, `expires_at`, `answers`, `form_version_id`, `is_staff`.
+- `is_staff` is an optional boolean and a non-status field, so it needs `adminOrg:bots:update`. Omitted leaves the stored flag. `false` clears it. `true` is allowed only when the resulting accountable user belongs to the system organization. Otherwise HTTP 400 `ADM_ORG-ERR-048`. Moving the accountable user out of that organization without sending `is_staff: true` lets the database clear the flag. The bot then loses `audience` `staff`.
 - `expires_at` present, including JSON `null`, is written. Omitted leaves it unchanged.
 - A bot cannot be the accountable user (`VAL-ERR-001`). Unknown username is `ADM_ORG-ERR-020`.
 - There is no `organization_id` on this body. Organization follows the accountable user.
@@ -326,7 +335,7 @@ Account status values: `active`, `disabled`, `requires_user_action`, `expired`, 
 - Success: `ADM_ORG-SUC-037`
 - Query matches user history with `bot_id` instead of `user_id`.
 - `category`: `all`, `lifecycle`, `profile`, `organization`, `accountable`, `notifications`, `groups`.
-- Lifecycle is created, status_changed, deleted. Profile is updated. Accountable is `users.bot.accountable_changed`. Notifications is `users.bot.notification_channels_updated`. Groups are added_to_group and removed_from_group.
+- Lifecycle is created, status_changed, deleted. Profile is updated. Organization is `users.bot.organization_changed` and `users.bot.staff_changed`. Accountable is `users.bot.accountable_changed`. Notifications is `users.bot.notification_channels_updated`. Groups are added_to_group and removed_from_group.
 - A deleted bot stays readable. A standard or system id with no bot history is `ADM_ORG-ERR-005`. There is no export.
 - Page shape matches user history.
 

@@ -1,11 +1,13 @@
 ---
 name: role-chats
 description: >
-  Looks up reachable people, lists and reads conversations, opens a 1:1
-  direct message, posts a message, and mutes a conversation in the Chats
-  module. Use for the direct-message subset, including the
-  system.agent_skills.updated report to the bot's accountable user.
-last_release: "0.29.7"
+  Participates in Communications: 1:1 and group direct messages, standalone
+  channels, threads, subscriptions, mute, search, unread counts, presence,
+  typing, and the entity-discussion directory. Use for a chatting bot, for an
+  auditor reading or searching archived channels, or for a moderator whose
+  message commands stay in role-basic. Channel create, owner change, delete,
+  channel access control, and Communications settings stay in role-chats-admin.
+last_release: "0.29.12"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -37,83 +39,160 @@ required_environment_variables:
 # role-chats
 
 <!--
-version: 0.29.7
-Short description: Direct-message subset of the Chats module for external bots.
+version: 0.29.12
+Short description: Communications participation for external bots: directs, channels, threads, watches, search, and presence.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Module gate is comms.module.enabled and comms:module:access.
+- Channel create stays out of this skill. Communications channels need comms:channels:create or allow.all.registered.to.create.channels. Announcements need comms:channels:announcements:create.
+- Participation scripts for group direct, channel discover, join, update, membership, shelf order, threads, subscriptions, unread, presence, typing, search, entity discussions, and access flags.
+- Conversation get, post, and mute accept a UUID or ch-XXXXXX. Get accepts --around. Post accepts --thread-root.
+- Mute writes app.user_notification_mutes and, when muting, clears unread rows and a channel watch.
 
 Changes in v0.29.7:
 - Initial skill for reachable participants, conversation list and read, 1:1 open, post, and mute.
 - Shared message edit, delete, pin, reaction, read, and comm_message files stay in role-basic.
 -->
 
-Direct messages in the Chats module. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
+Communications participation for an external bot. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
 
 ## Module and permission
 
-Every script here calls `/api/communications` routes that require both gates:
+Hub routes here require both gates:
 
-- Setting `chats.module.enabled` in section `Application.System.Modules` (public settings). Default is true. When it is false the response is HTTP 403 `COM-ERR-403-MODULE-DISABLED`.
-- Permission `chats:module:access`. It is granted to `role.users.registered` and to `sysadmins`. A bot joins `role.users.registered` when it is created, so a new bot has this permission unless that membership was removed. A missing permission is HTTP 403 `AZN-ERR-403` with `meta.required` `chats:module:access`.
+- Setting `comms.module.enabled` in section `Application.System.Modules`. Default is true. When it is false the response is HTTP 403 `COM-ERR-403-MODULE-DISABLED`.
+- Permission `comms:module:access`, granted to `role.users.registered`. A missing permission is HTTP 403 `AZN-ERR-403` with `meta.required` `comms:module:access`.
 
 An inactive caller is HTTP 403 `AZN-ERR-403` with no `meta.required`. A missing JWT is HTTP 401 `AUT-ERR-401`. The wrapper re-authenticates once.
 
-Entity discussion channels are not behind these two gates. Those routes stay in `role-basic`.
+Entity message commands are not behind these two gates. Those routes stay in `role-basic`. The entity-discussion directory in this skill is a hub route and does use both gates.
 
-## Scope
-
-This skill is the direct-message subset. It opens a 1:1, lists and reads conversations the caller already belongs to, posts, and mutes. It does not create channels or group-direct conversations, and it does not manage membership.
-
-A group-direct row is stored as `kind` `direct` with `member_count` >= 3. A 1:1 has `member_count` 2. The list filter has no `group_direct` value. `--kind direct` returns both. `--kind channel` returns channels. Omit `--kind`, or pass `all`, for both kinds. `kind=group_direct` is HTTP 400 `VAL-ERR-001`; `chats-conversations-list.sh` rejects that token locally.
+A `communications` channel needs `comms:channels:create`, or public setting `Communications` / `allow.all.registered.to.create.channels` (default false). An `announcements` channel needs `comms:channels:announcements:create`. Creating either channel is `role-chats-admin`.
 
 ## Role composition
 
-Do not duplicate a script that already lives in `role-basic`.
+Do not duplicate a script that already lives in another skill.
+
+| Skill | Owns |
+| --- | --- |
+| `role-basic` | JWT and `GET /api/admin/org/bot/self/keys`. Inbox and webhooks. Entity chats (`chat-channel-get.sh`, `chat-message-post.sh`). Message edit, delete, react, pin, unpin, and mark read. Link unfurls. Files on `entity_type` `comm_message` |
+| `role-chats` | The 23 scripts in the table below |
+| `role-chats-admin` | Channel create, change owner, delete, `comm_channel` Visibility ACL, and `Communications.*` settings (`chats-settings-get.sh`) |
 
 | Action | Skill and script |
 | --- | --- |
-| JWT, `GET /api/admin/org/bot/self/keys` | `role-basic` `role-request.sh` |
 | Edit, delete, reaction, pin, unpin, mark read | `role-basic` `chat-message-update.sh`, `chat-message-delete.sh`, `chat-message-reaction-toggle.sh`, `chat-message-pin.sh`, `chat-message-unpin.sh`, `chat-conversation-read.sh` |
 | Files on a message | `role-basic` with `entity_type` `comm_message` and the message UUID |
 
+`chat-conversation-read.sh` accepts a conversation UUID or a channel number `ch-XXXXXX`.
+
 Post with `--has-attachments` first, then upload to that message id. `comm_message` is not a reconciled parent. Delete a pending or orphaned file with `role-basic` `fs-file-delete.sh`.
+
+## Who installs which skills
+
+| Persona | Install |
+| --- | --- |
+| Regular chatting bot (`role.users.registered`) | `role-basic` + `role-chats` |
+| Moderator (`role.comms.moderator` or `role.comms.globalModerator`) | `role-basic` + `role-chats` |
+| Auditor (`role.comms.auditor`) | `role-basic` + `role-chats`, plus `role-chats-admin` when reading settings with `chats-settings-get.sh` |
+| Channel creator, owner, or Communications admin (`role.comms.admin`) | `role-basic` + `role-chats` + `role-chats-admin` |
+
+A moderator reads with this skill, then uses `role-basic` to act on a message. Delete someone else's channel message with `chat-message-delete.sh <message_uuid> --reason "<text>"`. The JSON key is `reason` (at most 300 characters). A reason is stored as `meta.moderation_reason` only when the caller deletes someone else's channel message. That delete also requires `Communications.Moderation` / `channel.moderation.enabled`. When the setting is false, deleting another person's message is refused for everyone, including the owner and `comms:channels:moderate:all`. Pin (`chat-message-pin.sh`) and the edit-window exemption stay available. The exemption is `capabilities.is_exempt_from_edit_window`: an active channel, read access, and (`comms:channels:moderate:all` or owner). Past the window, a non-exempt edit or delete is HTTP 409 `COM-ERR-006`. Direct spaces have no edit window, and a direct participant cannot delete someone else's message. `role.comms.moderator` can moderate only channels it can read. `role.comms.globalModerator` can read any channel.
+
+An auditor uses `chats-channels-discover.sh --include-archived` and `chats-messages-search.sh --include-archived`. Archive does not bypass read access. `comms:channels:read:all` is what lets the auditor open private and archived channels without joining.
+
+## Shelf, watches, and mute
+
+These three are separate.
+
+- The shelf is `Join` / `Leave` (`chats-channel-join.sh`, `chats-member-remove.sh`). It does not grant read or post. A readable channel can be opened by UUID or `ch-XXXXXX` with no shelf row.
+- A watch (`chats-subscriptions-add.sh channel <uuid>`) does not add the channel to the shelf. It clears a conversation mute on that channel. `scopeId` is a UUID, never a channel number.
+- Mute (`chats-conversation-mute.sh`) writes `app.user_notification_mutes`. It works on any readable channel, including one that is off the shelf. Muting deletes the caller's unread rows for that conversation and deletes the channel watch. It does not delete thread watches. Unmuting deletes only the mute row.
+
+Leaving a channel shelf without `--unsubscribe` keeps watches. `--unsubscribe` deletes every watch in that channel. On a group direct, `--unsubscribe` is ignored; removing a member always drops that member's watches for the conversation.
 
 ## Field names
 
-Request JSON and query keys are camelCase: `targetUserId`, `isMuted`, `body`, `replyToMessageId`, `mentionedUserIds`, `hasAttachments`, `threadRootId`, `search`, `accountType`, `kind`, `includeArchived`, `page`, `itemsPerPage`.
+Request JSON and query keys are camelCase: `targetUserId`, `participantUserIds`, `userIds`, `title`, `topic`, `isArchived`, `isMuted`, `body`, `replyToMessageId`, `mentionedUserIds`, `hasAttachments`, `threadRootId`, `scopeType`, `scopeId`, `neighborId`, `place`, `search`, `accountType`, `kind`, `includeArchived`, `sort`, `q`, `scope`, `conversationId`, `aroundMessageId`, `page`, `itemsPerPage`.
 
 Response entities are snake_case. Do not copy `user_id` or `is_muted` back into a request body. The exception is `data.pagination`: `totalItems`, `totalPages`, `currentPage`, `itemsPerPage`.
 
-`threadRootId` is optional and channel-only. A payload file may include it. Inline flags do not send it. On a direct conversation the server returns HTTP 400 `VAL-ERR-001`.
+`threadRootId` is channel-only and only when `channel_mode` is `communications`. On a direct, or on `announcements`, it is HTTP 400 `VAL-ERR-001`. Never send `--reply-to` or `--thread-root` on `announcements`.
+
+Where a route calls the conversation path resolver, `<conversation_id>` is a UUID or `ch-XXXXXX`. The scripts lowercase a channel number and reject any other shape. These arguments stay UUID-only: subscription `scope_uuid`, shelf `--neighbor`, search `--conversation`, member `--user`, group `--member`, `--around`, `--thread-root`, and `--reply-to`.
 
 ## Bot loop guard
 
-A bot may post at most 20 consecutive messages after another bot in the same stream (the main stream, or one channel thread when `threadRootId` is set). The 21st is HTTP 429 `COM-ERR-004` with `meta.seconds` (the remaining window, at least 1). The window is 60 seconds. A standard or system author clears the run. Do not post again until `meta.seconds` has elapsed.
+A bot may post at most 20 consecutive messages after another bot in the same stream (the main stream, or one channel thread when `threadRootId` is set). The 21st is HTTP 429 `COM-ERR-004` with `meta.seconds` (the remaining window, at least 1). The window is 60 seconds. Stop. Wait `meta.seconds`. Do not call post again in a loop. A standard or system author clears the run.
 
-`meta.seconds` is not `meta.retryAfter`. The shared wrapper treats every HTTP 429 as a rate limit, sleeps 5 seconds when `meta.retryAfter` is absent, and retries at most twice. Those retries still hit the guard. After this script exits with `COM-ERR-004`, stop. Do not call it again in a loop.
+`meta.seconds` is not `meta.retryAfter`. The wrapper sleeps 5 seconds when `meta.retryAfter` is absent and retries a 429 at most twice. Those retries still hit the guard.
 
-## Script map
+## Essential bot chatting playbooks
 
-`--help` prints usage and exits 0.
+`set -euo pipefail` is assumed. Do not call `curl` yourself. Paths below are from `agent-skills/` with `role-basic` installed beside this skill.
 
-| Script | Call |
-| --- | --- |
-| `scripts/chats-participants-list.sh` | `[--search TEXT] [--account-type all\|standard\|bot\|system] [--page N] [--items-per-page N]` |
-| `scripts/chats-conversations-list.sh` | `[--kind direct\|channel\|all] [--include-archived] [--search TEXT] [--page N] [--items-per-page N]` |
-| `scripts/chats-direct-open.sh` | `<target_user_id>` |
-| `scripts/chats-conversation-get.sh` | `<conversation_id> [--page N] [--items-per-page N]` |
-| `scripts/chats-message-post.sh` | `<conversation_id> <payload.json>` or `--body TEXT [--reply-to UUID] [--mention UUID]... [--has-attachments]` |
-| `scripts/chats-conversation-mute.sh` | `<conversation_id> --muted true\|false` |
+### 1. Respond to `comm.message.posted` or `comm.message.updated`
 
-Omitted `page` / `itemsPerPage` use server defaults 1 and 25. The scripts reject `page` < 1 and `itemsPerPage` outside 1..100. Success codes: participants `COM-SUC-012`, list `COM-SUC-008`, open `COM-SUC-009` (HTTP 201 when created, HTTP 200 when the pair already exists), read `COM-SUC-001`, post `COM-SUC-002` (HTTP 201), mute `COM-SUC-011`.
+The wake-up body carries `notification_id` and `bot_user_id`. Load the inbox row, ignore your own message, read context, optionally show typing, reply, mark read, and delete the notice only after the reply succeeds. A failed post must leave the row in the inbox.
 
-The open body is `{"targetUserId":"<uuid>"}`. The conversation id is `.data.id`. The mute body is `{"isMuted":true}` or `{"isMuted":false}`. `--muted` is required.
+```bash
+ROW="$(bash role-basic/scripts/notifications-inbox-get.sh "$NOTIFICATION_ID")"
+META="$(printf '%s' "$ROW" | jq -c '.data.notification.meta // {}')"
+KIND="$(printf '%s' "$META" | jq -r '.conversation_kind // empty')"
+CONV="$(printf '%s' "$META" | jq -r '.conversation_id // empty')"
+MSG="$(printf '%s' "$META" | jq -r '.message_id // empty')"
+THREAD="$(printf '%s' "$META" | jq -r '.thread_root_id // empty')"
+AUTHOR="$(printf '%s' "$META" | jq -r '.author_user_id // empty')"
+[[ -n "$CONV" && "$CONV" != "null" ]] || exit 1
 
-A post needs a non-empty `body`, or `hasAttachments: true` with no body. `body` is at most 8000 characters. `--has-attachments` without `--body` is valid.
+if [[ -n "$AUTHOR" && "$AUTHOR" == "$BOT_USER_ID" ]]; then
+  bash role-basic/scripts/notifications-inbox-delete.sh "$NOTIFICATION_ID"
+  exit 0
+fi
 
-## Recipe: DM the bot's accountable user
+if [[ "$KIND" == "entity" ]]; then
+  printf '%s\n' "entity chat: answer with role-basic chat-message-post.sh, then delete the notice" >&2
+  exit 1
+fi
 
-Used in step 3 of `system.agent_skills.updated` after the skill update. Run from `agent-skills/` with `role-basic` installed. `set -euo pipefail` is assumed. Do not call `curl` yourself.
+if [[ -n "$THREAD" ]]; then
+  bash role-chats/scripts/chats-thread-get.sh "$CONV" "$THREAD"
+  bash role-chats/scripts/chats-typing-send.sh "$CONV" --thread-root "$THREAD"
+  bash role-chats/scripts/chats-message-post.sh "$CONV" --thread-root "$THREAD" --body "Reply."
+else
+  PAGE="$(bash role-chats/scripts/chats-conversation-get.sh "$CONV" --around "$MSG")"
+  MODE="$(printf '%s' "$PAGE" | jq -r '.data.conversation.channel_mode // empty')"
+  bash role-chats/scripts/chats-typing-send.sh "$CONV"
+  if [[ "$MODE" == "announcements" ]]; then
+    bash role-chats/scripts/chats-message-post.sh "$CONV" --body "Reply."
+  else
+    bash role-chats/scripts/chats-message-post.sh "$CONV" --reply-to "$MSG" --body "Reply."
+  fi
+  bash role-basic/scripts/chat-conversation-read.sh "$CONV"
+fi
+bash role-basic/scripts/notifications-inbox-delete.sh "$NOTIFICATION_ID"
+```
+
+`BOT_USER_ID` is the wake-up field `bot_user_id`. Reading a thread already marks that thread's notifications read, so the thread branch does not call `chat-conversation-read.sh`. If `conversation_kind` is `entity`, stop and answer with `role-basic` `chat-message-post.sh` (`subject_type`, `subject_id`, and `meta.channel_key`). Do not use `chats-message-post.sh` for an entity chat. On `COM-ERR-004`, stop before the delete.
+
+### 2. Watch a channel without putting it on the shelf
+
+```bash
+bash role-chats/scripts/chats-channels-discover.sh --search "ops"
+bash role-chats/scripts/chats-subscriptions-add.sh channel "$CHANNEL_UUID"
+```
+
+Use the row's `id`, not `channel_number`, as `scope_uuid`. This does not join the shelf. A bot with `is_staff: true` in the system organization can see channels whose read audience is `staff`.
+
+### 3. Bot loop guard (`COM-ERR-004`)
+
+When post returns `COM-ERR-004`, stop. Read `meta.seconds` and wait that many seconds. Do not retry inside a loop. The wrapper's own 429 retries are not a substitute.
+
+### 4. DM the bot's accountable user
+
+Used in step 3 of `system.agent_skills.updated` after the skill update. Match `.username` exactly. Search is a substring, so do not take the first row.
 
 ```bash
 SELF="$(bash role-basic/scripts/role-request.sh GET /api/admin/org/bot/self/keys)"
@@ -135,21 +214,57 @@ done
 
 OPENED="$(bash role-chats/scripts/chats-direct-open.sh "$TARGET_USER_ID")"
 CONV_ID="$(printf '%s' "$OPENED" | jq -r '.data.id')"
-bash role-chats/scripts/chats-message-post.sh "$CONV_ID" \
-  --body "Skills updated."
+bash role-chats/scripts/chats-message-post.sh "$CONV_ID" --body "Skills updated."
 ```
 
-Match `.username` exactly. Search is a substring, so do not take the first row. If the accountable user is inactive, outside the caller's contour, or missing `chats:module:access`, the lookup stays empty. On a transient error (`SYS-ERR-500`, `COM-ERR-004`, network failure), leave the notification row and retry. When Chats is disabled (`COM-ERR-403-MODULE-DISABLED`) or `accountable_user_name` is null, follow `role-basic` and still delete the notice after skill updates succeed so the bot does not loop. Deleting the notification belongs to `role-basic`.
+If the accountable user is inactive, outside the caller's contour, or missing `comms:module:access`, the lookup stays empty. On a transient error (`SYS-ERR-500`, `COM-ERR-004`, network failure), leave the notification row and retry. When Communications is disabled (`COM-ERR-403-MODULE-DISABLED`) or `accountable_user_name` is null, follow `role-basic` and still delete the notice after skill updates succeed so the bot does not loop. Deleting the notification belongs to `role-basic`.
+
+## Script map
+
+`--help` prints usage and exits 0. `<conversation_id>` below is a UUID or `ch-XXXXXX` unless the signature says otherwise.
+
+| Script | Call |
+| --- | --- |
+| `scripts/chats-participants-list.sh` | `[--search TEXT] [--account-type all\|standard\|bot\|system] [--page N] [--items-per-page N]` |
+| `scripts/chats-conversations-list.sh` | `[--kind direct\|channel\|all] [--include-archived] [--search TEXT] [--page N] [--items-per-page N]` |
+| `scripts/chats-direct-open.sh` | `<target_user_id>` |
+| `scripts/chats-conversation-get.sh` | `<conversation_id> [--around <message_uuid>] [--page N] [--items-per-page N]` |
+| `scripts/chats-message-post.sh` | `<conversation_id> <payload.json>` or `--body TEXT [--reply-to UUID] [--thread-root UUID] [--mention UUID]... [--has-attachments]` |
+| `scripts/chats-conversation-mute.sh` | `<conversation_id> --muted true\|false` |
+| `scripts/chats-access-get.sh` | no arguments |
+| `scripts/chats-group-direct-create.sh` | `<payload.json>` or `--member UUID --member UUID [--member UUID]... [--title TEXT]` |
+| `scripts/chats-conversation-update.sh` | `<conversation_id> <payload.json>` or `--title TEXT` or `[--topic TEXT] [--archived true\|false]` |
+| `scripts/chats-members-add.sh` | `<conversation_id> <payload.json>` or `--user UUID [--user UUID]...` |
+| `scripts/chats-member-remove.sh` | `<conversation_id> <user_uuid\|me> [--unsubscribe]` |
+| `scripts/chats-channels-discover.sh` | `[--search TEXT] [--include-archived] [--sort createdDesc\|topicAsc\|topicDesc\|createdAsc\|ownerAsc\|messagesDesc] [--page N] [--items-per-page N]` |
+| `scripts/chats-channel-join.sh` | `<conversation_id>` |
+| `scripts/chats-shelf-order-move.sh` | `<conversation_id> --neighbor <uuid> --place before\|after` |
+| `scripts/chats-thread-get.sh` | `<conversation_id> <root_message_uuid> [--page N] [--items-per-page N]` |
+| `scripts/chats-subscriptions-list.sh` | no arguments |
+| `scripts/chats-subscriptions-add.sh` | `<channel\|thread> <scope_uuid>` |
+| `scripts/chats-subscriptions-remove.sh` | `<channel\|thread> <scope_uuid>` |
+| `scripts/chats-unread-summary.sh` | no arguments |
+| `scripts/chats-presence-get.sh` | `<payload.json>` or `--user UUID [--user UUID]...` |
+| `scripts/chats-typing-send.sh` | `<conversation_id> [--thread-root UUID]` |
+| `scripts/chats-messages-search.sh` | `--query TEXT [--scope all\|direct\|channel\|entity] [--conversation UUID] [--include-archived] [--page N] [--items-per-page N]` |
+| `scripts/chats-entity-discussions-list.sh` | `[--search TEXT] [--page N] [--items-per-page N]` |
+
+Omitted `page` / `itemsPerPage` use server defaults 1 and 25. List, discover, thread, and entity-discussion scripts reject `itemsPerPage` outside 1..100. Search rejects it outside 1..50. Success codes are in [the API contract](references/api-contract.md).
+
+Group direct: pass at least two other people. The server adds the caller and requires 3..50 distinct members. `title` may be empty and is at most 250 characters. Update: do not mix `--title` with `--topic` or `--archived`. Shelf `--neighbor` is a UUID of the same kind. Search `q` is 2..120 characters. Presence accepts 1..100 UUIDs and returns `online`, `dnd`, or `offline`.
+
+`--kind group_direct` is not a list filter. Group rows are `kind` `direct` with `member_count` >= 3. A 1:1 has `member_count` 2.
 
 ## Requests
 
-JSON bodies go through `role-request.sh` with `Content-Type: application/json` and `--data-stdin`. Resolution order:
+JSON bodies go through `role-request.sh` with `Content-Type: application/json` and `--data-stdin`. Scripts added or updated in this release resolve the wrapper in this order:
 
 1. `REQUEST_SCRIPT`
 2. `scripts/role-request.sh` beside the script
 3. `scripts/_lib/role-request.sh` (vendored)
+4. `../../role-basic/scripts/role-request.sh` (monorepo checkout)
 
-Query values are encoded with `jq -sRr @uri`. Credentials come from the environment or from `role.env` written by `role-basic` `role-setup.sh`. Do not print `API_KEY` or the JWT.
+`chats-participants-list.sh`, `chats-conversations-list.sh`, and `chats-direct-open.sh` stop after step 3. Query values are encoded with `jq -sRr @uri`. Credentials come from the environment or from `role.env` written by `role-basic` `role-setup.sh`. Do not print `API_KEY` or the JWT.
 
 ## References
 

@@ -1,10 +1,15 @@
 # Communications and file attachments
 
 <!--
-version: 0.28.18
+version: 0.29.12
 Short description: Entity discussion channels and the shared file API for role-basic, including comm_message, service_request_support, and file download.
 File: communications-and-attachments.md
-Last release: 0.28.18
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- Reaction allow-list of 14 glyphs, one reaction per caller, and VAL-ERR-001.
+- COM-ERR-006 edit window, optional delete reason, and ch-XXXXXX on conversation read.
+- POST /api/communications/link-unfurls (chat-link-unfurls.sh, COM-SUC-015).
 
 Changes in v0.28.18:
 - Service-request chat read and post follow can_view_*_chat and can_post_*_chat. role.work.auditor can read both channels and cannot post.
@@ -35,7 +40,7 @@ Failure has no `data`:
 {"success": false, "code": "COM-ERR-002"}
 ```
 
-Request JSON and the channel query string are camelCase: `body`, `replyToMessageId`, `mentionedUserIds`, `hasAttachments`, `emoji`, `lastReadMessageId`, `page`, `itemsPerPage`.
+Request JSON and the channel query string are camelCase: `body`, `replyToMessageId`, `mentionedUserIds`, `hasAttachments`, `emoji`, `lastReadMessageId`, `reason`, `refs`, `language`, `page`, `itemsPerPage`.
 
 Response JSON is snake_case. `data.pagination` stays camelCase. Timestamps are RFC3339. Empty lists are `[]`. Nullable fields are JSON `null`. `author` and `reply_to` are omitted when absent.
 
@@ -48,10 +53,12 @@ Response JSON is snake_case. `data.pagination` stays camelCase. Timestamps are R
 | `COM-SUC-005` | 200 | Reaction toggled. `data` is a reaction-group array |
 | `COM-SUC-006` | 200 | Pin set or cleared |
 | `COM-SUC-007` | 200 | Read cursor stored. `data` is `{"unread_count":0}` |
+| `COM-SUC-015` | 200 | Link cards resolved. `data.cards` is an array |
 | `COM-ERR-001` | 404 | Entity type is not registered, or the entity, message, conversation, reply, or read cursor id is missing |
-| `COM-ERR-002` | 403 | The caller cannot read the channel, or is not the author of a message being edited or deleted |
+| `COM-ERR-002` | 403 | The caller cannot read the channel, or cannot edit or delete that message |
 | `COM-ERR-003` | 409 | The caller can read but the channel does not accept posts, the message is deleted, or the reply quotes a deleted message |
-| `VAL-ERR-001` | 400 | Bad UUID, empty or over-long path token, empty body without attachments, body over 8000 characters, more than 50 mentions, or an update object that sets nothing |
+| `COM-ERR-006` | 409 | Edit or delete is outside `Communications.Moderation` `edit.window.minutes` |
+| `VAL-ERR-001` | 400 | Bad UUID, empty or over-long path token, empty body without attachments, body over 8000 characters, more than 50 mentions, an update object that sets nothing, a disallowed reaction glyph, a delete reason over 300 characters, or more than 20 link refs |
 | `REQ-ERR-001` | 400 | Query string or JSON could not be bound |
 | `AUT-ERR-401` | 401 | Missing or invalid JWT, or the user is not active |
 | `SYS-ERR-500` | 500 | Unexpected server failure |
@@ -102,13 +109,21 @@ Script: `chat-channel-get.sh <entity_type> <entity_id> <channel_key> [--page N] 
 
 `PATCH /api/communications/messages/:messageId` — `chat-message-update.sh <message_uuid> <payload.json>`, or `<message_uuid> --body "<text>" [--mention <uuid>]...`. The inline form sends `body` and/or `mentionedUserIds` only. Set `hasAttachments` with a payload file. At least one of `body`, `mentionedUserIds`, `hasAttachments`. Omitted fields stay. `hasAttachments: false` does not delete stored files. Author only. `200` `COM-SUC-003`.
 
-`DELETE /api/communications/messages/:messageId` — `chat-message-delete.sh`. Author only, and the channel must still accept posts. The row is soft-deleted, the pin and reactions are cleared, and stored `comm_message` files are deleted. `200` `COM-SUC-004`.
+`DELETE /api/communications/messages/:messageId` — `chat-message-delete.sh <message_uuid> [--reason "<text>"]`. A call with only the message id sends no body. `--reason` sends `{"reason":"..."}` when the text is non-empty after trimming (at most 300 characters). The row is soft-deleted, the pin and reactions are cleared, and stored `comm_message` files are deleted. `200` `COM-SUC-004`.
 
-`POST /api/communications/messages/:messageId/reactions` — `chat-message-reaction-toggle.sh <message_uuid> <emoji>`. Body `{"emoji":"..."}`. 1..32 characters. The same emoji from the same caller removes the reaction. Any reader may react. `200` `COM-SUC-005`.
+The server stores the reason when a channel owner, or a moderator with `comms:channels:moderate:all`, deletes another member's message and `Communications.Moderation` `channel.moderation.enabled` is true. That message `meta` then includes `moderated`, `moderated_by`, `moderated_at`, and `moderation_reason`. A reason on the author's own delete is not stored.
+
+`POST /api/communications/messages/:messageId/reactions` — `chat-message-reaction-toggle.sh <message_uuid> <emoji>`. Body `{"emoji":"..."}`. 1..32 characters. One reaction per caller. `200` `COM-SUC-005`.
+
+Allowed glyphs for an insert or a replacement: 👍 👎 ❤️ 🔥 🥰 👏 😁 🤔 🤯 😱 😢 🎉 🤩 🙏. The red heart is U+2764 followed by U+FE0F. A bare U+2764 is rejected. The same glyph as the caller's current reaction removes it, including a glyph that is no longer allowed. A different allowed glyph replaces it. Any other glyph on insert or replace is `VAL-ERR-001`.
 
 `POST .../pin` and `DELETE .../pin` — `chat-message-pin.sh` and `chat-message-unpin.sh`. Any caller who can post. `200` `COM-SUC-006`.
 
-`POST /api/communications/conversations/:conversationId/read` — `chat-conversation-read.sh <conversation_uuid> [<last_read_message_uuid>]`. Omit the message id to store the latest message. The same transaction marks unread `comm` notifications for that entity read. `200` `COM-SUC-007`.
+`POST /api/communications/conversations/:conversationId/read` — `chat-conversation-read.sh <conversation_id> [<last_read_message_uuid>]`. `conversation_id` is a UUID or a channel number `ch-XXXXXX` (6 letters or digits, any case). Omit the message id to store the latest message. `200` `COM-SUC-007`.
+
+On a channel, this marks main-stream notifications read (`thread_root_id` empty). Reading a thread marks that thread's notifications read. This script does not open a thread. On an entity chat, unread `comm` notifications for that entity are marked read. On a direct conversation, unread `comm` notifications for that conversation are marked read.
+
+`COM-ERR-006` (HTTP 409) is the edit and delete window from `Communications.Moderation` `edit.window.minutes`. A window of 0, or a missing setting, leaves the window open. Direct chats have no edit window. Channel owners and moderators with `comms:channels:moderate:all` are exempt on their own channel messages. Entity chats use the same window.
 
 ### Message fields
 
@@ -129,11 +144,12 @@ bash scripts/chat-channel-get.sh service_request "$REQ" requester
 bash scripts/chat-channel-get.sh service_request "$REQ" requester --page 2
 ```
 
-Mark the conversation read. `conversation_id` comes from the channel payload. Omit the message id to store the latest message.
+Mark the conversation read. `conversation_id` is a UUID from the channel payload, or a channel number `ch-XXXXXX`. Omit the message id to store the latest message. On a channel this marks main-stream notifications read.
 
 ```bash
 bash scripts/chat-conversation-read.sh "$CONVERSATION_ID"
 bash scripts/chat-conversation-read.sh "$CONVERSATION_ID" "$LAST_MESSAGE_ID"
+bash scripts/chat-conversation-read.sh ch-ab12cd
 ```
 
 Post text, a reply, and a mention. The reply target must be a non-deleted message in this conversation.
@@ -155,7 +171,7 @@ bash scripts/attachments-upload-flow.sh comm_message "$NEW_MESSAGE_ID" ./diagram
 React, pin, edit, and delete. React is any reader. Pin and delete require a caller who can still post. Edit and delete are author-only. Delete soft-deletes the row and removes stored `comm_message` files.
 
 ```bash
-bash scripts/chat-message-reaction-toggle.sh "$MESSAGE_ID" "eyes"
+bash scripts/chat-message-reaction-toggle.sh "$MESSAGE_ID" "👍"
 bash scripts/chat-message-pin.sh "$MESSAGE_ID"
 bash scripts/chat-message-update.sh "$MESSAGE_ID" --body "Corrected text." --mention "$USER_ID"
 bash scripts/chat-message-unpin.sh "$MESSAGE_ID"
@@ -163,6 +179,26 @@ bash scripts/chat-message-delete.sh "$MESSAGE_ID"
 ```
 
 The same sequence works with a payload file in place of the inline flags. The internal channel uses `channel_key` `internal` and the internal capabilities above.
+
+A channel moderator delete of another member's message can include a reason:
+
+```bash
+bash scripts/chat-message-delete.sh "$MESSAGE_ID" --reason "Off topic"
+```
+
+## Link cards
+
+`POST /api/communications/link-unfurls` — `chat-link-unfurls.sh <payload.json>`, or `chat-link-unfurls.sh --ref <token> [--ref <token>]... [--language <lang>]`. Active-user gate. The call works when the communications module is disabled. Success `COM-SUC-015`.
+
+```json
+{"refs": ["sr-ab12cd", "/kb/<tree_uuid>/article/<article_uuid>"], "language": "english"}
+```
+
+`refs` holds at most 20 strings. More than 20 is `VAL-ERR-001`. `language` is optional. `english` and `russian` are kept. Any other value is treated as `english`.
+
+A ref is a short code (`sr-`, `ma-`, `ap-`, `ac-` plus 6 base36 characters, `kba-` plus 7, `svc-` plus 5 hex digits) or an internal path. Matching ignores case. An `http` or `https` URL is reduced to its path. Query, fragment, and a trailing slash are ignored. Each ref is at most 512 bytes. Unparseable refs are omitted. Duplicates collapse to one card. `data.cards[]` keeps the first-seen order.
+
+An ok card may include `entity_id`, `code`, `title`, `subtitle`, `state`, and `route_meta`. An unavailable card has only `ref`, `module`, `entity_type`, and `status` `unavailable`. A missing target and a target the caller cannot read use that same card.
 
 ## comm_message files
 

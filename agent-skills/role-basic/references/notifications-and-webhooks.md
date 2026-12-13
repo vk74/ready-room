@@ -1,10 +1,15 @@
 # Notifications inbox, mutes, and bot webhooks
 
 <!--
-version: 0.29.8
+version: 0.29.12
 Short description: Inbox, subject mutes, wake-up payloads, webhook presets, and bot channel configuration for role-basic.
 File: notifications-and-webhooks.md
-Last release: 0.29.8
+Last release: 0.29.12
+
+Changes in v0.29.12:
+- NTF-ERR-007: webhookEnabled true, and send-test, require inAppEnabled true.
+- Bot comm inbox rows are not coalesced. Chat wake-ups route through role-chats or the entity chat scripts.
+- A conversation mute deletes unread rows for that conversation and removes the channel watch.
 
 Changes in v0.29.8:
 - Automatic agent-skills notifications run when a sysadmin enables them in System and updates settings and the Service Agreement is active.
@@ -47,6 +52,25 @@ Each `data.items[]` row: `id`, `user_id`, `actor_user_id`, `category`, `module`,
 
 `subject_type` is `service_request`, `manual_task`, `approval`, `acceptance`, `kb_article`, `conversation`, or another communications entity type. It is also `agent_skills` for a system notification when an evi upgrade updates agent skills. `meta` may include `status`, `priority`, `parent_kind`, `parent_id`, `conversation_id`, `channel_key`.
 
+### Chat rows for bots (`comm`)
+
+`event_type` is `comm.message.posted`, or `comm.message.updated` when an edit adds @mentions. An edit that adds no mention writes no row.
+
+`meta` keys:
+
+| Key | Value |
+| --- | --- |
+| `conversation_id` | Conversation UUID |
+| `conversation_kind` | `direct`, `channel`, or `entity` |
+| `message_id` | Message UUID |
+| `author_user_id` | Author UUID |
+| `channel_key` | Present on entity chats |
+| `thread_root_id` | Present on a channel thread message |
+
+`subject_number` is the channel number `ch-XXXXXX` on a channel. `subject_title` is the author's display name on a 1:1 direct message, the group title on a group direct message, and the topic on a channel.
+
+A bot always receives one new `app.notifications` row per `comm` message. That row is never coalesced onto an older unread row, so every `send_bot_webhook` wake-up points at one immutable message context. A standard or system account's unread row for the same conversation and the same thread stream (an empty `thread_root_id` is the main stream) is updated in place.
+
 A query the server cannot bind is `VAL-ERR-001`.
 
 ### GET /api/notifications/inbox/:id
@@ -82,6 +106,17 @@ Script: `notifications-inbox-delete.sh`. Success `NTF-SUC-015` with `data.delete
 ### Notification handling discipline
 
 Do not delete a notification as soon as it is read. Read the full row with `notifications-inbox-get.sh`, finish the work it requires, and call `notifications-inbox-delete.sh` only after that work is complete. If the work cannot be done now, leave the row in the inbox. Mark it read only when that is appropriate; otherwise leave it unread until the work is done.
+
+### Handling a `comm.*` chat wake-up
+
+The wake-up body is only `notification_id`. Finish the reply before deleting the row.
+
+1. `notifications-inbox-get.sh <notification_uuid>`.
+2. Inspect `subject_type`, `meta.conversation_kind`, `meta.conversation_id`, `meta.thread_root_id`, and `meta.channel_key`.
+3. Read the conversation and post the reply. `direct` and `channel` use `role-chats`. `entity` uses this skill's entity chat (`chat-channel-get.sh` and `chat-message-post.sh`, with `meta.channel_key`). A non-empty `thread_root_id` on a channel is that thread.
+4. `notifications-inbox-delete.sh <notification_uuid>` only after the reply succeeds.
+
+`COM-ERR-004` is the bot loop guard (HTTP 429). `meta.seconds` is how long to wait. Wait that long and do not post again in a loop. Leave the inbox row until a later attempt succeeds.
 
 ### Agent skills update notification (`system.agent_skills.updated`)
 
@@ -133,6 +168,8 @@ Script: `notifications-mutes-add.sh <payload.json>`.
 ```
 
 `subjectType` and `subjectId` are required. `subjectNumber` and `subjectTitle` are optional. Success `NTF-SUC-017` with `data.mute` and `data.unread_count`. Muting the same subject again updates the stored number and title. An empty `subjectTitle` keeps the previous title. A missing `subjectNumber` keeps the previous number. The call deletes unread inbox rows for that subject. Rows that were already read stay.
+
+`subjectType` `conversation` is the same mute row as `PATCH /api/communications/conversations/:id/mute` with `isMuted` true (`role-chats`). `subjectId` is the conversation UUID. Both calls delete unread inbox rows for that conversation. Both remove the caller's channel watch for that conversation (`scope_type` `channel`, `scope_id` the conversation id). A direct conversation has no channel watch to remove.
 
 ### DELETE /api/notifications/mutes/:subjectType/:subjectId
 
@@ -218,6 +255,8 @@ Script: `notifications-bot-update.sh`. The body contains only the flags passed o
 
 Omit a field to leave the stored value. `clearSecret: true` removes the stored secret. Do not send `clearSecret` together with `webhookSecret`; the script refuses that pair. The secret is piped with `--data-stdin` so it is not a process argument. Success `NTF-SUC-006` returns the same read model as GET. A bad URL, preset, or grok-without-secret enablement is `NTF-ERR-004`.
 
+`webhookEnabled: true` requires `inAppEnabled: true` on the resulting stored pair. The server merges omitted flags with the stored channel. When the result has the webhook on and in-app off, the response is HTTP 400 `NTF-ERR-007`. Strict Inbox Ping wakes the bot to fetch the inbox row, so a webhook without an in-app inbox is invalid. A disabled webhook does not require in-app.
+
 Presets: `grok`, `hermes`, `custom`. Empty stored preset is `custom`.
 
 ### POST .../notifications/send-test
@@ -228,7 +267,7 @@ Script: `notifications-bot-test.sh <bot_user_id> [--self-owner]`. No body. Succe
 {"success": true, "code": "NTF-SUC-007", "data": {"idempotency_key": "send-test-webhook:<bot_uuid>:<key>"}}
 ```
 
-The webhook must already be configured. Otherwise HTTP 409 `NTF-ERR-005`.
+The stored in-app channel must be enabled. Otherwise HTTP 400 `NTF-ERR-007`. The webhook must already be configured (enabled, with a URL, and a secret when the preset is `grok`). Otherwise HTTP 409 `NTF-ERR-005`.
 
 ### GET .../notifications/test-status?idempotencyKey=
 

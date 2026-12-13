@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.12
 # Update a bot's outbound notification channel with a strict camelCase body (NTF-SUC-006).
 # File: notifications-bot-update.sh
+#
+# Changes in v0.29.12:
+# - Documents NTF-ERR-007: webhookEnabled true requires inAppEnabled true on the resulting pair.
+# - --help prints usage and exits 0.
 #
 # Changes in v0.28.13:
 # - Initial script. Sends only the flags that were passed. The webhook secret goes through --data-stdin.
@@ -14,18 +18,25 @@ die() {
 }
 
 usage() {
-  cat >&2 <<'EOF'
+  cat <<'EOF'
 Usage: notifications-bot-update.sh <bot_user_id>
        [--preset grok|hermes|custom] [--url <url>] [--secret <secret>]
        [--clear-secret] [--webhook-enabled true|false] [--in-app-enabled true|false]
        [--self-owner]
+Usage: notifications-bot-update.sh --help
 
 The JSON body contains only the flags passed on the command line:
 inAppEnabled, webhookEnabled, preset, webhookUrl, webhookSecret, clearSecret.
 Default route is PUT /api/admin/org/bot/<id>/notifications (adminOrg:bots:update).
 --self-owner uses PUT /api/auth/bots/<id>/notifications.
+
+Since 0.29.12, webhookEnabled true requires inAppEnabled true on the resulting
+stored pair. The server merges omitted flags with the stored channel. When the
+result has the webhook on and in-app off, the response is HTTP 400 NTF-ERR-007.
+send-test returns NTF-ERR-007 when the stored in-app channel is off.
+A webhook with in-app off is invalid because Strict Inbox Ping wakes the bot
+to fetch the inbox row.
 EOF
-  exit 1
 }
 
 resolve_auth() {
@@ -46,9 +57,18 @@ is_uuid() {
   [[ "$1" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]
 }
 
-[[ $# -ge 1 ]] || usage
+if [[ $# -lt 1 ]]; then
+  usage >&2
+  exit 1
+fi
 case "$1" in
-  --help|-h) usage ;;
+  --help|-h)
+    if [[ $# -ne 1 ]]; then
+      die "--help does not take other arguments"
+    fi
+    usage
+    exit 0
+    ;;
 esac
 BOT_ID="$(printf '%s' "$1" | xargs)"
 shift
@@ -65,7 +85,10 @@ SELF_OWNER=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --help|-h) usage ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
     --preset)
       shift
       [[ $# -gt 0 ]] || die "missing value after --preset"

@@ -1,10 +1,13 @@
 # evi API contract - KB admin
 
 <!--
-version: 0.28.13
+version: 0.29.12
 Short description: KB admin endpoint contract for tree governance, ACL, settings, and .kbz export/import.
 File: api-contract.md
-Last evi release: 0.28.13
+Last evi release: 0.29.12
+
+Changes in v0.29.12:
+- Public KnowledgeBase flags also include allow.staff.to.create.trees. GET /api/core/settings does not return it.
 
 Changes in v0.28.13:
 - Documented post-import ids, short ids (kbf-/kba-), in-package entityLink rewrite, empty kb_article_links, and draft owner-only trees.
@@ -367,7 +370,7 @@ Success `STG-SUC-002`. File quotas are at `data.settings["KnowledgeBase.Fs.Quota
 - `user.per.day.max.bytes` — per-user daily upload cap; `0` means unlimited
 - `module.total.storage.max.bytes` — module-wide ceiling; `0` means unlimited
 
-This response does not include public `KnowledgeBase` settings: `allow.all.registered.to.view.module`, `allow.all.registered.to.create.trees`, `allowed.languages`.
+This response does not include public `KnowledgeBase` settings: `allow.all.registered.to.view.module`, `allow.all.registered.to.create.trees`, `allow.staff.to.create.trees`, `allowed.languages`.
 
 ### `POST /api/admin/settings/update`
 
@@ -381,7 +384,7 @@ Body is camelCase. Requires `kb:settings:update:all`. Success `ADM_STG-SUC-001`;
 }
 ```
 
-`sectionPath` for this skill is `KnowledgeBase` or `KnowledgeBase.Fs.Quotas`. A `null` value fails schema validation with `ADM_STG-ERR-001`. Do not take the two public flags from `GET /api/core/settings` and write that result back.
+`sectionPath` for this skill is `KnowledgeBase` or `KnowledgeBase.Fs.Quotas`. A `null` value fails schema validation with `ADM_STG-ERR-001`. Do not take the public flags (`allow.all.registered.to.view.module`, `allow.all.registered.to.create.trees`, `allow.staff.to.create.trees`, `allowed.languages`) from `GET /api/core/settings` and write that result back.
 
 `kb-settings-update.sh` rejects `null` and any other section path.
 
