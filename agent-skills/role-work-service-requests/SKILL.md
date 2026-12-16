@@ -6,7 +6,7 @@ description: >
   queue, the work tab, watchers, escalation, requester or support files, request
   chat, request history, the access probe, or the practice and Work settings
   the account may read.
-last_release: "0.29.8"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +34,13 @@ required_environment_variables:
 # role-work-service-requests
 
 <!--
-version: 0.29.8
+version: 0.29.14
 Short description: Service-request operations for any Work bot persona.
 File: SKILL.md
-Last release: 0.29.8
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- On GET /api/work/requests/:id, data.definition may include form.tabs, field tabKey, and type section. Those are layout-only. data.answers stays a flat map, and a section field stores no answer.
 
 Changes in v0.29.8:
 - Work-tab effort keys are estimated_effort_minutes and actual_effort_minutes.
@@ -186,6 +189,8 @@ Functional escalation assigns `data.escalation_targets.support_tier2.group_id` o
 `work-requests-update-work.sh` keeps the current `kb_article_id` unless the patch sets it or you pass `--kb-article <uuid>|none`. `none` and `""` send null. The other work scripts always copy `kb_article_id` from the GET row.
 
 `data.answers` holds the stamped form. A custom field with `type: "reference"` is a dictionary answer: `bindingMode: "linked"` stores item UUID strings, and `bindingMode: "snapshot"` stores `id`, `code`, and `label`. Discover dictionaries with `role-basic` `scripts/reference-dictionaries-options.sh` and item UUIDs with `scripts/reference-dictionary-items.sh <dictionary_id>`.
+
+On `GET /api/work/requests/:id`, `data.definition` may include `form.tabs` and `field.tabKey` (multi-tab layout on `service_request` forms) and `type: "section"` layout fields. Both are layout only. `data.answers` stays a flat `{fieldKey: value}` map. A section field stores no answer.
 
 ## Chat on a service request
 

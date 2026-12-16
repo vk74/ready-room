@@ -1,10 +1,15 @@
 # evi Agent Skills
 
 <!--
-version: 0.29.12
-Short description: Index of external vendor-neutral evi agent skills.
+version: 0.29.14
+Short description: Index of vendor-neutral agent skills.
 File: README.md
-Last release: 0.29.12
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Skill table lists 23 skills. role-catalog is new. Last-release values match each skill's frontmatter: thirteen skills are at 0.29.14, three at 0.29.12, three Work queue skills at 0.29.8, three Admin Org skills at 0.29.7, and role-work-admin at 0.28.18.
+- Catalog role composition is role-basic plus role-catalog. The route index lists the 12 /api/catalog routes and the three /api/auth/location routes.
+- Smoke checklist adds location, catalog init, section content, and a deferred service order. Directory layout lists role-catalog.
 
 Changes in v0.29.12:
 - Skill table lists 22 skills. role-basic, role-chats, role-chats-admin, role-kb-admin, role-admin-org-users, and role-admin-org-groups are at 0.29.12. role-admin-services-admin is at 0.29.9. The four Work queue skills are at 0.29.8. Last-release counts match each skill's frontmatter.
@@ -153,25 +158,26 @@ Changes in v1.0.0:
 
 Skills for AI agents to wnable their work with EVI via the public API. They follow the [Agent Skills](https://agentskills.io/specification) open standard and work with compatible skill hosts.
 
-This directory lives at the repository root (`agent-skills/`) so hosts can point external skill directories directly at a GitHub clone or sparse checkout.
+This directory lives at the repository root (`agent-skills/`) so hosts can point skill directories directly at a GitHub clone or sparse checkout.
 
 ## Available skills
 
 | Skill | Last release | Description |
 |-------|--------------|-------------|
-| [role-basic](role-basic/SKILL.md) | 0.29.12 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes (`NTF-ERR-007` when a webhook is on without in-app), discussion channels, link unfurls, moderation delete `--reason`, `ch-XXXXXX` read, 14-glyph reactions, `/api/fs` including `service_request_support`, and unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work) |
-| [role-chats](role-chats/SKILL.md) | 0.29.12 | Communications participation: 1:1 and group direct messages, channel discover, join, leave, and shelf order, threads, subscriptions, mute, search, unread, presence and typing, entity discussions, and moderator or auditor reads. Channel create, owner transfer, delete, ACL, and Communications settings stay in `role-chats-admin`. Message edit, delete, pin, reaction, read, and `comm_message` files stay in `role-basic` |
-| [role-chats-admin](role-chats-admin/SKILL.md) | 0.29.12 | Channel creation, owner transfer, deletion, `comm_channel` Visibility ACL, and `Communications`, `Communications.Moderation`, and `Communications.Fs.Quotas` settings |
-| [role-kb-reader](role-kb-reader/SKILL.md) | 0.28.18 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid). Knowledge Base history moved to `role-basic` `history-list.sh` |
-| [role-kb-author](role-kb-author/SKILL.md) | 0.28.16 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
+| [role-basic](role-basic/SKILL.md) | 0.29.14 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes (`NTF-ERR-007` when a webhook is on without in-app), discussion channels, link unfurls, moderation delete `--reason`, `ch-XXXXXX` read, 14-glyph reactions, `/api/fs` including `service_request_support`, and unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work) |
+| [role-chats](role-chats/SKILL.md) | 0.29.14 | Communications participation: 1:1 and group direct messages, channel discover, join, leave, and shelf order, threads, subscriptions, mute, search, unread, presence and typing, entity discussions, and moderator or auditor reads. Channel create, owner transfer, delete, ACL, and Communications settings stay in `role-chats-admin`. Message edit, delete, pin, reaction, read, and `comm_message` files stay in `role-basic` |
+| [role-chats-admin](role-chats-admin/SKILL.md) | 0.29.14 | Channel creation, owner transfer, deletion, `comm_channel` Visibility ACL, and `Communications`, `Communications.Moderation`, and `Communications.Fs.Quotas` settings |
+| [role-catalog](role-catalog/SKILL.md) | 0.29.14 | Consumer catalog: sections, products, product lines, services, offerings and forms, prices, VAT, and service orders, including a deferred draft for `service_order` attachments. Any active account. Six routes need `location_id` |
+| [role-kb-reader](role-kb-reader/SKILL.md) | 0.29.14 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid). Knowledge Base history moved to `role-basic` `history-list.sh` |
+| [role-kb-author](role-kb-author/SKILL.md) | 0.29.14 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
 | [role-kb-admin](role-kb-admin/SKILL.md) | 0.29.12 | Admin-only KB governance: tree lifecycle, .kbz export/import, owner changes, KB tree ACL management, protected system-tree delete behavior |
-| [role-admin-products-auditor](role-admin-products-auditor/SKILL.md) | 0.28.16 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminProducts settings read |
-| [role-admin-products-editor](role-admin-products-editor/SKILL.md) | 0.28.13 | Editor: read-all + update/import + placement/status/bulk helpers for products and lines |
-| [role-admin-products-specialist](role-admin-products-specialist/SKILL.md) | 0.28.13 | Specialist: read-own + create/update/assign-owner-own + placement/status/bulk helpers |
-| [role-admin-products-admin](role-admin-products-admin/SKILL.md) | 0.28.13 | Admin: full adminProducts scope including placement/status/bulk, clear-all, settings |
-| [role-admin-services-admin](role-admin-services-admin/SKILL.md) | 0.29.9 | Design-time administration (`role.adminServices.admin`): catalog services, work-item forms and versions, owner assignment, catalog binding, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
-| [role-admin-services-auditor](role-admin-services-auditor/SKILL.md) | 0.29.7 | Design-time read oversight (`role.adminServices.auditor`): catalog services, work-item forms, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
-| [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.29.8 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
+| [role-admin-products-auditor](role-admin-products-auditor/SKILL.md) | 0.29.14 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminProducts settings read |
+| [role-admin-products-editor](role-admin-products-editor/SKILL.md) | 0.29.14 | Editor: read-all + update/import + placement/status/bulk helpers for products and lines |
+| [role-admin-products-specialist](role-admin-products-specialist/SKILL.md) | 0.29.14 | Specialist: read-own + create/update/assign-owner-own + placement/status/bulk helpers |
+| [role-admin-products-admin](role-admin-products-admin/SKILL.md) | 0.29.14 | Admin: full adminProducts scope including placement/status/bulk, clear-all, settings |
+| [role-admin-services-admin](role-admin-services-admin/SKILL.md) | 0.29.14 | Design-time administration (`role.adminServices.admin`): catalog services, work-item forms and versions, owner assignment, catalog binding, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-services-auditor](role-admin-services-auditor/SKILL.md) | 0.29.14 | Design-time read oversight (`role.adminServices.auditor`): catalog services, work-item forms, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
+| [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.29.14 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
 | [role-work-manual-activities](role-work-manual-activities/SKILL.md) | 0.29.8 | Work manual tasks: queues, detail, status and outcome, time tracking, WBS and schedule, KB link, and attachment add and remove |
 | [role-work-approvals](role-work-approvals/SKILL.md) | 0.29.8 | Work approvals: queues, detail with the service-order snapshot, and decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`) |
 | [role-work-acceptances](role-work-acceptances/SKILL.md) | 0.29.8 | Work acceptances: queues, detail, decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`), and attachment add and remove |
@@ -184,19 +190,16 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. The catalog is 22 skills. Six are at `0.29.12`:
-`role-basic`, `role-chats`, `role-chats-admin`, `role-kb-admin`,
-`role-admin-org-users`, and `role-admin-org-groups`.
-`role-admin-services-admin` is at `0.29.9`. Four Work
-queue skills are at `0.29.8`: `role-work-service-requests`,
+ship with an evi release. The catalog is 23 skills. Thirteen are at `0.29.14`:
+`role-basic`, `role-chats`, `role-chats-admin`, `role-catalog`,
+`role-kb-reader`, `role-kb-author`, the four `role-admin-products-*` skills,
+both `role-admin-services-*` skills, and `role-work-service-requests`.
+Three are at `0.29.12`: `role-kb-admin`, `role-admin-org-users`, and
+`role-admin-org-groups`. Three Work queue skills are at `0.29.8`:
 `role-work-manual-activities`, `role-work-approvals`, and
-`role-work-acceptances`. Four stay at `0.29.7`: `role-admin-services-auditor`,
+`role-work-acceptances`. Three stay at `0.29.7`:
 `role-admin-org-organizations`, `role-admin-org-api-keys`, and
-`role-admin-org-admin`. Two stay at `0.28.18`:
-`role-kb-reader` and `role-work-admin`. Two stay at `0.28.16`:
-`role-kb-author` and `role-admin-products-auditor`. Three products skills stay
-at `0.28.13`: `role-admin-products-editor`, `role-admin-products-specialist`,
-and `role-admin-products-admin`.
+`role-admin-org-admin`. `role-work-admin` stays at `0.28.18`.
 
 More skills will be added here as separate directories.
 
@@ -268,6 +271,36 @@ One row per route. The skill column is the directory that wraps it. `GET` and `P
 | `POST /api/admin/settings/update` (`Application.System.Modules` / `comms.module.enabled`, `Application.System.RetentionPolicies` / `retention.days.comm_direct`, `retention.days.comm_channel`) | not wrapped; requires `system:settings:update:all` |
 
 `DELETE /api/communications/conversations/:conversationId` is channel delete, not a shelf leave. Shelf leave is `DELETE .../members/:userId` in `role-chats`.
+
+### Catalog role composition
+
+Any active account can read the consumer catalog and submit a service order. There is no catalog permission key. Install `role-basic` + `role-catalog`. Add `role-work-service-requests` when the same agent also tracks the Work request opened after a submitted order. Design-time product and service administration stays in `role-admin-products-*` and `role-admin-services-*`.
+
+The catalog bundle is on when `products.module.enabled` or `services.module.enabled` is true. Service routes also need `services.module.enabled`. Six catalog routes return HTTP 428 `CAT-ERR-002` until `location_id` resolves. Set it with the three `role-basic` location scripts.
+
+### Catalog endpoint index
+
+One row per route. The skill column is the directory that wraps it.
+
+| Endpoint | Skill |
+| --- | --- |
+| `GET /api/auth/location` | `role-basic` |
+| `GET /api/auth/location/regions` | `role-basic` |
+| `POST /api/auth/location/update` | `role-basic` |
+| `GET /api/catalog/init` | `role-catalog` |
+| `GET /api/catalog/sections/:sectionId/content` | `role-catalog` |
+| `GET /api/catalog/products/:productId` | `role-catalog` |
+| `GET /api/catalog/product-lines/:lineId` | `role-catalog` |
+| `GET /api/catalog/services/:serviceId` | `role-catalog` |
+| `GET /api/catalog/services/:serviceId/offerings` | `role-catalog` |
+| `POST /api/catalog/services/:serviceId/offerings/:offeringId/orders` | `role-catalog` |
+| `POST /api/catalog/orders/:orderId/submit` | `role-catalog` |
+| `DELETE /api/catalog/orders/:orderId` | `role-catalog` |
+| `POST /api/catalog/pricelist/items` | `role-catalog` |
+| `POST /api/catalog/vat-rates` | `role-catalog` |
+| `POST /api/catalog/items/by-codes` | `role-catalog` |
+
+`GET /api/catalog/sections/:sectionId/content` needs a section UUID in the path. `location_id` is required on section content, product, product line, pricelist items, VAT rates, and items by codes.
 
 ### Admin Products role composition
 
@@ -485,7 +518,7 @@ One row per route. The skill column is the directory that wraps it. The 50 organ
 ### From a local clone
 
 1. Clone the evi only this folder
-2. In your agent host settings, add this directory as an external skills directory:
+2. In your agent host settings, add this directory as a skills directory:
 
 ```yaml
 skills:
@@ -511,7 +544,7 @@ skills:
     - /path/to/evi-skills/agent-skills
 ```
 
-Important: many hosts cache external skills for the current run. After adding
+Important: many hosts cache skills for the current run. After adding
 or changing `external_dirs`, force a skill reload with `/reset` or start a new
 agent session, otherwise newly added skills may not resolve.
 
@@ -607,13 +640,13 @@ The token cache is isolated per bot key: `~/.agent-skills/cache/role-auth-<key_i
 
 ## Roadmap
 
-Later packs add skills for external unregistered bots, and dedicated admin skills for `adminCatalog`, `adminReference`, and `referencePricing`. Those directories are not in this release.
+Later packs add skills for unregistered bots, and dedicated admin skills for `adminCatalog`, `adminReference`, and `referencePricing`. Those directories are not in this release.
 
 ## Testing checklist
 
 1. Create a bot account in evi and issue an API key (copy plaintext once).
 2. Run `role-basic/scripts/role-setup.sh --base-url ... --api-key ...` (or export `BASE_URL` / `API_KEY`).
-3. Load this folder as an external skills directory in your host.
+3. Load this folder as a skills directory in your host.
 4. Run `role-basic/scripts/role-auth.sh` and confirm successful token exchange.
 5. Verify auth with `role-basic/scripts/role-request.sh GET /api/auth/permissions`.
 6. Verify reader skill with `role-kb-reader/scripts/kb-library-list.sh`.
@@ -663,8 +696,12 @@ Later packs add skills for external unregistered bots, and dedicated admin skill
 50. Verify channel create and owner transfer with `role-chats-admin/scripts/chats-channel-create.sh --topic "<topic>"`, then `role-chats-admin/scripts/chats-channel-change-owner.sh <conversation_id> <new_owner_uuid>`.
 51. Verify channel ACL with `role-chats-admin/scripts/chats-channel-acl-fetch.sh <channel_uuid> read`. Resolve `ch-XXXXXX` through `role-chats/scripts/chats-conversation-get.sh` and use `data.conversation.id`.
 52. Delete a channel only with `role-chats-admin/scripts/chats-channel-delete.sh <conversation_id> --confirm`.
-53. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
-54. Optional: force an expired token and verify auto re-auth on next request.
+53. Verify location with `role-basic/scripts/auth-location-get.sh`. When `data.location` is null, list regions with `role-basic/scripts/auth-location-regions.sh` and set one with `role-basic/scripts/auth-location-update.sh <region_item_uuid>`.
+54. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
+55. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
+56. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
+57. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
+58. Optional: force an expired token and verify auto re-auth on next request.
 
 ## Directory layout
 
@@ -691,6 +728,11 @@ agent-skills/
 │   │   └── _lib/
 │   └── references/
 ├── role-chats-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-catalog/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/

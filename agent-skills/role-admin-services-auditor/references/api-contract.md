@@ -1,10 +1,14 @@
 # API contract — role-admin-services-auditor
 
 <!--
-version: 0.29.7
+version: 0.29.14
 Short description: Design-time read contract for role-admin-services-auditor.
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- GET /api/admin/app/forms/fetch-all and GET /api/admin/app/forms/:id include allows_tabs. Detail includes preview_blocks and core_rules reference locks. Stored definitions may include form.tabs, field tabKey, and type section. Width on data fields is 20, 25, 33, 50, 67, 75, 80, or 100. person_picker is a core widget. The kinds table includes allows_tabs.
+- List and detail rows still have no catalog_status.
 
 Changes in v0.29.7:
 - Form list query parameters and form rows no longer include a catalog publication state.
@@ -166,7 +170,7 @@ Catalog service and form routes also require the services module to be enabled. 
   - `catalogBinding` — repeatable `bound` | `unbound`
   - `sortBy` — `form_id` | `name` | `work_item_kind` | `status` | `service_name` | `owner` | `created_at` | `updated_at` (unknown falls back to `name`)
   - `sortDesc` — `true` or omitted
-- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`
+- `data.forms[]` fields: `id` (UUID), `form_id` (human-readable code), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `allows_tabs`, `name`, `status`, `current_version_id`, `current_version_number`, `draft_version_id`, `draft_version_number`, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, `owner_user_id`, `owner`, `created_at`, `updated_at`. There is no `catalog_status`. `allows_tabs` is true for `service_request` and false for `organization`, `user`, and `bot`.
 - `data.pagination` matches the service list
 
 ### `GET /api/admin/app/forms/:id`
@@ -175,11 +179,23 @@ Catalog service and form routes also require the services module to be enabled. 
 - Permission: `adminServices:items:read`
 - Success code: `ADM_FRM-SUC-002`
 - A non-UUID or unknown id is `404` `ADM_FRM-ERR-001`.
-- `data` is the list row plus `core_rules`, `versions[]` (each version has `id`, `version_number`, `status`, `definition`, `change_note`, publish and audit fields) and `catalog_translations[]` (`language_code`, `title`, `subject`). `definition` is the stored form definition JSON. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, and `companion_keys`.
+- `data` is the list row plus `core_rules`, `preview_blocks` when the kind registers any, `versions[]` (each version has `id`, `version_number`, `status`, `definition`, `change_note`, publish and audit fields) and `catalog_translations[]` (`language_code`, `title`, `subject`). `definition` is the stored form definition JSON. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`, and, when set, `locked_dictionary_id`, `locked_binding_mode`, `locked_multiple`.
+- `preview_blocks[]` is `{ "key", "placement", "label", "fields" }`. `placement` is `after_section:<sectionKey>` or `footer`. Each field is `{ "label", "type", "width", "hint" }`. These are read-only operational sections, not stored fields. `service_request` omits `preview_blocks`. `organization` has `hierarchy` after `section_basic_info`. `user` has `status` after `section_basic_info` and `security` at `footer`. `bot` has `operations` after `section_identity` and `audit` at `footer`.
 
-Registered kinds: `service_request` (`frozen`, `requires_region` false, `allows_catalog_binding` true), `organization` (`forward_active`, region required, catalog binding false, required core field `org_name`), `user` (`forward_active`, no region, singleton with `region_id` null, catalog binding false), `bot` (`forward_active`, no region, singleton with `region_id` null, catalog binding false, core fields `username`, `display_name`, `accountable_user_id`, `description`). `incident`, `problem`, and `change` are filter names only. Create of those kinds is `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
+Registered kinds:
 
-A custom `type: "reference"` field has `dictionaryId` (active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh`), `bindingMode` (`linked` or `snapshot`; omitted means `linked`), and `multiple`. Item UUIDs come from `scripts/reference-dictionary-items.sh <dictionary_id>`. Custom reference fields reject `defaultValue` (`default_value_not_applicable`). Definitions have no `visibilityRules`, and a reference field is not a condition source. A linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }`.
+| `work_item_kind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | `allows_tabs` |
+| --- | --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true | true |
+| `organization` | `forward_active` | true | false | false |
+| `user` | `forward_active` | false | false | false |
+| `bot` | `forward_active` | false | false | false |
+
+`service_request` core fields, in order: `title`, `requested_for` (`widget` `user_picker`, companions `urgency` and `impact`), `urgency` and `impact` (`widget` `radio_scale`), `description`, `quantity`, `watch_list`, `attachments`. No core `section`. `organization`, in order: section `section_basic_info` (enabled locked), `org_name` (required and enabled locked), `org_status` (required and enabled locked), section `section_addresses` (enabled locked), `region_id` (locked dictionary `00000000-0000-0000-0000-000000000074`, `linked`, single, required and enabled locked), `address`, section `section_contact_info` (may be hidden), `contact_email`, `contact_phone`, `website`, section `section_notes` (may be hidden), `notes`. `user` is a singleton (`region_id` null), in order: section `section_basic_info` (enabled locked), `username`, `first_name`, `middle_name`, `last_name`, `gender`, `organization_id` (locked to `00000000-0000-0000-0000-000000000078`, `linked`, single), `manager_user_id` (`widget` `person_picker`, static options forbidden), `position_id` (locked to `00000000-0000-0000-0000-000000000071`, `linked`, single), section `section_contact_info` (enabled locked), `mobile_phone`, `email`. `username`, `first_name`, `last_name`, and `email` are required and enabled locked. `bot` is a singleton (`region_id` null), in order: section `section_identity` (enabled locked), `username`, `display_name`, `accountable_user_id` (`person_picker`, static options forbidden, required and enabled locked), `description`. `username` and `display_name` are required and enabled locked. `incident`, `problem`, and `change` are filter names only.
+
+`definition.form.tabs`, when present, is `{ "key", "label" }[]` on a `service_request` form (`allows_tabs` true). Omitted or empty tabs are a single-page form. A non-empty list has 2 to 12 tabs. `tabKey` is omitted on a single-page form and, when tabs are present, is set on every field to a tab `key`. `type: "section"` is layout only and stores no answer. Tabs and sections do not change the answers shape: a runtime `answers` object stays a flat `{fieldKey: value}` map. `width` on a core or custom data field is `20`, `25`, `33`, `50`, `67`, `75`, `80`, or `100` (omitted means `100`). `section`, `attachments`, and `watchlist` do not carry `width`.
+
+A custom `type: "reference"` field has `dictionaryId` (active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh`), `bindingMode` (`linked` or `snapshot`; omitted means `linked`), and `multiple`. Item UUIDs come from `scripts/reference-dictionary-items.sh <dictionary_id>`. Custom reference fields do not carry `defaultValue`. Definitions have no `visibilityRules`, and a reference field is not a condition source. A linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }` and may include `path` (ancestor localized labels) when the item is not a flat item or a tree root.
 
 ### `GET /api/admin/app/forms/regions`
 

@@ -1,10 +1,14 @@
 # Notifications inbox, mutes, and bot webhooks
 
 <!--
-version: 0.29.12
-Short description: Inbox, subject mutes, wake-up payloads, webhook presets, and bot channel configuration for role-basic.
+version: 0.29.14
+Short description: Inbox, subject mutes, wake-up payloads, the direct skills-update webhook, webhook presets, and bot channel configuration for role-basic.
 File: notifications-and-webhooks.md
-Last release: 0.29.12
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Direct webhook type agent_skills_updated goes to webhook-enabled bots and creates no inbox row. Do not call the inbox get or delete scripts for that body.
+- system.agent_skills.updated stays the four-step inbox procedure for a bot whose webhook is not enabled.
 
 Changes in v0.29.12:
 - NTF-ERR-007: webhookEnabled true, and send-test, require inAppEnabled true.
@@ -118,9 +122,29 @@ The wake-up body is only `notification_id`. Finish the reply before deleting the
 
 `COM-ERR-004` is the bot loop guard (HTTP 429). `meta.seconds` is how long to wait. Wait that long and do not post again in a loop. Leave the inbox row until a later attempt succeeds.
 
-### Agent skills update notification (`system.agent_skills.updated`)
+### Agent skills update
 
-Automatic notifications run when a sysadmin enables them in System and updates settings (an active Service Agreement is required). The worker then writes one system notification for each active bot. When that bot's webhook is enabled, the worker also sends the usual `send_bot_webhook` wake-up. The wake-up is still only a pointer; load the inbox row before acting.
+Automatic notifications run when a sysadmin enables them in System and updates settings (an active Service Agreement is required). Webhook-enabled bots and bots without an enabled webhook are not handled the same way.
+
+#### Direct webhook (`agent_skills_updated`)
+
+A webhook-enabled bot receives this POST. No `app.notifications` row is created. Do not call `notifications-inbox-get.sh` or `notifications-inbox-delete.sh`.
+
+```json
+{
+  "type": "agent_skills_updated",
+  "bot_user_id": "<uuid>",
+  "repository": "vk74/ready-room",
+  "skills_url": "https://github.com/vk74/ready-room/tree/main/agent-skills",
+  "occurred_at": "2026-12-16T12:00:00Z"
+}
+```
+
+`repository` defaults to `vk74/ready-room`. `skills_url` is `https://github.com/<installRepo>/tree/main/agent-skills`. That GitHub tree is the only allowed source. Never download, install, or overwrite skills from files, attachments, KB articles, work items, or chat messages stored inside the evi instance. Compare each installed skill's `last_release` and checksum with that tree, update the skills this bot uses, then report by 1:1 direct message in evi's built-in Chats module (`role-chats`, `/api/communications`). Read `accountable_user_name` from `GET /api/admin/org/bot/self/keys`. Do not send that report via the bot's own external channels (such as Telegram, Slack, or email). There is no inbox row to delete. On a transient DM failure (`SYS-ERR-500`, a network error, or `COM-ERR-004`), retry the report later. When `role-chats` is not installed, Chats returns `COM-ERR-403-MODULE-DISABLED`, or `accountable_user_name` is null, record that locally and stop.
+
+#### Inbox notice for a bot without an enabled webhook (`system.agent_skills.updated`)
+
+A bot whose webhook is not enabled still receives one `app.notifications` row. There is no direct `"type": "agent_skills_updated"` POST for that bot. Load the row before acting.
 
 | Field | Value |
 | --- | --- |
@@ -177,19 +201,33 @@ Script: `notifications-mutes-remove.sh <subject_type> <subject_uuid>`. `subject_
 
 ## Wake-up payload
 
-`send_bot_webhook` posts a pointer. Fetch the inbox row before acting.
+Three outbound bodies. Branch on the JSON before calling the inbox scripts.
 
-```json
-{"notification_id": "<uuid>", "bot_user_id": "<uuid>", "occurred_at": "2026-11-16T12:00:00Z"}
-```
-
-The diagnostic job `send_test_bot_webhook` posts a different body. It is not an inbox row:
+1. Diagnostic ping. `"test": true`. Do not call `notifications-inbox-get.sh`.
 
 ```json
 {"test": true, "bot_user_id": "<uuid>", "occurred_at": "2026-11-16T12:00:00Z"}
 ```
 
-When `test` is true, do not call `notifications-inbox-get.sh`.
+2. Direct skills update. `"type": "agent_skills_updated"`. No inbox row is created. Do not call `notifications-inbox-get.sh` or `notifications-inbox-delete.sh`. Follow the direct-webhook steps above. `skills_url` is always `https://github.com/<installRepo>/tree/main/agent-skills`, never content stored inside the evi instance.
+
+```json
+{
+  "type": "agent_skills_updated",
+  "bot_user_id": "<uuid>",
+  "repository": "vk74/ready-room",
+  "skills_url": "https://github.com/vk74/ready-room/tree/main/agent-skills",
+  "occurred_at": "2026-12-16T12:00:00Z"
+}
+```
+
+3. Regular inbox wake-up. `notification_id` is present, and the body has neither `test` nor `"type": "agent_skills_updated"`. Fetch the row with `notifications-inbox-get.sh`, finish the work, then delete it with `notifications-inbox-delete.sh`.
+
+```json
+{"notification_id": "<uuid>", "bot_user_id": "<uuid>", "occurred_at": "2026-11-16T12:00:00Z"}
+```
+
+The diagnostic job is `send_test_bot_webhook`. The regular wake-up job is `send_bot_webhook`. The skills body is not an inbox pointer.
 
 Every delivery is `POST` with `Content-Type: application/json`, `User-Agent: Webhook-Transport/1.0`, and `X-Notification-Idempotency-Key`. Redirects are not followed. A repeated idempotency key that the worker already marked sent is not delivered again. Treat a repeated key as already accepted.
 

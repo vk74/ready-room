@@ -1,10 +1,14 @@
 # API contract — role-admin-services-admin
 
 <!--
-version: 0.29.9
+version: 0.29.14
 Short description: Endpoint contract for role-admin-services-admin (design-time services, forms, AdminApp settings).
 File: api-contract.md
-Last release: 0.29.9
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- GET /api/admin/app/forms/fetch-all and GET /api/admin/app/forms/:id include allows_tabs. Detail adds preview_blocks and core_rules reference locks. Definitions may include form.tabs, field tabKey, and type section. Tabs and sections are layout-only.
+- Width on core and custom data fields is 20, 25, 33, 50, 67, 75, 80, or 100. Document section rejections, the ten tab reasons on ADM_FRM-ERR-004, person_picker, snapshot path, and the live skeletons for service_request, organization, user, and bot.
 
 Changes in v0.29.9:
 - A second user or bot form returns 409 ADM_FRM-ERR-009 (meta.reason singleton_form_already_exists, meta.kind). A blank or longer-than-250-character name returns 400 ADM_FRM-ERR-011 (meta.reason name_blank or name_too_long) on create and update.
@@ -338,17 +342,119 @@ The server accepts repeated values for the filter params. This skill's list scri
 
 Success `ADM_FRM-SUC-001`: `data.forms[]` plus `data.pagination` (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 
-A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, and `owner`.
+A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `allows_tabs`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, and `owner`. There is no `catalog_status`. `allows_tabs` is true for `service_request` and false for `organization`, `user`, and `bot`.
 
 ### `GET /api/admin/app/forms/<form_uuid>`
 
-Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `versions[]`, and `catalog_translations[]`.
+Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `preview_blocks` when the kind registers any, `versions[]`, and `catalog_translations[]`.
 
-`core_rules` is a map of core field key to `{ "required_locked", "enabled_locked", "locked_max_length", "allow_default_value", "forbid_static_options", "widget", "companion_keys" }`.
+`core_rules` is a map of core field key to `{ "required_locked", "enabled_locked", "locked_max_length", "allow_default_value", "forbid_static_options", "widget", "companion_keys" }`. When the kind locks a core reference, the same object also carries `locked_dictionary_id`, `locked_binding_mode`, and `locked_multiple`. A save that breaks a lock returns `ADM_FRM-ERR-004` with `dictionary_id_locked`, `binding_mode_locked`, or `multiple_locked` (`meta.field` is the field key).
+
+`preview_blocks` is an array of `{ "key", "placement", "label", "fields" }`. `placement` is `after_section:<sectionKey>` or `footer`. Each field is `{ "label", "type", "width", "hint" }` (`width` and `hint` omitted when unset). These are read-only operational sections for Form Designer Preview. They are not stored fields and store no answer. `service_request` registers none, so the key is omitted. Registered blocks:
+
+| Kind | `key` | `placement` | Fields |
+| --- | --- | --- | --- |
+| `organization` | `hierarchy` | `after_section:section_basic_info` | hierarchy head (`text`, width 50) |
+| `user` | `status` | `after_section:section_basic_info` | account status (`select`, width 50), account expires at (`date`, width 50) |
+| `user` | `security` | `footer` | password (`text`, width 50), confirm password (`text`, width 50) |
+| `bot` | `operations` | `after_section:section_identity` | account status (`select`, width 50), bot access expires at (`date`, width 50) |
+| `bot` | `audit` | `footer` | last active at, last ip, created at, created by, updated at, updated by (each `text`, width 50) |
 
 A version has `id`, `version_number`, `status` (`draft`, `active`, or `retired`), `definition`, `change_note`, and publish/audit timestamps. Catalog translations use `language_code`, `title`, `subject`.
 
 Unknown id or a non-UUID: `ADM_FRM-ERR-001`.
+
+### Definition document
+
+`definition` is camelCase JSON inside the version body. Response columns around it stay snake_case.
+
+`definition.form.tabs` is an optional array of `{ "key", "label" }`. `label` is a localized object (`english`, `russian`, and any other language in `AdminApp.Forms` `allowed.languages`). Omitted or `[]` is a single-page form. A non-empty array requires `allows_tabs` true, at least 2 tabs, and at most 12 (`MaxTabsPerDefinition`). A tab with no fields is allowed. `key` matches `^[a-z][a-z0-9_]{0,63}$`. `label` needs at least one non-blank translation and only allowed languages.
+
+`tabKey` on a field is optional. It is forbidden when `form.tabs` is empty or omitted. When `form.tabs` is non-empty, every field must set `tabKey` to a tab `key`.
+
+Tabs are layout only. Stored `answers` stay a flat `{fieldKey: value}` map. A single-page definition omits `tabs` and `tabKey`.
+
+`type: "section"` is a layout field. It stores no answer. Answer validation skips it, and form-version migration (`DiffFormMigration`) ignores it. It rejects `required` (`required_not_applicable`), `onTop` (`on_top_not_applicable`), `defaultValue` (`default_value_not_applicable`), and `width` (`width_not_applicable`). A core section cannot be removed. A custom section is allowed and follows the same rules.
+
+`width` on a core or custom data field is `20`, `25`, `33`, `50`, `67`, `75`, `80`, or `100`. Omitted means `100`. The same set applies to core data fields. `width` on `section`, `attachments`, or `watchlist` is `width_not_applicable`. Any other number is `width_invalid`.
+
+Abstract widgets on a field are `widget` values `user_picker`, `person_picker`, and `radio_scale`. `companionKeys` lists sibling field keys rendered with a `user_picker`. The same hints appear on `core_rules` as `widget` and `companion_keys`.
+
+`ADM_FRM-ERR-004` tab reasons (`meta.reason`, `meta.field`):
+
+| `meta.reason` | `meta.field` |
+| --- | --- |
+| `tabs_not_allowed` | `""` |
+| `tabs_min_count` | `""` |
+| `too_many_tabs` | `""` |
+| `tab_key_invalid` | tab `key` |
+| `tab_key_duplicate` | tab `key` |
+| `tab_label_empty` | tab `key` |
+| `tab_language_not_allowed` | tab `key` |
+| `tab_key_required` | field `key` |
+| `tab_key_unknown` | field `key` |
+| `tab_key_not_applicable` | field `key` |
+
+#### Core skeletons
+
+Field order is the registration order. `section: "core"` on each. Labels are localized; the English label is shown here. Omitted `enabled` means shown. Omitted `width` means 100.
+
+`service_request` (`allows_tabs` true, no preview blocks, no core section):
+
+| Key | Type | Locks and hints |
+| --- | --- | --- |
+| `title` | `text` | required and enabled locked, `maxLength` 500 |
+| `requested_for` | `text` | `maxLength` 50, `widget` `user_picker`, `companionKeys` `urgency`, `impact` |
+| `urgency` | `select` | `widget` `radio_scale`, `allow_default_value`, default `low`. Options `low`, `medium`, `high`, `critical` |
+| `impact` | `select` | `widget` `radio_scale`, `allow_default_value`, default `low`. Options `low`, `medium`, `high`, `critical` |
+| `description` | `textarea` | `maxLength` 4000, enabled, not locked |
+| `quantity` | `number` | starts disabled, not locked |
+| `watch_list` | `watchlist` | starts disabled, `allowRemoveDefaultWatchers` false |
+| `attachments` | `attachments` | enabled, `onTop` false |
+
+`organization` (`allows_tabs` false). Sections `section_basic_info` and `section_addresses` are enabled locked. `section_contact_info` and `section_notes` may be hidden.
+
+| Key | Type | Locks and hints |
+| --- | --- | --- |
+| `section_basic_info` | `section` | enabled locked. Label "basic information" |
+| `org_name` | `text` | required and enabled locked, `maxLength` 255, width 67 |
+| `org_status` | `select` | required and enabled locked, `allow_default_value`, default `active`, width 33. Options `active`, `inactive`, `suspended` |
+| `section_addresses` | `section` | enabled locked. Label "addresses" |
+| `region_id` | `reference` | required and enabled locked, width 33. Locked dictionary `00000000-0000-0000-0000-000000000074`, `locked_binding_mode` `linked`, `locked_multiple` false |
+| `address` | `text` | `maxLength` 500, width 67, enabled |
+| `section_contact_info` | `section` | enabled, not locked. Label "contact information" |
+| `contact_email` | `text` | `maxLength` 255, width 33, enabled |
+| `contact_phone` | `text` | `maxLength` 50, width 33, enabled |
+| `website` | `text` | `maxLength` 255, width 33, enabled |
+| `section_notes` | `section` | enabled, not locked. Label "notes" |
+| `notes` | `textarea` | `maxLength` 2000, width 100, enabled |
+
+`user` (`allows_tabs` false, singleton, `region_id` null). Both sections are enabled locked.
+
+| Key | Type | Locks and hints |
+| --- | --- | --- |
+| `section_basic_info` | `section` | enabled locked. Label "basic information" |
+| `username` | `text` | required and enabled locked, `maxLength` 50, width 50 |
+| `first_name` | `text` | required and enabled locked, `maxLength` 50, width 33 |
+| `middle_name` | `text` | `maxLength` 50, width 33, enabled |
+| `last_name` | `text` | required and enabled locked, `maxLength` 50, width 33 |
+| `gender` | `select` | width 33, `allow_default_value`, default `n`. Options `m`, `f`, `n` |
+| `organization_id` | `reference` | width 33, enabled. Locked dictionary `00000000-0000-0000-0000-000000000078`, `locked_binding_mode` `linked`, `locked_multiple` false |
+| `manager_user_id` | `select` | width 33, `widget` `person_picker`, `forbid_static_options` |
+| `position_id` | `reference` | width 33, enabled. Locked dictionary `00000000-0000-0000-0000-000000000071`, `locked_binding_mode` `linked`, `locked_multiple` false |
+| `section_contact_info` | `section` | enabled locked. Label "contact information" |
+| `mobile_phone` | `text` | `maxLength` 15, width 50, enabled |
+| `email` | `text` | required and enabled locked, `maxLength` 255, width 50 |
+
+`bot` (`allows_tabs` false, singleton, `region_id` null):
+
+| Key | Type | Locks and hints |
+| --- | --- | --- |
+| `section_identity` | `section` | enabled locked. Label "identity" |
+| `username` | `text` | required and enabled locked, `maxLength` 50, width 50 |
+| `display_name` | `text` | required and enabled locked, `maxLength` 255, width 50 |
+| `accountable_user_id` | `select` | required and enabled locked, width 50, `widget` `person_picker`, `forbid_static_options` |
+| `description` | `textarea` | `maxLength` 5000, width 100, enabled |
 
 ### `GET /api/admin/app/forms/regions`
 
@@ -389,14 +495,14 @@ The server creates the identity and the first draft from the kind skeleton. `for
 
 Implemented kinds:
 
-| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` |
-| --- | --- | --- | --- |
-| `service_request` | `frozen` | false | true |
-| `organization` | `forward_active` | true | false |
-| `user` | `forward_active` | false | false |
-| `bot` | `forward_active` | false | false |
+| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | `allows_tabs` |
+| --- | --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true | true |
+| `organization` | `forward_active` | true | false | false |
+| `user` | `forward_active` | false | false | false |
+| `bot` | `forward_active` | false | false | false |
 
-`organization` requires core field `org_name`. Omit `regionId` and the server binds the first free region. `user` and `bot` are singletons with `region_id` null. `bot` core fields are `username`, `display_name`, `accountable_user_id`, and `description`. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user` or `bot`. A second user form or a second bot form returns `409 ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`.
+The first draft is the kind skeleton in [Definition document](#definition-document). `organization` binds one region: omit `regionId` and the server takes the first free region. `user` and `bot` are singletons with `region_id` null. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user` or `bot`. A second user form or a second bot form returns `409 ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`.
 
 `regionId` on a kind that does not require a region returns `VAL-ERR-001` with `meta.reason` `region_requires_organization_kind`. No free region: `ADM_FRM-ERR-007` with `meta.reason` `no_free_regions`. A region already bound to a form: `ADM_FRM-ERR-007` with `region_already_bound`. Unknown region: `VAL-ERR-001` `region_not_found`. A kind the server cannot seed, including `incident`, `problem`, and `change`: `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
 
@@ -409,8 +515,9 @@ A custom field may use `type: "reference"`:
 - `multiple`: `true` or `false`. Omitted means one value.
 - Do not send `defaultValue` on a custom reference field. Validation returns `default_value_not_applicable`. `defaultValue` is a string option id and only on a core field with `allow_default_value`.
 - Definitions have no `visibilityRules`. A `type: "reference"` field cannot be a condition source.
+- A snapshot item may include optional `path`: an array of localized labels for ancestors from the root down to the parent, excluding this item's own label. Flat items and tree roots omit `path`.
 
-On a saved service request, a linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }` (or an array of those objects) copied from the active item.
+On a saved service request, a linked answer is a UUID string or an array of UUID strings. A snapshot answer stores `{ "id", "code", "label" }` (or an array of those objects) copied from the active item, plus `path` when the item is not a flat item or a tree root. The answers map stays flat: tabs and `section` fields do not add a nesting level, and a `section` field stores no answer.
 
 Success `ADM_FRM-SUC-003`. `data` is the form detail.
 
@@ -480,9 +587,9 @@ Success `ADM_FRM-SUC-006`: `data.draft_version_id` and `data.versions`.
 }
 ```
 
-`definition` must be a valid form definition for that form's `workItemKind`. Copy the definition from `GET /api/admin/app/forms/<form_uuid>` and edit it. An empty object is not a valid definition. `changeNote` is optional, max 500 characters.
+`definition` must be a valid form definition for that form's `workItemKind`. Copy the definition from `GET /api/admin/app/forms/<form_uuid>` and edit it. An empty object is not a valid definition. `changeNote` is optional, max 500 characters. `admin-forms-version-save.sh` posts the payload file unchanged, so `form.tabs`, `tabKey`, `type: "section"`, and `width` are stored as sent when validation accepts them.
 
-Only a draft can be saved. A published version returns `ADM_FRM-ERR-003`. An invalid definition returns `ADM_FRM-ERR-004` with `meta.reason` and `meta.field`.
+Only a draft can be saved. A published version returns `ADM_FRM-ERR-003`. An invalid definition returns `ADM_FRM-ERR-004` with `meta.reason` and `meta.field`. Tab reasons are listed under [Definition document](#definition-document). Section fields also return `required_not_applicable`, `on_top_not_applicable`, `default_value_not_applicable`, and `width_not_applicable`. A `width` outside `20`, `25`, `33`, `50`, `67`, `75`, `80`, `100` on a data field is `width_invalid`. Core reference locks return `dictionary_id_locked`, `binding_mode_locked`, and `multiple_locked`.
 
 Success `ADM_FRM-SUC-007`: `data.versions`.
 

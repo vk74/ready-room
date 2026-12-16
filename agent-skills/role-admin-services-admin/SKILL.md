@@ -5,7 +5,7 @@ description: >
   (service_request, user, and bot), owner assignment, catalog binding, and
   AdminApp.Services, AdminApp.Forms, and AdminApp.Practices settings for bots
   mapped to role.adminServices.admin.
-last_release: "0.29.9"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,15 @@ required_environment_variables:
 # role-admin-services-admin
 
 <!--
-version: 0.29.9
+version: 0.29.14
 Short description: Design-time admin skill for catalog services, work-item forms, and AdminApp service settings.
 File: SKILL.md
-Last release: 0.29.9
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- List and detail include allows_tabs. Only service_request accepts form.tabs (2 to 12) and field tabKey. Tabs and section fields are layout-only; answers stay a flat map.
+- Document section fields, width 20/25/33/50/67/75/80/100 on core and custom data fields, preview_blocks, core reference locks, person_picker, snapshot path, and the live skeletons for service_request, organization, user, and bot.
+- Name this skill the agent counterpart of role.adminServices.admin.
 
 Changes in v0.29.9:
 - A second user or bot form returns ADM_FRM-ERR-009 with meta.reason singleton_form_already_exists and meta.kind.
@@ -68,7 +73,7 @@ Run the scripts in `scripts/`. Do not retype them.
 
 ## Role mapping
 
-This skill is the external-agent counterpart of system group `role.adminServices.admin`.
+This skill is the agent counterpart of system group `role.adminServices.admin`.
 
 Permissions held by that group:
 
@@ -171,20 +176,37 @@ Create body: `{"workItemKind": "service_request", "name": "..."}`.
 
 Registered kinds the server can seed (`IsKindImplemented`):
 
-| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | Notes |
-| --- | --- | --- | --- | --- |
-| `service_request` | `frozen` | false | true | Catalog binding. Do not send `regionId`. |
-| `organization` | `forward_active` | true | false | Required core field `org_name`. Bound to one region. `regionId` is a regions-dictionary item UUID. Omit it to take the first free region. |
-| `user` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = user` and `region_id` null. `admin-forms-create.sh` drops `regionId`. A second user form returns `ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`. |
-| `bot` | `forward_active` | false | false | Singleton: at most one form with `work_item_kind = bot` and `region_id` null. Core fields `username`, `display_name`, `accountable_user_id`, `description`. `admin-forms-create.sh` drops `regionId`. A second bot form returns `ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`. |
+| `workItemKind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | `allows_tabs` | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true | true | Catalog binding. Do not send `regionId`. No core `section`. |
+| `organization` | `forward_active` | true | false | false | Four core sections and eight core data fields. `regionId` is a regions-dictionary item UUID. Omit it to take the first free region. |
+| `user` | `forward_active` | false | false | false | Singleton (`region_id` null). `admin-forms-create.sh` drops `regionId`. A second user form returns `ADM_FRM-ERR-009` (`meta.reason` `singleton_form_already_exists`, `meta.kind`). |
+| `bot` | `forward_active` | false | false | false | Singleton (`region_id` null). `admin-forms-create.sh` drops `regionId`. A second bot form returns `ADM_FRM-ERR-009` (`meta.reason` `singleton_form_already_exists`, `meta.kind`). |
 
 `incident`, `problem`, and `change` are accepted by the list filter. They are not registered kinds, so create returns `ADM_FRM-ERR-004` with `meta.reason` `work_item_kind_not_implemented`.
 
-`GET /api/admin/app/forms` and `GET /api/admin/app/forms/:id` add `migration_policy` (`frozen` or `forward_active`), `requires_region`, and `allows_catalog_binding`. Detail also adds `core_rules` (per core field: `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`).
+`GET /api/admin/app/forms/fetch-all` and `GET /api/admin/app/forms/:id` include `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, and `allows_tabs` (true only for `service_request`). Rows have no `catalog_status`. Detail also includes `core_rules` and `preview_blocks`. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`, and, when the kind sets them, `locked_dictionary_id`, `locked_binding_mode`, `locked_multiple`. Breaking a lock is `ADM_FRM-ERR-004` with `dictionary_id_locked`, `binding_mode_locked`, or `multiple_locked` (`meta.field` is the field key). `preview_blocks` (`key`, `placement` of `after_section:<sectionKey>` or `footer`, `label`, `fields[]`) are read-only operational sections registered by the kind. `service_request` registers none, so the key is omitted. `organization` registers `hierarchy`. `user` registers `status` and `security`. `bot` registers `operations` and `audit`. Preview blocks are not stored fields and store no answer.
 
 `kindFilter` on `GET /api/admin/app/forms/fetch-all` accepts `service_request`, `incident`, `problem`, `change`, `organization`, `user`, and `bot`. `admin-forms-list.sh` sends `--kind` as that filter. `user` and `bot` are applied.
 
 `GET /api/admin/app/forms/regions` lists items of the system `regions` tree dictionary. Each row is `region_id` (the dictionary item UUID, column `item_id`), `region_name` (English label, otherwise Russian label, otherwise the item code), and `bound_form_id` (the organization form bound to that item, or null). The response has no field named `id` or `item_id`.
+
+Core skeletons, in registration order. Widths, max lengths, and option ids are in the API contract.
+
+- `service_request`: `title` (required and enabled locked), `requested_for` (`user_picker`, `companionKeys` `urgency` and `impact`), `urgency` (`radio_scale`), `impact` (`radio_scale`), `description`, `quantity`, `watch_list`, `attachments`. No core `section`.
+- `organization`, in order: section `section_basic_info` (enabled locked), `org_name` (required and enabled locked), `org_status` (required and enabled locked), section `section_addresses` (enabled locked), `region_id` (required and enabled locked; locked to regions dictionary `00000000-0000-0000-0000-000000000074`, `linked`, single), `address`, section `section_contact_info` (may be hidden), `contact_email`, `contact_phone`, `website`, section `section_notes` (may be hidden), `notes`.
+- `user`, in order: section `section_basic_info` (enabled locked), `username` (required and enabled locked), `first_name` (required and enabled locked), `middle_name`, `last_name` (required and enabled locked), `gender`, `organization_id` (locked to organizations dictionary `00000000-0000-0000-0000-000000000078`, `linked`, single), `manager_user_id` (`person_picker`, static options forbidden), `position_id` (locked to positions dictionary `00000000-0000-0000-0000-000000000071`, `linked`, single), section `section_contact_info` (enabled locked), `mobile_phone`, `email` (required and enabled locked).
+- `bot`: section `section_identity` (enabled locked), then `username` and `display_name` (required and enabled locked), `accountable_user_id` (`person_picker`, static options forbidden, required and enabled locked), `description`.
+
+`type: "section"` is layout only. It stores no answer. Answer validation skips it, and form-version migration (`DiffFormMigration`) ignores it. It rejects `required` (`required_not_applicable`), `onTop` (`on_top_not_applicable`), `defaultValue` (`default_value_not_applicable`), and `width` (`width_not_applicable`). A core section cannot be removed. A custom section is allowed and follows the same rules.
+
+`width` on a core or custom data field is `20`, `25`, `33`, `50`, `67`, `75`, `80`, or `100`. Omitted means `100`. The same set applies to core data fields. `width` on `section`, `attachments`, or `watchlist` is `width_not_applicable`. Any other number is `width_invalid`.
+
+Abstract widgets are `user_picker`, `person_picker`, and `radio_scale`. `companionKeys` on the definition (response `companion_keys` on `core_rules`) lists sibling keys rendered with a `user_picker`.
+
+Tabs are layout only. Stored answers stay a flat `{fieldKey: value}` map. Omit `definition.form.tabs`, or send `[]`, for a single-page form. A non-empty array requires `allows_tabs` true, at least 2 tabs, and at most 12 (`MaxTabsPerDefinition`). A tab with no fields is allowed. Each tab is `{"key","label"}`. `key` matches `^[a-z][a-z0-9_]{0,63}$`. `label` needs at least one non-blank translation and only languages in `AdminApp.Forms` `allowed.languages`. When `form.tabs` is non-empty, every field must set `tabKey` to a tab `key`. `tabKey` on a single-page form is rejected. `admin-forms-version-save.sh` posts the payload file unchanged, so `form.tabs`, `tabKey`, and `type: "section"` have to be valid in that file.
+
+`ADM_FRM-ERR-004` tab reasons (`meta.reason`, `meta.field`): `tabs_not_allowed`, `tabs_min_count`, and `too_many_tabs` use an empty `field`; `tab_key_invalid`, `tab_key_duplicate`, `tab_label_empty`, and `tab_language_not_allowed` use the tab key; `tab_key_required`, `tab_key_unknown`, and `tab_key_not_applicable` use the field key.
 
 A custom `type: "reference"` field:
 
@@ -193,6 +215,7 @@ A custom `type: "reference"` field:
 - `multiple`: `true` or `false`. Omitted means false.
 - Do not send `defaultValue` on a custom reference field. The server rejects it with `default_value_not_applicable`. Design-time `defaultValue` is a string option id and only on a core field whose `core_rules` set `allow_default_value`.
 - Form definitions have no `visibilityRules`. Do not add one, and do not use a `type: "reference"` field as a condition source.
+- A snapshot item may include optional `path`: ancestor localized labels from the root down to the parent, excluding the item's own label. Flat items and tree roots omit `path`.
 
 Identity update omits a field to leave it unchanged. `name` and `regionId` use that rule. `regionId` on a form whose kind does not require a region (`service_request`, `user`, `bot`) is rejected (`region_requires_organization_kind`).
 

@@ -3,7 +3,7 @@ name: role-kb-author
 description: >
   Knowledge Base author skill for evi. Covers node and article write operations
   for users/bots that already have author-level access on target KB trees.
-last_release: "0.28.16"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -31,10 +31,13 @@ required_environment_variables:
 # role-kb-author
 
 <!--
-version: 0.28.16
+version: 0.29.14
 Short description: Author-level KB write operations for nodes and articles.
 File: SKILL.md
-Last release: 0.28.16
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: Knowledge Base write skill for AI agents and bots.
 
 Changes in v0.28.16:
 - Documented that kb.articles.deleteEverywhere uses write access, the same gate as canUpdate. capabilities.canDelete deletes the tree only and does not deny article delete.
@@ -122,7 +125,7 @@ Changes in v1.0.0:
 - Added role-composition guidance: author role loads reader + author skills.
 -->
 
-Author-focused Knowledge Base write skill for external agents and bots.
+Author-focused Knowledge Base write skill for AI agents and bots.
 
 This skill is **strict-author scope**: it includes node/article mutations only and excludes tree admin actions.
 

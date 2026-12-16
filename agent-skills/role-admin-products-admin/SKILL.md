@@ -4,7 +4,7 @@ description: >
   Admin Products admin skill for evi. Covers full admin scope: read, create,
   update, delete, assign-owner, import, clear-all, and AdminApp.Products settings
   governance for bots mapped to role.adminProducts.admin.
-last_release: "0.28.13"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,13 @@ required_environment_variables:
 # role-admin-products-admin
 
 <!--
-version: 0.28.13
+version: 0.29.14
 Short description: Full-scope admin role skill for Admin Products.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: this skill is the agent counterpart of role.adminProducts.admin.
 
 Changes in v0.28.13:
 - Routes are under /api/admin/app/products and /api/admin/app/product-lines.
@@ -112,7 +115,7 @@ Standalone Admin Products skill for bots assigned to `role.adminProducts.admin`.
 
 ## Role mapping
 
-This skill is the external-agent counterpart of evi role `role.adminProducts.admin`.
+This skill is the agent counterpart of evi role `role.adminProducts.admin`.
 Allowed permissions in evi: all `adminProducts:*`.
 
 ## Scope (full admin role)

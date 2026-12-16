@@ -8,7 +8,7 @@ description: >
   change history is role-basic (history-list.sh). Use when an agent needs KB
   read access or personal navigation without writing article bodies or
   administering trees.
-last_release: "0.28.18"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -36,10 +36,13 @@ required_environment_variables:
 # role-kb-reader
 
 <!--
-version: 0.28.18
+version: 0.29.14
 Short description: Read-only Knowledge Base methods plus personal shelf, favorites, and watch subscriptions. Change history is role-basic.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: read-only Knowledge Base access for AI agents and bots.
 
 Changes in v0.28.18:
 - Moved KB change-history reads (`GET /api/kb/history`) to `role-basic` (`history-list.sh --entity-type kb_tree|kb_folder|kb_article`).
@@ -101,7 +104,7 @@ Changes in v1.0.0:
 - Added role-composition guidance for reader/author/admin bundles.
 -->
 
-Read-only Knowledge Base access for external agents and bots. This skill covers listing and reading KB content and **personal navigation** helpers (KB Library shelf add/remove, shelf reorder, and article favorite add/remove). Shelf and favorites adjust only the caller's own panel — they do not mutate KB tree content, nodes, or articles. Change history is `role-basic` (see History).
+Read-only Knowledge Base access for AI agents and bots. This skill covers listing and reading KB content and **personal navigation** helpers (KB Library shelf add/remove, shelf reorder, and article favorite add/remove). Shelf and favorites adjust only the caller's own panel — they do not mutate KB tree content, nodes, or articles. Change history is `role-basic` (see History).
 
 ## Role composition
 

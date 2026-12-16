@@ -5,7 +5,7 @@ description: >
   (service_request, organization, user, and bot), and AdminApp.Services,
   AdminApp.Forms, and AdminApp.Practices settings for bots mapped to
   role.adminServices.auditor.
-last_release: "0.29.7"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,15 @@ required_environment_variables:
 # role-admin-services-auditor
 
 <!--
-version: 0.29.7
+version: 0.29.14
 Short description: Design-time read-only oversight for role.adminServices.auditor.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Form list and detail include allows_tabs. Detail includes preview_blocks and core_rules reference locks. Stored definitions may include form.tabs, field tabKey, and type section. Width on data fields is 20, 25, 33, 50, 67, 75, 80, or 100. person_picker is a core widget. The kinds table includes allows_tabs.
+- List and detail rows still have no catalog_status.
+- Name this skill the agent counterpart of role.adminServices.auditor.
 
 Changes in v0.29.7:
 - The forms list no longer filters by a catalog publication state. Derived status and catalog binding remain.
@@ -62,7 +67,7 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 
 ## Role mapping
 
-This skill is the external-agent counterpart of system group `role.adminServices.auditor`.
+This skill is the agent counterpart of system group `role.adminServices.auditor`.
 
 Permissions the group holds:
 
@@ -114,24 +119,28 @@ Explicitly excluded:
 
 ## Form reads
 
-`GET /api/admin/app/forms` and `GET /api/admin/app/forms/:id` return `migration_policy` (`frozen` or `forward_active`), `requires_region`, and `allows_catalog_binding`. Detail also returns `core_rules`.
+`GET /api/admin/app/forms/fetch-all` and `GET /api/admin/app/forms/:id` return `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, and `allows_tabs`. Rows have no `catalog_status`. Detail also returns `core_rules` and `preview_blocks`.
+
+`core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`, and, when the kind sets them, `locked_dictionary_id`, `locked_binding_mode`, `locked_multiple`. `preview_blocks` (`key`, `placement` of `after_section:<sectionKey>` or `footer`, `label`, `fields[]`) are read-only operational sections. `service_request` registers none, so the key is omitted. `organization` registers `hierarchy`. `user` registers `status` and `security`. `bot` registers `operations` and `audit`. Preview blocks are not stored fields.
 
 Kinds the server can seed:
 
-| `work_item_kind` | `migration_policy` | `requires_region` | `allows_catalog_binding` |
-| --- | --- | --- | --- |
-| `service_request` | `frozen` | false | true |
-| `organization` | `forward_active` | true | false |
-| `user` | `forward_active` | false | false |
-| `bot` | `forward_active` | false | false |
+| `work_item_kind` | `migration_policy` | `requires_region` | `allows_catalog_binding` | `allows_tabs` |
+| --- | --- | --- | --- | --- |
+| `service_request` | `frozen` | false | true | true |
+| `organization` | `forward_active` | true | false | false |
+| `user` | `forward_active` | false | false | false |
+| `bot` | `forward_active` | false | false | false |
 
-`organization` requires core field `org_name` and one region. `regionId` is a regions-dictionary item UUID. `user` and `bot` are singletons (`region_id` null). `bot` core fields are `username`, `display_name`, `accountable_user_id`, and `description`. `incident`, `problem`, and `change` are list-filter names and are not registered, so no form of those kinds can be created.
+`service_request` core fields, in order: `title`, `requested_for` (`user_picker`), `urgency` and `impact` (`radio_scale`), `description`, `quantity`, `watch_list`, `attachments`. No core `section`. `organization`, in order: section `section_basic_info` (enabled locked), `org_name` (required and enabled locked), `org_status` (required and enabled locked), section `section_addresses` (enabled locked), `region_id` (locked linked single-item regions dictionary `00000000-0000-0000-0000-000000000074`, required and enabled locked), `address`, section `section_contact_info` (may be hidden), `contact_email`, `contact_phone`, `website`, section `section_notes` (may be hidden), `notes`. `user` is a singleton (`region_id` null), in order: section `section_basic_info` (enabled locked), `username`, `first_name`, `middle_name`, `last_name`, `gender`, `organization_id` (locked to `00000000-0000-0000-0000-000000000078`, `linked`, single), `manager_user_id` (`person_picker`, static options forbidden), `position_id` (locked to `00000000-0000-0000-0000-000000000071`, `linked`, single), section `section_contact_info` (enabled locked), `mobile_phone`, `email`. `username`, `first_name`, `last_name`, and `email` are required and enabled locked. `bot` is a singleton (`region_id` null), in order: section `section_identity` (enabled locked), `username`, `display_name`, `accountable_user_id` (`person_picker`, static options forbidden, required and enabled locked), `description`. `username` and `display_name` are required and enabled locked. `incident`, `problem`, and `change` are list-filter names and are not registered.
+
+A stored `definition` may include `form.tabs` and `field.tabKey` on `service_request` (`allows_tabs` true). Omitted or empty `form.tabs` is a single-page form. A non-empty list has 2 to 12 tabs. `tabKey` is absent on a single-page form and, when tabs are present, names a tab `key` on every field. `type: "section"` is a layout field and stores no answer. Tabs and sections are layout only: `answers` on a runtime record stay a flat `{fieldKey: value}` map. `width` on a core or custom data field is `20`, `25`, `33`, `50`, `67`, `75`, `80`, or `100` (omitted means `100`). `section`, `attachments`, and `watchlist` do not use `width`. Abstract widgets include `user_picker`, `person_picker`, and `radio_scale`.
 
 `kindFilter` on `GET /api/admin/app/forms/fetch-all` accepts `service_request`, `incident`, `problem`, `change`, `organization`, `user`, and `bot`. `admin-forms-list.sh` sends `--kind` as that filter. `user` and `bot` are applied.
 
 `GET /api/admin/app/forms/regions` lists items of the system `regions` tree dictionary. Each row is `region_id` (the dictionary item UUID, column `item_id`), `region_name` (English label, otherwise Russian label, otherwise the item code), and `bound_form_id` (the organization form bound to that item, or null). The response has no field named `id` or `item_id`.
 
-A custom `type: "reference"` field names `dictionaryId` (active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh`), `bindingMode` (`linked` or `snapshot`; omitted means `linked`), and `multiple`. Item UUIDs come from `scripts/reference-dictionary-items.sh <dictionary_id>`. Do not expect `defaultValue` on a custom reference field (`default_value_not_applicable`). Do not use a reference field as a condition source; definitions have no `visibilityRules`.
+A custom `type: "reference"` field names `dictionaryId` (active dictionary from `role-basic` `scripts/reference-dictionaries-options.sh`), `bindingMode` (`linked` or `snapshot`; omitted means `linked`), and `multiple`. Item UUIDs come from `scripts/reference-dictionary-items.sh <dictionary_id>`. A snapshot item may include optional `path` (ancestor localized labels). Do not expect `defaultValue` on a custom reference field. Definitions have no `visibilityRules`.
 
 ## JWT contract
 

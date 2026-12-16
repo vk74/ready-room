@@ -3,7 +3,7 @@ name: role-admin-products-editor
 description: >
   Admin Products editor skill for evi. Covers editor-scope read operations,
   update-family mutations, and import for bots mapped to role.adminProducts.editor.
-last_release: "0.28.13"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -31,10 +31,13 @@ required_environment_variables:
 # role-admin-products-editor
 
 <!--
-version: 0.28.13
+version: 0.29.14
 Short description: Editor role skill with read-all + update/import Admin Products scope.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: this skill is the agent counterpart of role.adminProducts.editor.
 
 Changes in v0.28.13:
 - Routes are under /api/admin/app/products and /api/admin/app/product-lines.
@@ -108,7 +111,7 @@ Standalone Admin Products skill for bots assigned to `role.adminProducts.editor`
 
 ## Role mapping
 
-This skill is the external-agent counterpart of evi role `role.adminProducts.editor`.
+This skill is the agent counterpart of evi role `role.adminProducts.editor`.
 Allowed permissions in evi:
 
 - `adminProducts:module:access`

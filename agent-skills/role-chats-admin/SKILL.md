@@ -7,7 +7,7 @@ description: >
   role.comms.admin, for role.comms.auditor when reading settings, and for a
   channel owner. Message moderation stays in role-basic. Participation stays
   in role-chats.
-last_release: "0.29.12"
+last_release: "0.29.14"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -39,17 +39,20 @@ required_environment_variables:
 # role-chats-admin
 
 <!--
-version: 0.29.12
-Short description: Channel governance and Communications settings for external bots.
+version: 0.29.14
+Short description: Channel governance and Communications settings for bots.
 File: SKILL.md
-Last release: 0.29.12
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: channel governance and Communications settings for a bot.
 
 Changes in v0.29.12:
 - Initial skill: channel create, owner transfer, delete, comm_channel Visibility ACL, and Communications, Communications.Moderation, and Communications.Fs.Quotas settings.
 - Moderators stay on role-basic plus role-chats. Auditors install this skill for chats-settings-get.sh and do not write.
 -->
 
-Channel governance and Communications settings for an external bot. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
+Channel governance and Communications settings for a bot. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
 
 Hub routes here require `comms.module.enabled` and `comms:module:access`. When the module flag is false the response is HTTP 403 `COM-ERR-403-MODULE-DISABLED`. Visibility and settings routes use their own gates, documented in the [API contract](references/api-contract.md).
 

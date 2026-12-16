@@ -1,10 +1,14 @@
 # API contract — authentication, instance, settings, directory, dictionaries
 
 <!--
-version: 0.29.7
-Short description: Token exchange, permissions, about, public settings, item-selector search, and reference dictionaries for role-basic.
+version: 0.29.14
+Short description: Token exchange, permissions, about, public settings, location, item-selector search, and reference dictionaries for role-basic.
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Location routes: GET /api/auth/location/regions, GET /api/auth/location, POST /api/auth/location/update (LOC-SUC-001). Bots and standard accounts set their own location_id. Catalog returns HTTP 428 CAT-ERR-002 until that id resolves.
+- GET /api/reference/dictionaries/:id/items accepts optional q, limit, and includeIds for an entity-backed dictionary.
 
 Changes in v0.29.7:
 - GET /api/admin/org/bot/self/keys includes bot_is_privileged on each key. It is true when the bot is an active member of any active system group other than role.users.registered.
@@ -16,7 +20,7 @@ Changes in v0.28.13:
 - Contract for the unified role-basic skill, including rate-limit retry metadata, self-key fields, about, public settings, organization and participant search, and dictionary reads.
 -->
 
-Reference for `role-basic` auth, instance, settings, directory search, and dictionaries. JSON APIs use one envelope. Protected calls go through `scripts/role-request.sh`.
+Reference for `role-basic` auth, instance, settings, location, directory search, and dictionaries. JSON APIs use one envelope. Protected calls go through `scripts/role-request.sh`.
 
 Change history (`GET /api/work/history`, `GET /api/work/history/export`, `GET /api/kb/history`) is wrapped by `history-list.sh` and `history-export.sh`. Parameters, privacy, the raw export body, and error codes are in [history](history.md). This file does not repeat that contract. Entity chat and `/api/fs`, including `service_request_support` and the reconcile rule, are in [communications and attachments](communications-and-attachments.md).
 
@@ -184,6 +188,32 @@ Empty `query` is allowed. The server does not enforce a 2-character minimum here
 
 Item fields: `uuid`, `participant_key`, `entity_kind`, `resolution_kind`, `name` (localized JSON object), `description` (localized JSON object). `name` and `description` stay raw localized JSON. Do not treat them as plain strings.
 
+## Location
+
+Any active principal, standard account or bot. These routes read and write that caller's own `location_id`. No extra RBAC key is required.
+
+### GET /api/auth/location/regions
+
+Script: `auth-location-regions.sh`. Success `LOC-SUC-001`.
+
+`data.regions` is the array of selectable region item UUIDs. `data.dictionary` is the regions dictionary, or `null` when that dictionary is missing. An item is selectable when the dictionary and the item are active, every ancestor is active, and, when `selection_mode` is `leaf_only`, the item has no children. Pass an id from `data.regions` to the update script. A server failure is `SYS-ERR-500`.
+
+### GET /api/auth/location
+
+Script: `auth-location-get.sh`. Success `LOC-SUC-001`. `data.location` is the caller's region item UUID, or `null` when `location_id` is unset. A missing JWT is `AUT-ERR-401`. A server failure is `SYS-ERR-500`.
+
+Catalog endpoints return HTTP 428 `CAT-ERR-002` until `location_id` resolves to a regions-dictionary item. Set it before those calls.
+
+### POST /api/auth/location/update
+
+Script: `auth-location-update.sh <region_item_uuid>`. The script checks the UUID, then sends this body with `Content-Type: application/json` through `--data-stdin`:
+
+```json
+{"location": "<uuid>"}
+```
+
+Success `LOC-SUC-001` with `data.location` set to the stored region item UUID. A bot and a standard account each update their own row. An empty or whitespace `location`, a non-UUID, or an id that is not selectable is HTTP 400 `VAL-ERR-400`. A rejected value may include `meta.detail`. Malformed JSON is the same code.
+
 ## Reference dictionaries
 
 Any active principal. These are the consumer reads used by dynamic form fields, not the dictionary editor.
@@ -204,13 +234,23 @@ A database failure is `REF_DCT-ERR-001`.
 
 ### GET /api/reference/dictionaries/:id/items
 
-Script: `reference-dictionary-items.sh <dictionary_uuid>`. Success `REF_DCT-SUC-008`. `data` is the dictionary plus `items`.
+Script: `reference-dictionary-items.sh <dictionary_uuid> [--query TEXT] [--limit N] [--include-ids CSV]`. The uuid stays the first argument. Success `REF_DCT-SUC-008`. `data` is the dictionary plus `items`.
 
-Dictionary fields: `dictionary_id`, `code`, `sort_mode`, `is_active`, `translations`.
+Dictionary fields: `dictionary_id`, `code`, `structure_type`, `selection_mode`, `sort_mode`, `is_active`, `translations`, `source_type`, `source_key`, `has_more`, and `items`.
 
 Each item: `item_id`, `dictionary_id`, `parent_item_id`, `code`, `translations` (language code to `{label, description}`), `sort_order`, `is_active`, `created_at`, `updated_at`.
 
-The SQL returns every item of that dictionary, including inactive ones. Filter `is_active` on the client when a form should show only active choices. A bad id is `VAL-ERR-001`. An unknown id is `404` `REF_DCT-ERR-002`.
+A static dictionary (`source_type` `static`) ignores `q`, `limit`, and `includeIds`. The response lists every stored item, including inactive ones, and `has_more` is false. Filter `is_active` on the client when a form should show only active choices.
+
+An entity-backed dictionary (`source_type` `entity`, `source_key` `groups` or `organizations`) uses these query parameters. The script encodes each value with `jq -sRr @uri`.
+
+| Query | Script flag | Rule |
+| --- | --- | --- |
+| `q` | `--query TEXT` | Trimmed search text. Omitted when the text is empty |
+| `limit` | `--limit N` | Integer 1..100. Omitted, the server uses 50. A non-integer or a value below 1 also becomes 50. The search clamps a larger value to 100. The script refuses a value outside 1..100 |
+| `includeIds` | `--include-ids CSV` | Comma-separated UUIDs, at most 50. The server keeps unique canonical ids, skips blanks and invalid ids, and merges the rest onto the page, including an inactive row that still matches the source config and a row outside the text page. `has_more` describes the text page before that merge |
+
+The entity page itself is active rows only. A bad dictionary id is `VAL-ERR-001`. An unknown id is `404` `REF_DCT-ERR-002`. A read the caller may not perform is `AZN-ERR-403`. A database or source failure is `REF_DCT-ERR-001`.
 
 ## Not wrapped here
 

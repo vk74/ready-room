@@ -1,10 +1,13 @@
 # Work service requests API contract
 
 <!--
-version: 0.29.8
+version: 0.29.14
 Short description: Service-request endpoint contract for role-work-service-requests.
 File: api-contract.md
-Last release: 0.29.8
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- On GET /api/work/requests/:id, data.definition may include form.tabs, field tabKey, and type section. Those are layout-only. data.answers stays a flat map, and a section field stores no answer.
 
 Changes in v0.29.8:
 - Work PATCH effort keys are estimated_effort_minutes and actual_effort_minutes.
@@ -233,6 +236,8 @@ Success `WORK-SUC-001`. Rows are `data.requests`, including `can_cancel`, the ef
 Script: `work-requests-get.sh`. Optional `language`. Requires `work:requests:read`.
 
 Success `WORK-SUC-002`. `data` adds `answers`, `definition`, `can_manage`, `can_cancel`, `capabilities`, `process_instance`, `related_items`, `watch_list`, `watch_list_users`, and `escalation_targets`, subject to the redaction above. The same row also carries the four `kb_article_*` fields.
+
+`data.definition` may include `form.tabs` and per-field `tabKey` when the service-request form is multi-tab, and fields with `type: "section"`. Those are layout only. `data.answers` stays a flat `{fieldKey: value}` map. A section field stores no answer.
 
 ### Dictionary answers on `data.answers`
 

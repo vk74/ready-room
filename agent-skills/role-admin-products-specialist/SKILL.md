@@ -4,7 +4,7 @@ description: >
   Admin Products specialist skill for evi. Covers specialist-scope read-own,
   create, update-own, and assign-owner-own operations for bots mapped to
   role.adminProducts.specialist.
-last_release: "0.28.13"
+last_release: "0.29.14"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,13 @@ required_environment_variables:
 # role-admin-products-specialist
 
 <!--
-version: 0.28.13
+version: 0.29.14
 Short description: Specialist role skill for Admin Products own-scope operations.
 File: SKILL.md
-Last release: 0.28.13
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Wording: this skill is the agent counterpart of role.adminProducts.specialist.
 
 Changes in v0.28.13:
 - Routes are under /api/admin/app/products and /api/admin/app/product-lines.
@@ -104,7 +107,7 @@ Standalone Admin Products skill for bots assigned to `role.adminProducts.special
 
 ## Role mapping
 
-This skill is the external-agent counterpart of evi role `role.adminProducts.specialist`.
+This skill is the agent counterpart of evi role `role.adminProducts.specialist`.
 Allowed permissions in evi:
 
 - `adminProducts:module:access`

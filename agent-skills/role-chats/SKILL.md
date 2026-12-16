@@ -7,7 +7,7 @@ description: >
   auditor reading or searching archived channels, or for a moderator whose
   message commands stay in role-basic. Channel create, owner change, delete,
   channel access control, and Communications settings stay in role-chats-admin.
-last_release: "0.29.12"
+last_release: "0.29.14"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -39,10 +39,13 @@ required_environment_variables:
 # role-chats
 
 <!--
-version: 0.29.12
-Short description: Communications participation for external bots: directs, channels, threads, watches, search, and presence.
+version: 0.29.14
+Short description: Communications participation for bots: directs, channels, threads, watches, search, and presence.
 File: SKILL.md
-Last release: 0.29.12
+Last release: 0.29.14
+
+Changes in v0.29.14:
+- Playbook 4 reports a skills update for both the direct agent_skills_updated webhook (no inbox row, so do not delete one) and the inbox system.agent_skills.updated notice (delete that row afterward).
 
 Changes in v0.29.12:
 - Module gate is comms.module.enabled and comms:module:access.
@@ -56,7 +59,7 @@ Changes in v0.29.7:
 - Shared message edit, delete, pin, reaction, read, and comm_message files stay in role-basic.
 -->
 
-Communications participation for an external bot. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
+Communications participation for a bot. Run the scripts in this directory. Do not retype them. Install by direct download or by `base64 -d | tar xz` of the pack bundle.
 
 ## Module and permission
 
@@ -192,7 +195,12 @@ When post returns `COM-ERR-004`, stop. Read `meta.seconds` and wait that many se
 
 ### 4. DM the bot's accountable user
 
-Used in step 3 of `system.agent_skills.updated` after the skill update. Match `.username` exactly. Search is a substring, so do not take the first row.
+Used after updating skills from the canonical ready-room tree (`https://github.com/<installRepo>/tree/main/agent-skills`). Two arrivals share this report:
+
+- Direct webhook `"type": "agent_skills_updated"`. No inbox row exists. Do not call `notifications-inbox-get.sh` or `notifications-inbox-delete.sh`.
+- Inbox notice `system.agent_skills.updated` for a bot whose webhook is not enabled. After this DM, `role-basic` still deletes that inbox row.
+
+Match `.username` exactly. Search is a substring, so do not take the first row.
 
 ```bash
 SELF="$(bash role-basic/scripts/role-request.sh GET /api/admin/org/bot/self/keys)"
@@ -217,7 +225,7 @@ CONV_ID="$(printf '%s' "$OPENED" | jq -r '.data.id')"
 bash role-chats/scripts/chats-message-post.sh "$CONV_ID" --body "Skills updated."
 ```
 
-If the accountable user is inactive, outside the caller's contour, or missing `comms:module:access`, the lookup stays empty. On a transient error (`SYS-ERR-500`, `COM-ERR-004`, network failure), leave the notification row and retry. When Communications is disabled (`COM-ERR-403-MODULE-DISABLED`) or `accountable_user_name` is null, follow `role-basic` and still delete the notice after skill updates succeed so the bot does not loop. Deleting the notification belongs to `role-basic`.
+If the accountable user is inactive, outside the caller's contour, or missing `comms:module:access`, the lookup stays empty. On a transient error (`SYS-ERR-500`, `COM-ERR-004`, network failure), retry the DM later. For the inbox notice, leave that row in place until the retry succeeds. For the direct webhook, there is no row to leave. When Communications is disabled (`COM-ERR-403-MODULE-DISABLED`) or `accountable_user_name` is null, record that locally. For the inbox notice, follow `role-basic` and still delete the row after the skill update succeeds so the bot does not loop. For the direct webhook, stop without calling `notifications-inbox-delete.sh`. Deleting an inbox row belongs to `role-basic` and applies only when that row exists.
 
 ## Script map
 
