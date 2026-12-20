@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.16
 # Update one Work.Visibility, Work.Retention, or Work.Fs.Quotas setting.
 # File: work-settings-update.sh
+#
+# Changes in v0.29.16:
+# - AdminApp.Services and AdminApp.Practices rejection names role-admin-app-services-admin.
+# - AdminApp.Forms rejection names role-admin-app-forms-admin.
+# - AdminApp.Products rejection names role-admin-app-products-admin.
 #
 # Changes in v0.28.18:
 # - Initial script: POST /api/admin/settings/update. Rejects null, unknown keys, and any section other than the three Work sections.
@@ -27,8 +32,9 @@ jsonValue is raw JSON, not a shell word for a stringified value:
   true, false, 365, 104857600
 null is rejected. The server rejects null with ADM_STG-ERR-001.
 
-AdminApp.* is rejected. AdminApp.Services, AdminApp.Forms, and AdminApp.Practices
-belong to role-admin-services-admin.
+AdminApp.* is rejected. AdminApp.Services and AdminApp.Practices belong to
+role-admin-app-services-admin. AdminApp.Forms belongs to role-admin-app-forms-admin.
+AdminApp.Products belongs to role-admin-app-products-admin.
 
 Work.Visibility keys (JSON boolean, public):
   work-items, quotations, service-requests, incidents, problems, changes, activities
@@ -106,8 +112,14 @@ RAW_VALUE="$3"
 
 case "$SECTION" in
   Work.Visibility|Work.Retention|Work.Fs.Quotas) ;;
-  AdminApp.Services|AdminApp.Services.*|AdminApp.Forms|AdminApp.Forms.*|AdminApp.Practices|AdminApp.Practices.*)
-    die "sectionPath ${SECTION} belongs to role-admin-services-admin, not this skill"
+  AdminApp.Services|AdminApp.Services.*|AdminApp.Practices|AdminApp.Practices.*)
+    die "sectionPath ${SECTION} belongs to role-admin-app-services-admin, not this skill"
+    ;;
+  AdminApp.Forms|AdminApp.Forms.*)
+    die "sectionPath ${SECTION} belongs to role-admin-app-forms-admin, not this skill"
+    ;;
+  AdminApp.Products|AdminApp.Products.*)
+    die "sectionPath ${SECTION} belongs to role-admin-app-products-admin, not this skill"
     ;;
   *)
     die "sectionPath must be Work.Visibility, Work.Retention, or Work.Fs.Quotas"

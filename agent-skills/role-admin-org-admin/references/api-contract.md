@@ -1,10 +1,13 @@
 # Organization admin contract
 
 <!--
-version: 0.29.7
+version: 0.29.16
 Short description: Staff-root transfer and AdminOrgMgmt settings contract for role-admin-org-admin.
 File: api-contract.md
-Last release: 0.29.7
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- Rejected AdminApp.Products belongs to role-admin-app-products-admin. AdminApp.Services and AdminApp.Practices belong to role-admin-app-services-admin. AdminApp.Forms belongs to role-admin-app-forms-admin.
 
 Changes in v0.29.7:
 - Initial contract: POST /api/admin/org/users/transfer-root, GET /api/core/settings, and POST /api/admin/settings/update for AdminOrgMgmt.
@@ -188,5 +191,5 @@ All three are JSON booleans. The script allows only these names.
 - `GET /api/admin/org/users/manager-root` is not wrapped here.
 - `PUT /api/admin/org/organization/<id>/head` is not wrapped here. Non-system heads use `adminOrg:organizations:change_head`. The system organization head on that route uses `adminOrg:users:transfer_root`.
 - `GET /api/public/settings` belongs to `role-basic` `scripts/core-public-settings-get.sh`.
-- `Application.*` (including `Application.Security.ApiKeys`), `Work.*`, `AdminApp.Products`, `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` are rejected by `org-settings-update.sh` before the request. Work updates belong to `role-work-admin`. `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` belong to `role-admin-services-admin`. `AdminApp.Products` belongs to `role-admin-products-admin`. `Application.*` updates require `system:settings:update:all`.
+- `Application.*` (including `Application.Security.ApiKeys`), `Work.*`, `AdminApp.Products`, `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` are rejected by `org-settings-update.sh` before the request. Work updates belong to `role-work-admin`. `AdminApp.Services` and `AdminApp.Practices` belong to `role-admin-app-services-admin`. `AdminApp.Forms` belongs to `role-admin-app-forms-admin`. `AdminApp.Products` belongs to `role-admin-app-products-admin`. `Application.*` updates require `system:settings:update:all`.
 - Password reset, including `PWD-ERR-403` for a system account or a bot, is not wrapped here.

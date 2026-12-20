@@ -1,10 +1,13 @@
 # Work admin API contract
 
 <!--
-version: 0.28.18
+version: 0.29.16
 Short description: Bulk-delete and Work settings contract for role-work-admin.
 File: api-contract.md
-Last release: 0.28.18
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- Rejected AdminApp.Services and AdminApp.Practices belong to role-admin-app-services-admin. AdminApp.Forms belongs to role-admin-app-forms-admin. AdminApp.Products belongs to role-admin-app-products-admin.
 
 Changes in v0.28.18:
 - Initial contract: four bulk-delete routes, GET /api/core/settings, and POST /api/admin/settings/update for Work.Visibility, Work.Retention, and Work.Fs.Quotas.
@@ -155,7 +158,7 @@ Success `data` (snake_case):
 
 An unknown `sectionPath` + `settingName` pair is HTTP 404 `ADM_STG-ERR-002`. A body that is not JSON, or an empty `sectionPath` or `settingName`, is HTTP 400 `VAL-ERR-400`. A Work section the caller may not update is HTTP 403 `AZN-ERR-403` with `meta.required` `work:settings:update`.
 
-`work-settings-update.sh` allows only the three section paths below. `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` (including a dotted suffix such as `AdminApp.Services.Fs.Quotas`) are rejected with a message that they belong to `role-admin-services-admin`.
+`work-settings-update.sh` allows only the three section paths below. `AdminApp.Services` and `AdminApp.Practices` (including a dotted suffix such as `AdminApp.Services.Fs.Quotas`) are rejected with a message that they belong to `role-admin-app-services-admin`. `AdminApp.Forms` is rejected with a message that it belongs to `role-admin-app-forms-admin`. `AdminApp.Products` is rejected with a message that it belongs to `role-admin-app-products-admin`.
 
 ### `Work.Visibility` (boolean, `is_public=true`)
 
@@ -221,6 +224,7 @@ This skill does not call:
 - approval list, detail, or decision PATCH (`role-work-approvals`)
 - acceptance list, detail, or decision PATCH (`role-work-acceptances`)
 - discussion, `/api/fs` upload, directory search, or history (`role-basic`)
-- `AdminApp.Services`, `AdminApp.Forms`, `AdminApp.Practices`, and the rest of design-time Services settings (`role-admin-services-admin`)
-- `AdminApp.Products` (`role-admin-products-admin`)
+- `AdminApp.Services`, `AdminApp.Practices`, and the rest of design-time Services settings (`role-admin-app-services-admin`)
+- `AdminApp.Forms` (`role-admin-app-forms-admin`)
+- `AdminApp.Products` (`role-admin-app-products-admin`)
 - `GET /api/core/settings` as the source for `Work.Visibility` (those keys are public; use `GET /api/public/settings`)

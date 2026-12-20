@@ -6,7 +6,7 @@ description: >
   for role.adminOrg.auditor, role.adminOrg.userHelpdesk,
   role.adminOrg.userAdmin, role.adminOrg.groupOperator,
   role.adminOrg.organizationOperator, or role.adminOrg.apiKeyOperator.
-last_release: "0.29.7"
+last_release: "0.29.16"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +34,13 @@ required_environment_variables:
 # role-admin-org-admin
 
 <!--
-version: 0.29.7
+version: 0.29.16
 Short description: Staff-root transfer and AdminOrgMgmt settings for organization administrators.
 File: SKILL.md
-Last release: 0.29.7
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- Settings rejection messages name role-admin-app-products-admin for AdminApp.Products, role-admin-app-services-admin for AdminApp.Services and AdminApp.Practices, and role-admin-app-forms-admin for AdminApp.Forms.
 
 Changes in v0.29.7:
 - Initial skill: transfer the staff hierarchy root, and read or update the three AdminOrgMgmt booleans.

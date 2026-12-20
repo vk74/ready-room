@@ -5,7 +5,7 @@ description: >
   and reads or updates Work.Visibility, Work.Retention, and Work.Fs.Quotas.
   Use for a bot in role.work.admin or role.work.servicePracticeManager.
   Do not install this skill for role.work.serviceCoordinator or role.work.auditor.
-last_release: "0.28.18"
+last_release: "0.29.16"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,13 @@ required_environment_variables:
 # role-work-admin
 
 <!--
-version: 0.28.18
+version: 0.29.16
 Short description: Bulk delete and Work settings for Work administrators and practice managers.
 File: SKILL.md
-Last release: 0.28.18
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- AdminApp.Services and AdminApp.Practices belong to role-admin-app-services-admin. AdminApp.Forms belongs to role-admin-app-forms-admin. AdminApp.Products belongs to role-admin-app-products-admin.
 
 Changes in v0.28.18:
 - Initial skill: four bulk-delete scripts and Work.Visibility, Work.Retention, and Work.Fs.Quotas read/update.
@@ -164,7 +167,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 ## Non-goals
 
-- `AdminApp.*` design-time settings, including `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices`, belong to `role-admin-services-admin`. `AdminApp.Products` belongs to `role-admin-products-admin`. This skill rejects those section paths.
+- `AdminApp.*` design-time settings: `AdminApp.Services` and `AdminApp.Practices` belong to `role-admin-app-services-admin`. `AdminApp.Forms` belongs to `role-admin-app-forms-admin`. `AdminApp.Products` belongs to `role-admin-app-products-admin`. This skill rejects those section paths.
 - Operational create, read, and update of requests, manual tasks, approvals, and acceptances belong to `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`.
 - Discussion, file upload, and history belong to `role-basic`.
 - Reading public `Work.Visibility` values belongs to `role-basic` `scripts/core-public-settings-get.sh`, not to `GET /api/core/settings`.

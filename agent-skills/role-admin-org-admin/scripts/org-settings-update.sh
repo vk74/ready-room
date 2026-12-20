@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.16
 # Update one AdminOrgMgmt boolean setting.
 # File: org-settings-update.sh
+#
+# Changes in v0.29.16:
+# - AdminApp.Products rejection names role-admin-app-products-admin.
+# - AdminApp.Services and AdminApp.Practices rejection names role-admin-app-services-admin.
+# - AdminApp.Forms rejection names role-admin-app-forms-admin.
 #
 # Changes in v0.29.7:
 # - Initial script: POST /api/admin/settings/update. Accepts <settingName> <json boolean> or AdminOrgMgmt <settingName> <json boolean>.
@@ -93,11 +98,14 @@ case "$SECTION" in
   Work|Work.*)
     die "sectionPath ${SECTION} belongs to role-work-admin, not this skill"
     ;;
-  AdminApp.Services|AdminApp.Services.*|AdminApp.Forms|AdminApp.Forms.*|AdminApp.Practices|AdminApp.Practices.*)
-    die "sectionPath ${SECTION} belongs to role-admin-services-admin, not this skill"
+  AdminApp.Services|AdminApp.Services.*|AdminApp.Practices|AdminApp.Practices.*)
+    die "sectionPath ${SECTION} belongs to role-admin-app-services-admin, not this skill"
+    ;;
+  AdminApp.Forms|AdminApp.Forms.*)
+    die "sectionPath ${SECTION} belongs to role-admin-app-forms-admin, not this skill"
     ;;
   AdminApp.Products|AdminApp.Products.*)
-    die "sectionPath ${SECTION} belongs to role-admin-products-admin, not this skill"
+    die "sectionPath ${SECTION} belongs to role-admin-app-products-admin, not this skill"
     ;;
   Application|Application.*)
     die "sectionPath ${SECTION} is not AdminOrgMgmt. Application settings require system:settings:update:all and are not wrapped here"

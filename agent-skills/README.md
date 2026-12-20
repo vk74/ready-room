@@ -1,10 +1,16 @@
 # evi Agent Skills
 
 <!--
-version: 0.29.14
+version: 0.29.16
 Short description: Index of vendor-neutral agent skills.
 File: README.md
-Last release: 0.29.14
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- Skill table lists 25 skills. The four products skills and two services skills are renamed to role-admin-app-*. role-admin-app-forms-auditor and role-admin-app-forms-admin are new.
+- Products, services, and forms composition uses role.adminApp.*. Form routes and AdminApp.Forms settings move from the services skills to the forms skills.
+- Endpoint index, migration notes, smoke checklist, and directory layout use the new skill names.
+- Cross-references in role-catalog, role-work-admin, and role-admin-org-admin name role-admin-app-products-*, role-admin-app-services-*, and role-admin-app-forms-*. Those three skills are at last_release 0.29.16.
 
 Changes in v0.29.14:
 - Skill table lists 23 skills. role-catalog is new. Last-release values match each skill's frontmatter: thirteen skills are at 0.29.14, three at 0.29.12, three Work queue skills at 0.29.8, three Admin Org skills at 0.29.7, and role-work-admin at 0.28.18.
@@ -167,39 +173,42 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | [role-basic](role-basic/SKILL.md) | 0.29.14 | Bot API-key exchange, per-bot JWT cache, directory search, reference dictionaries, notifications inbox and mutes (`NTF-ERR-007` when a webhook is on without in-app), discussion channels, link unfurls, moderation delete `--reason`, `ch-XXXXXX` read, 14-glyph reactions, `/api/fs` including `service_request_support`, and unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work) |
 | [role-chats](role-chats/SKILL.md) | 0.29.14 | Communications participation: 1:1 and group direct messages, channel discover, join, leave, and shelf order, threads, subscriptions, mute, search, unread, presence and typing, entity discussions, and moderator or auditor reads. Channel create, owner transfer, delete, ACL, and Communications settings stay in `role-chats-admin`. Message edit, delete, pin, reaction, read, and `comm_message` files stay in `role-basic` |
 | [role-chats-admin](role-chats-admin/SKILL.md) | 0.29.14 | Channel creation, owner transfer, deletion, `comm_channel` Visibility ACL, and `Communications`, `Communications.Moderation`, and `Communications.Fs.Quotas` settings |
-| [role-catalog](role-catalog/SKILL.md) | 0.29.14 | Consumer catalog: sections, products, product lines, services, offerings and forms, prices, VAT, and service orders, including a deferred draft for `service_order` attachments. Any active account. Six routes need `location_id` |
+| [role-catalog](role-catalog/SKILL.md) | 0.29.16 | Consumer catalog: sections, products, product lines, services, offerings and forms, prices, VAT, and service orders, including a deferred draft for `service_order` attachments. Any active account. Six routes need `location_id` |
 | [role-kb-reader](role-kb-reader/SKILL.md) | 0.29.14 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid). Knowledge Base history moved to `role-basic` `history-list.sh` |
 | [role-kb-author](role-kb-author/SKILL.md) | 0.29.14 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
 | [role-kb-admin](role-kb-admin/SKILL.md) | 0.29.12 | Admin-only KB governance: tree lifecycle, .kbz export/import, owner changes, KB tree ACL management, protected system-tree delete behavior |
-| [role-admin-products-auditor](role-admin-products-auditor/SKILL.md) | 0.29.14 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminProducts settings read |
-| [role-admin-products-editor](role-admin-products-editor/SKILL.md) | 0.29.14 | Editor: read-all + update/import + placement/status/bulk helpers for products and lines |
-| [role-admin-products-specialist](role-admin-products-specialist/SKILL.md) | 0.29.14 | Specialist: read-own + create/update/assign-owner-own + placement/status/bulk helpers |
-| [role-admin-products-admin](role-admin-products-admin/SKILL.md) | 0.29.14 | Admin: full adminProducts scope including placement/status/bulk, clear-all, settings |
-| [role-admin-services-admin](role-admin-services-admin/SKILL.md) | 0.29.14 | Design-time administration (`role.adminServices.admin`): catalog services, work-item forms and versions, owner assignment, catalog binding, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
-| [role-admin-services-auditor](role-admin-services-auditor/SKILL.md) | 0.29.14 | Design-time read oversight (`role.adminServices.auditor`): catalog services, work-item forms, and `AdminApp.Services`, `AdminApp.Forms`, and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-app-products-auditor](role-admin-app-products-auditor/SKILL.md) | 0.29.16 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminApp.Products settings read |
+| [role-admin-app-products-editor](role-admin-app-products-editor/SKILL.md) | 0.29.16 | Editor: read-all + create:all + update/import + manage_form:all + placement/status/bulk helpers. Create scripts stay in the specialist skill |
+| [role-admin-app-products-specialist](role-admin-app-products-specialist/SKILL.md) | 0.29.16 | Specialist: read-own + create/update/assign-owner-own + manage_form:own + placement/status/bulk helpers |
+| [role-admin-app-products-admin](role-admin-app-products-admin/SKILL.md) | 0.29.16 | Admin: full adminApp products scope (`:all` only), placement/status/bulk, clear-all, settings |
+| [role-admin-app-services-admin](role-admin-app-services-admin/SKILL.md) | 0.29.16 | Design-time administration (`role.adminApp.servicesAdmin`): catalog services, owner assignment, and `AdminApp.Services` and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-app-services-auditor](role-admin-app-services-auditor/SKILL.md) | 0.29.16 | Design-time read oversight (`role.adminApp.servicesAuditor`): catalog services and `AdminApp.Services` and `AdminApp.Practices` settings. Strictly design-time |
+| [role-admin-app-forms-admin](role-admin-app-forms-admin/SKILL.md) | 0.29.16 | Design-time administration (`role.adminApp.formsAdmin`): work-item forms and versions, catalog binding, and `AdminApp.Forms` settings. Strictly design-time |
+| [role-admin-app-forms-auditor](role-admin-app-forms-auditor/SKILL.md) | 0.29.16 | Design-time read oversight (`role.adminApp.formsAuditor`): work-item forms and `AdminApp.Forms` settings. Strictly design-time |
 | [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.29.14 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
 | [role-work-manual-activities](role-work-manual-activities/SKILL.md) | 0.29.8 | Work manual tasks: queues, detail, status and outcome, time tracking, WBS and schedule, KB link, and attachment add and remove |
 | [role-work-approvals](role-work-approvals/SKILL.md) | 0.29.8 | Work approvals: queues, detail with the service-order snapshot, and decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`) |
 | [role-work-acceptances](role-work-acceptances/SKILL.md) | 0.29.8 | Work acceptances: queues, detail, decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`), and attachment add and remove |
-| [role-work-admin](role-work-admin/SKILL.md) | 0.28.18 | Bulk delete of service requests, manual tasks, approvals, and acceptances, plus `Work.Visibility`, `Work.Retention`, and `Work.Fs.Quotas`, for `role.work.admin` and `role.work.servicePracticeManager` |
+| [role-work-admin](role-work-admin/SKILL.md) | 0.29.16 | Bulk delete of service requests, manual tasks, approvals, and acceptances, plus `Work.Visibility`, `Work.Retention`, and `Work.Fs.Quotas`, for `role.work.admin` and `role.work.servicePracticeManager` |
 | [role-admin-org-users](role-admin-org-users/SKILL.md) | 0.29.12 | Standard accounts and bots: list, read, create, update, delete, password reset, bulk edit, user-group membership, and user and bot history. Bot create and update accept `is_staff`; `true` outside the system organization is `ADM_ORG-ERR-048`. For `role.adminOrg.userHelpdesk`, `role.adminOrg.userAdmin`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
 | [role-admin-org-groups](role-admin-org-groups/SKILL.md) | 0.29.12 | Groups: list, read, create, update, delete, members, owner change, candidate search, and group history. For `role.adminOrg.groupOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
 | [role-admin-org-organizations](role-admin-org-organizations/SKILL.md) | 0.29.7 | Organizations: list, regional forms, create, update, delete, staff, hierarchy head, and organization history. For `role.adminOrg.organizationOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
 | [role-admin-org-api-keys](role-admin-org-api-keys/SKILL.md) | 0.29.7 | Bot API keys: cross-bot list, per-bot list, issue, rotate, revoke, and delete. For `role.adminOrg.apiKeyOperator`, `role.adminOrg.auditor` (list only), and `role.adminOrg.admin` |
-| [role-admin-org-admin](role-admin-org-admin/SKILL.md) | 0.29.7 | Staff hierarchy root transfer and `AdminOrgMgmt` settings for `role.adminOrg.admin` |
+| [role-admin-org-admin](role-admin-org-admin/SKILL.md) | 0.29.16 | Staff hierarchy root transfer and `AdminOrgMgmt` settings for `role.adminOrg.admin` |
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. The catalog is 23 skills. Thirteen are at `0.29.14`:
-`role-basic`, `role-chats`, `role-chats-admin`, `role-catalog`,
-`role-kb-reader`, `role-kb-author`, the four `role-admin-products-*` skills,
-both `role-admin-services-*` skills, and `role-work-service-requests`.
+ship with an evi release. The catalog is 25 skills. Eleven are at `0.29.16`:
+the four `role-admin-app-products-*` skills, both `role-admin-app-services-*`
+skills, both `role-admin-app-forms-*` skills, `role-catalog`,
+`role-work-admin`, and `role-admin-org-admin`. Six stay at `0.29.14`:
+`role-basic`, `role-chats`, `role-chats-admin`,
+`role-kb-reader`, `role-kb-author`, and `role-work-service-requests`.
 Three are at `0.29.12`: `role-kb-admin`, `role-admin-org-users`, and
 `role-admin-org-groups`. Three Work queue skills are at `0.29.8`:
 `role-work-manual-activities`, `role-work-approvals`, and
-`role-work-acceptances`. Three stay at `0.29.7`:
-`role-admin-org-organizations`, `role-admin-org-api-keys`, and
-`role-admin-org-admin`. `role-work-admin` stays at `0.28.18`.
+`role-work-acceptances`. Two stay at `0.29.7`:
+`role-admin-org-organizations` and `role-admin-org-api-keys`.
 
 More skills will be added here as separate directories.
 
@@ -274,7 +283,7 @@ One row per route. The skill column is the directory that wraps it. `GET` and `P
 
 ### Catalog role composition
 
-Any active account can read the consumer catalog and submit a service order. There is no catalog permission key. Install `role-basic` + `role-catalog`. Add `role-work-service-requests` when the same agent also tracks the Work request opened after a submitted order. Design-time product and service administration stays in `role-admin-products-*` and `role-admin-services-*`.
+Any active account can read the consumer catalog and submit a service order. There is no catalog permission key. Install `role-basic` + `role-catalog`. Add `role-work-service-requests` when the same agent also tracks the Work request opened after a submitted order. Design-time product, service, and form administration stays in `role-admin-app-products-*`, `role-admin-app-services-*`, and `role-admin-app-forms-*`.
 
 The catalog bundle is on when `products.module.enabled` or `services.module.enabled` is true. Service routes also need `services.module.enabled`. Six catalog routes return HTTP 428 `CAT-ERR-002` until `location_id` resolves. Set it with the three `role-basic` location scripts.
 
@@ -304,11 +313,11 @@ One row per route. The skill column is the directory that wraps it.
 
 ### Admin Products role composition
 
-- **Products auditor**: `role-admin-products-auditor`
-- **Products editor**: `role-admin-products-editor`
-- **Products specialist**: `role-admin-products-specialist`
-- **Products specialist with images**: `role-admin-products-specialist` + `role-basic`
-- **Products admin**: `role-admin-products-admin`
+- **`role.adminApp.productsAuditor`**: `role-admin-app-products-auditor`
+- **`role.adminApp.productsEditor`**: `role-admin-app-products-editor`. The role also holds `adminApp:products:create:all` and `adminApp:products:manage_form:all`. Create scripts stay in `role-admin-app-products-specialist`.
+- **`role.adminApp.productsSpecialist`**: `role-admin-app-products-specialist`
+- **Products specialist with images**: `role-admin-app-products-specialist` + `role-basic`
+- **`role.adminApp.productsAdmin`**: `role-admin-app-products-admin`. Product grants are `:all` only. There is no `adminApp:products:delete:own`.
 
 ### Admin Products endpoint index
 
@@ -353,12 +362,12 @@ Route-to-skill coverage matrix:
 | `POST /api/admin/app/product-lines/bulk-placement` | no | yes | yes (own) | yes |
 | `POST /api/admin/app/products/clear-all/start` | no | no | no | yes |
 | `GET /api/admin/app/products/clear-all/status/:operationId` | no | no | no | yes |
-| `GET /api/core/settings` | yes (`adminProducts.*` read) | no | no | yes |
-| `POST /api/admin/settings/update` (`AdminProducts` section) | no | no | no | yes |
+| `GET /api/core/settings` | yes (`adminApp:settings:products` read) | no | no | yes |
+| `POST /api/admin/settings/update` (`AdminApp.Products` section) | no | no | no | yes |
 
 ### Work and Admin Services role composition
 
-Install the skills a persona needs. Work routes, discussion, directory search, and files each have one owning skill. Design-time catalog administration is `role-admin-services-admin`. Design-time catalog reads are `role-admin-services-auditor`. Both are strictly design-time and ship the same service and form GET scripts.
+Install the skills a persona needs. Work routes, discussion, directory search, and files each have one owning skill. Design-time catalog service administration is `role-admin-app-services-admin`. Design-time catalog service reads are `role-admin-app-services-auditor`. Design-time form administration is `role-admin-app-forms-admin`. Design-time form reads are `role-admin-app-forms-auditor`. Each admin/auditor pair is strictly design-time and ships the same GET scripts for its domain.
 
 - **`role.users.registered` (requester / beneficiary)**: `role-basic` + `role-work-service-requests` (+ `role-work-acceptances` when needed)
 - **Service support, dispatcher, and owners** (`owner`, `technical_owner`, `dispatcher`, `support_tier1` .. `support_tier3`) and activity assignees: `role-basic` + `role-work-service-requests` + the needed `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`
@@ -366,8 +375,10 @@ Install the skills a persona needs. Work routes, discussion, directory search, a
 - **`role.work.auditor`**: `role-basic` + all four `role-work-*` queue skills. Read-only across all queues. Reads both the `requester` and `internal` service-request chats. Exports history with `role-basic` `history-export.sh`. Reads standard `Work.*` settings with `role-work-service-requests` `work-practices-settings-get.sh`. This set has no `role-work-admin`
 - **`role.work.servicePracticeManager`**: the coordinator set + `role-work-admin`. That adds the four bulk deletes and `Work.*` settings. Approval and acceptance decision override and `work:requests:cancel:all` stay with `role.work.admin`
 - **`role.work.admin`**: `role-basic` + all four `role-work-*` queue skills + `role-work-admin`. Holds all 66 `work:*` permissions, including approval and acceptance decision override, `work:requests:cancel:all`, and `work:requests:attachments_requester:update:all`
-- **`role.adminServices.auditor`**: `role-basic` + `role-admin-services-auditor` (strictly design-time)
-- **`role.adminServices.admin`**: `role-basic` + `role-admin-services-admin` (strictly design-time). Directory search is `role-basic/scripts/core-search-users.sh` and `role-basic/scripts/core-search-groups.sh`
+- **`role.adminApp.servicesAuditor`**: `role-basic` + `role-admin-app-services-auditor` (strictly design-time)
+- **`role.adminApp.servicesAdmin`**: `role-basic` + `role-admin-app-services-admin` (strictly design-time). Directory search is `role-basic/scripts/core-search-users.sh` and `role-basic/scripts/core-search-groups.sh`
+- **`role.adminApp.formsAuditor`**: `role-basic` + `role-admin-app-forms-auditor` (strictly design-time)
+- **`role.adminApp.formsAdmin`**: `role-basic` + `role-admin-app-forms-admin` (strictly design-time). Catalog binding looks up a service with `admin-services-search.sh`, which accepts `adminApp:forms:read`
 
 Approval and acceptance decisions stay in `role-work-approvals` and `role-work-acceptances`. `can_manage` is true for the assigned user, a member of the assigned group, and for `role.work.admin` (`work:approvals:update:all` / `work:acceptances:update:all`), which is the admin decision override. A coordinator, practice manager, or auditor decides an approval or acceptance when that same assignment makes `can_manage` true.
 
@@ -377,28 +388,28 @@ One row per route. The skill column is the directory that wraps it.
 
 | Endpoint | Skill |
 |---|---|
-| `GET /api/admin/app/services/fetchallservices` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/services/fetchsingleservice` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/services/services/search` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/services/forms/search` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/services/catalog-section-options` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `POST /api/admin/app/services/create` | `role-admin-services-admin` |
-| `POST /api/admin/app/services/update` | `role-admin-services-admin` |
-| `POST /api/admin/app/services/deleteservices` | `role-admin-services-admin` |
-| `POST /api/admin/app/services/assign-owner` | `role-admin-services-admin` |
-| `GET /api/admin/app/forms/fetch-all` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/forms/:id` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `GET /api/admin/app/forms/regions` | `role-admin-services-auditor`, `role-admin-services-admin` |
-| `POST /api/admin/app/forms/create` | `role-admin-services-admin` |
-| `PUT /api/admin/app/forms/:id` | `role-admin-services-admin` |
-| `PUT /api/admin/app/forms/:id/catalog` | `role-admin-services-admin` |
-| `DELETE /api/admin/app/forms/:id` | `role-admin-services-admin` |
-| `POST /api/admin/app/forms/:id/draft` | `role-admin-services-admin` |
-| `PUT /api/admin/app/forms/versions/:id` | `role-admin-services-admin` |
-| `POST /api/admin/app/forms/versions/:id/publish` | `role-admin-services-admin` |
-| `DELETE /api/admin/app/forms/versions/:id` | `role-admin-services-admin` |
-| `GET /api/core/settings` | `role-admin-services-auditor` and `role-admin-services-admin` (`AdminApp.Services`, `AdminApp.Forms`, `AdminApp.Practices`); `role-work-service-requests` reads `AdminApp.Practices` and standard `Work.Retention` / `Work.Fs.Quotas` (`work-practices-settings-get.sh`) |
-| `POST /api/admin/settings/update` | `role-admin-services-admin` (`AdminApp.Services`, `AdminApp.Forms`, `AdminApp.Practices`) |
+| `GET /api/admin/app/services/fetchallservices` | `role-admin-app-services-auditor`, `role-admin-app-services-admin` |
+| `GET /api/admin/app/services/fetchsingleservice` | `role-admin-app-services-auditor`, `role-admin-app-services-admin` |
+| `GET /api/admin/app/services/services/search` | `role-admin-app-services-auditor`, `role-admin-app-services-admin`, `role-admin-app-forms-auditor`, `role-admin-app-forms-admin` |
+| `GET /api/admin/app/services/forms/search` | `role-admin-app-forms-auditor`, `role-admin-app-forms-admin` |
+| `GET /api/admin/app/services/catalog-section-options` | `role-admin-app-services-auditor`, `role-admin-app-services-admin` |
+| `POST /api/admin/app/services/create` | `role-admin-app-services-admin` |
+| `POST /api/admin/app/services/update` | `role-admin-app-services-admin` |
+| `POST /api/admin/app/services/deleteservices` | `role-admin-app-services-admin` |
+| `POST /api/admin/app/services/assign-owner` | `role-admin-app-services-admin` |
+| `GET /api/admin/app/forms/fetch-all` | `role-admin-app-forms-auditor`, `role-admin-app-forms-admin` |
+| `GET /api/admin/app/forms/:id` | `role-admin-app-forms-auditor`, `role-admin-app-forms-admin` |
+| `GET /api/admin/app/forms/regions` | `role-admin-app-forms-auditor`, `role-admin-app-forms-admin` |
+| `POST /api/admin/app/forms/create` | `role-admin-app-forms-admin` |
+| `PUT /api/admin/app/forms/:id` | `role-admin-app-forms-admin` |
+| `PUT /api/admin/app/forms/:id/catalog` | `role-admin-app-forms-admin` |
+| `DELETE /api/admin/app/forms/:id` | `role-admin-app-forms-admin` |
+| `POST /api/admin/app/forms/:id/draft` | `role-admin-app-forms-admin` |
+| `PUT /api/admin/app/forms/versions/:id` | `role-admin-app-forms-admin` |
+| `POST /api/admin/app/forms/versions/:id/publish` | `role-admin-app-forms-admin` |
+| `DELETE /api/admin/app/forms/versions/:id` | `role-admin-app-forms-admin` |
+| `GET /api/core/settings` | `role-admin-app-services-auditor` and `role-admin-app-services-admin` (`AdminApp.Services`, `AdminApp.Practices`); `role-admin-app-forms-auditor` and `role-admin-app-forms-admin` (`AdminApp.Forms`); `role-work-service-requests` reads `AdminApp.Practices` and standard `Work.Retention` / `Work.Fs.Quotas` (`work-practices-settings-get.sh`) |
+| `POST /api/admin/settings/update` | `role-admin-app-services-admin` (`AdminApp.Services`, `AdminApp.Practices`); `role-admin-app-forms-admin` (`AdminApp.Forms`) |
 | `POST /api/admin/settings/update` (`Work.Visibility`, `Work.Retention`, `Work.Fs.Quotas`) | `role-work-admin` |
 | `GET /api/work/access` | `role-work-service-requests` |
 | `GET /api/work/requests` | `role-work-service-requests` |
@@ -634,7 +645,13 @@ Hosts that still have the old layout should switch names before the next session
 | `evik_<id>_<secret>` | `bkey_<key_id>_<secret>` |
 | `EVI_BASE_URL` / `EVI_API_KEY` | `BASE_URL` / `API_KEY` |
 | the former split auth, discussion, and file skills | one skill, `role-basic` |
-| the former design-time service skills | `role-admin-services-admin` and `role-admin-services-auditor` |
+| the former design-time service skills | `role-admin-app-services-admin` and `role-admin-app-services-auditor` |
+| `role-admin-products-auditor` | `role-admin-app-products-auditor` |
+| `role-admin-products-editor` | `role-admin-app-products-editor` |
+| `role-admin-products-specialist` | `role-admin-app-products-specialist` |
+| `role-admin-products-admin` | `role-admin-app-products-admin` |
+| `role-admin-services-auditor` | `role-admin-app-services-auditor` plus `role-admin-app-forms-auditor` for form reads |
+| `role-admin-services-admin` | `role-admin-app-services-admin` plus `role-admin-app-forms-admin` for form lifecycle |
 
 The token cache is isolated per bot key: `~/.agent-skills/cache/role-auth-<key_id>-<host>.json` (`AGENT_HOME` overrides `~/.agent-skills`). A new key does not reuse another bot's JWT file.
 
@@ -665,43 +682,45 @@ Later packs add skills for unregistered bots, and dedicated admin skills for `ad
 19. Verify admin skill with `role-kb-admin/scripts/kb-trees-create.sh <payload.json>`.
 20. Verify admin export with `role-kb-admin/scripts/kb-trees-export.sh <tree_id>`.
 21. Verify admin import inspect with `role-kb-admin/scripts/kb-trees-import.sh <file.kbz> --inspect-only`, then commit with `role-kb-admin/scripts/kb-trees-import-commit.sh <session_id>`.
-22. Verify products auditor skill with `role-admin-products-auditor/scripts/admin-product-lines-list.sh`.
-23. Verify products catalog-section-options with `role-admin-products-admin/scripts/admin-products-catalog-section-options.sh`.
-24. Verify products specialist skill with `role-admin-products-specialist/scripts/admin-product-lines-create.sh <payload.json>`.
-25. Verify products editor skill with `role-admin-products-editor/scripts/admin-product-lines-update.sh <payload.json>`.
-26. Verify products bulk-status with `role-admin-products-editor/scripts/admin-products-bulk-status.sh <payload.json>`.
-27. Verify products admin skill with `role-admin-products-admin/scripts/admin-products-settings-get.sh` (requires `adminProducts:settings:read:all` or update permission).
-28. Verify admin-services admin skill with `role-admin-services-admin/scripts/admin-services-list.sh`.
-29. Verify admin-services forms with `role-admin-services-admin/scripts/admin-forms-list.sh`.
-30. Verify admin-services settings with `role-admin-services-admin/scripts/admin-services-settings-get.sh`.
-31. Verify admin-services auditor catalog read with `role-admin-services-auditor/scripts/admin-services-list.sh`.
-32. Verify work service requests with `role-work-service-requests/scripts/work-requests-list.sh`.
-33. Verify work access with `role-work-service-requests/scripts/work-access-get.sh`.
-34. Verify work manual tasks with `role-work-manual-activities/scripts/work-manual-tasks-list.sh`.
-35. Verify work approvals with `role-work-approvals/scripts/work-approvals-list.sh`.
-36. Verify work acceptances with `role-work-acceptances/scripts/work-acceptances-list.sh`.
-37. Verify Work history with `role-basic/scripts/history-list.sh --entity-type service_request --entity-id <request_uuid>`.
-38. Verify Work history export with `role-basic/scripts/history-export.sh --entity-type service_request --entity-id <request_uuid> --output work-history.csv`.
-39. Verify role-work-admin settings read with `role-work-admin/scripts/work-settings-get.sh`.
-40. Verify discussion with `role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester`.
-41. Verify directory search with `role-basic/scripts/core-search-users.sh <query>`.
-42. Verify admin-org users with `role-admin-org-users/scripts/org-users-list.sh`.
-43. Verify admin-org groups with `role-admin-org-groups/scripts/org-groups-list.sh`.
-44. Verify admin-org organizations with `role-admin-org-organizations/scripts/org-organizations-list.sh`.
-45. Verify admin-org API keys with `role-admin-org-api-keys/scripts/org-api-keys-list.sh`.
-46. Verify admin-org settings with `role-admin-org-admin/scripts/org-settings-get.sh` (`adminOrg:settings:read:all`).
-47. Verify Chats direct messages with `role-chats/scripts/chats-participants-list.sh --account-type standard`, then `role-chats/scripts/chats-direct-open.sh <target_user_id>` and `role-chats/scripts/chats-message-post.sh <conversation_id> --body "..."`.
-48. Verify Chats discover, threads, subscriptions, and search with `role-chats/scripts/chats-channels-discover.sh --include-archived`, `role-chats/scripts/chats-thread-get.sh <conversation_id> <root_message_uuid>`, `role-chats/scripts/chats-subscriptions-add.sh channel <channel_uuid>`, and `role-chats/scripts/chats-messages-search.sh --query "<text>" --include-archived`.
-49. Verify Communications settings with `role-chats-admin/scripts/chats-settings-get.sh` (`comms:settings:read:all` or `settings:read:common`). Public create flags stay on `role-basic/scripts/core-public-settings-get.sh`.
-50. Verify channel create and owner transfer with `role-chats-admin/scripts/chats-channel-create.sh --topic "<topic>"`, then `role-chats-admin/scripts/chats-channel-change-owner.sh <conversation_id> <new_owner_uuid>`.
-51. Verify channel ACL with `role-chats-admin/scripts/chats-channel-acl-fetch.sh <channel_uuid> read`. Resolve `ch-XXXXXX` through `role-chats/scripts/chats-conversation-get.sh` and use `data.conversation.id`.
-52. Delete a channel only with `role-chats-admin/scripts/chats-channel-delete.sh <conversation_id> --confirm`.
-53. Verify location with `role-basic/scripts/auth-location-get.sh`. When `data.location` is null, list regions with `role-basic/scripts/auth-location-regions.sh` and set one with `role-basic/scripts/auth-location-update.sh <region_item_uuid>`.
-54. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
-55. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
-56. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
-57. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
-58. Optional: force an expired token and verify auto re-auth on next request.
+22. Verify products auditor skill with `role-admin-app-products-auditor/scripts/admin-product-lines-list.sh`.
+23. Verify products catalog-section-options with `role-admin-app-products-admin/scripts/admin-products-catalog-section-options.sh`.
+24. Verify products specialist skill with `role-admin-app-products-specialist/scripts/admin-product-lines-create.sh <payload.json>`.
+25. Verify products editor skill with `role-admin-app-products-editor/scripts/admin-product-lines-update.sh <payload.json>`.
+26. Verify products bulk-status with `role-admin-app-products-editor/scripts/admin-products-bulk-status.sh <payload.json>`.
+27. Verify products admin skill with `role-admin-app-products-admin/scripts/admin-products-settings-get.sh` (requires `adminApp:settings:products:read:all` or update permission).
+28. Verify admin-app services admin skill with `role-admin-app-services-admin/scripts/admin-services-list.sh`.
+29. Verify admin-app forms with `role-admin-app-forms-admin/scripts/admin-forms-list.sh`.
+30. Verify admin-app services settings with `role-admin-app-services-admin/scripts/admin-services-settings-get.sh`.
+31. Verify admin-app services auditor catalog read with `role-admin-app-services-auditor/scripts/admin-services-list.sh`.
+32. Verify admin-app forms auditor read with `role-admin-app-forms-auditor/scripts/admin-forms-list.sh`.
+33. Verify admin-app forms settings with `role-admin-app-forms-admin/scripts/admin-forms-settings-get.sh`.
+34. Verify work service requests with `role-work-service-requests/scripts/work-requests-list.sh`.
+35. Verify work access with `role-work-service-requests/scripts/work-access-get.sh`.
+36. Verify work manual tasks with `role-work-manual-activities/scripts/work-manual-tasks-list.sh`.
+37. Verify work approvals with `role-work-approvals/scripts/work-approvals-list.sh`.
+38. Verify work acceptances with `role-work-acceptances/scripts/work-acceptances-list.sh`.
+39. Verify Work history with `role-basic/scripts/history-list.sh --entity-type service_request --entity-id <request_uuid>`.
+40. Verify Work history export with `role-basic/scripts/history-export.sh --entity-type service_request --entity-id <request_uuid> --output work-history.csv`.
+41. Verify role-work-admin settings read with `role-work-admin/scripts/work-settings-get.sh`.
+42. Verify discussion with `role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester`.
+43. Verify directory search with `role-basic/scripts/core-search-users.sh <query>`.
+44. Verify admin-org users with `role-admin-org-users/scripts/org-users-list.sh`.
+45. Verify admin-org groups with `role-admin-org-groups/scripts/org-groups-list.sh`.
+46. Verify admin-org organizations with `role-admin-org-organizations/scripts/org-organizations-list.sh`.
+47. Verify admin-org API keys with `role-admin-org-api-keys/scripts/org-api-keys-list.sh`.
+48. Verify admin-org settings with `role-admin-org-admin/scripts/org-settings-get.sh` (`adminOrg:settings:read:all`).
+49. Verify Chats direct messages with `role-chats/scripts/chats-participants-list.sh --account-type standard`, then `role-chats/scripts/chats-direct-open.sh <target_user_id>` and `role-chats/scripts/chats-message-post.sh <conversation_id> --body "..."`.
+50. Verify Chats discover, threads, subscriptions, and search with `role-chats/scripts/chats-channels-discover.sh --include-archived`, `role-chats/scripts/chats-thread-get.sh <conversation_id> <root_message_uuid>`, `role-chats/scripts/chats-subscriptions-add.sh channel <channel_uuid>`, and `role-chats/scripts/chats-messages-search.sh --query "<text>" --include-archived`.
+51. Verify Communications settings with `role-chats-admin/scripts/chats-settings-get.sh` (`comms:settings:read:all` or `settings:read:common`). Public create flags stay on `role-basic/scripts/core-public-settings-get.sh`.
+52. Verify channel create and owner transfer with `role-chats-admin/scripts/chats-channel-create.sh --topic "<topic>"`, then `role-chats-admin/scripts/chats-channel-change-owner.sh <conversation_id> <new_owner_uuid>`.
+53. Verify channel ACL with `role-chats-admin/scripts/chats-channel-acl-fetch.sh <channel_uuid> read`. Resolve `ch-XXXXXX` through `role-chats/scripts/chats-conversation-get.sh` and use `data.conversation.id`.
+54. Delete a channel only with `role-chats-admin/scripts/chats-channel-delete.sh <conversation_id> --confirm`.
+55. Verify location with `role-basic/scripts/auth-location-get.sh`. When `data.location` is null, list regions with `role-basic/scripts/auth-location-regions.sh` and set one with `role-basic/scripts/auth-location-update.sh <region_item_uuid>`.
+56. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
+57. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
+58. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
+59. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
+60. Optional: force an expired token and verify auto re-auth on next request.
 
 ## Directory layout
 
@@ -752,32 +771,42 @@ agent-skills/
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-products-auditor/
+├── role-admin-app-products-auditor/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-products-editor/
+├── role-admin-app-products-editor/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-products-specialist/
+├── role-admin-app-products-specialist/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-products-admin/
+├── role-admin-app-products-admin/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-services-auditor/
+├── role-admin-app-services-auditor/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-├── role-admin-services-admin/
+├── role-admin-app-services-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-app-forms-auditor/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-admin-app-forms-admin/
 │   ├── SKILL.md
 │   ├── scripts/
 │   │   └── _lib/

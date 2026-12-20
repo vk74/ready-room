@@ -5,7 +5,7 @@ description: >
   offerings, prices, VAT, and dynamic forms, and orders a service with an
   optional deferred attachment upload. Use when an authenticated user or bot
   reads the consumer catalog or submits a service order.
-last_release: "0.29.14"
+last_release: "0.29.16"
 compatibility: Requires bash, curl, and jq. Self-contained: ships vendored auth helpers under scripts/_lib/ synced from role-basic.
 required_environment_variables:
   - name: BASE_URL
@@ -37,10 +37,13 @@ required_environment_variables:
 # role-catalog
 
 <!--
-version: 0.29.14
+version: 0.29.16
 Short description: Consumer catalog browse, pricing, VAT, offerings, and service orders for any active account.
 File: SKILL.md
-Last release: 0.29.14
+Last release: 0.29.16
+
+Changes in v0.29.16:
+- Role composition names design-time administration as role-admin-app-products-*, role-admin-app-services-*, and role-admin-app-forms-*.
 
 Changes in v0.29.14:
 - Initial skill for the 12 /api/catalog routes: init, section content, product, product line, service, offerings, create order, submit draft, delete draft, pricelist items, VAT rates, and items by codes.
@@ -53,7 +56,7 @@ There is no catalog RBAC permission. `RequireActiveUser` is the only account gat
 
 ## Role composition
 
-Install `role-basic` beside this skill. Add `role-work-service-requests` only when the same agent also tracks the service request that Work opens after a submitted order. Design-time product and service administration stays in the `role-admin-products-*` and `role-admin-services-*` skills.
+Install `role-basic` beside this skill. Add `role-work-service-requests` only when the same agent also tracks the service request that Work opens after a submitted order. Design-time product, service, and form administration stays in the `role-admin-app-products-*`, `role-admin-app-services-*`, and `role-admin-app-forms-*` skills.
 
 | Skill | Owns |
 | --- | --- |
