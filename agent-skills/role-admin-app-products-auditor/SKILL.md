@@ -4,7 +4,7 @@ description: >
   Admin Products auditor skill for evi. Covers read-only product routes and
   read-only AdminApp.Products settings access for bots mapped to
   role.adminApp.productsAuditor.
-last_release: "0.29.16"
+last_release: "0.29.18"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,13 @@ required_environment_variables:
 # role-admin-app-products-auditor
 
 <!--
-version: 0.29.16
+version: 0.29.18
 Short description: Auditor-scope Admin Products methods for AI agents.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.18
+
+Changes in v0.29.18:
+- Updated the regions permission comment in references/api-contract.md.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-auditor and map it to role.adminApp.productsAuditor.

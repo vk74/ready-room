@@ -1,10 +1,13 @@
 # evi API contract - Admin Products auditor
 
 <!--
-version: 0.29.16
+version: 0.29.18
 Short description: Auditor-scope Admin Products endpoint contract for role-admin-app-products-auditor.
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.18
+
+Changes in v0.29.18:
+- GET /api/admin/app/products/regions is a consumer read of the regions dictionary and does not require reference:* permissions.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-auditor and map it to role.adminApp.productsAuditor.
@@ -317,7 +320,7 @@ Mode-specific payload examples:
 
 ### `GET /api/admin/app/products/regions`
 
-- Purpose: master region list for the regions/VAT editor (consumer read of `app.regions`; does not require `adminReference:read`)
+- Purpose: master region list for the regions/VAT editor (consumer read of the regions dictionary; does not require `reference:*` permissions)
 - Permission: `adminApp:products:read`
 - Success code: `ADM_PRD-SUC-028`
 - `data`: array (not wrapped):

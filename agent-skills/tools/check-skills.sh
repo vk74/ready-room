@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.18
 # Static validator for agent-skills/: manifest parity with skills.list, bash -n,
 # executable bits, vendored _lib sync, SKILL.md size and frontmatter, dist
 # artifacts, and removed-token references outside changelog blocks.
 # File: check-skills.sh
+#
+# Changes in v0.29.18:
+# - Stale-token scan also rejects adminReference:, referencePricing:,
+#   role.adminReference., and role.referencePricing. outside changelog blocks.
 #
 # Changes in v0.28.18:
 # - Initial validator. --skip-dist skips only the dist/ artifact check.
@@ -27,7 +31,7 @@ FAILS=0
 # Removed tokens. This file is excluded from the stale scan because it names
 # them here and in --help. Literal dots use [.] so awk -v does not strip
 # backslash escapes.
-STALE_RE='role-attachments|role-communications|role-service-admin|role-service-auditor|service:requests:read:all|service:requests:update:all|service:requests:delete:all|role[.]service[.]|kb-history-list[.]sh'
+STALE_RE='role-attachments|role-communications|role-service-admin|role-service-auditor|service:requests:read:all|service:requests:update:all|service:requests:delete:all|role[.]service[.]|kb-history-list[.]sh|adminReference:|referencePricing:|role[.]adminReference[.]|role[.]referencePricing[.]'
 
 die() {
   printf 'check-skills: %s\n' "$*" >&2
@@ -64,7 +68,8 @@ Checks:
                role-attachments, role-communications, role-service-admin,
                role-service-auditor, service:requests:read:all,
                service:requests:update:all, service:requests:delete:all,
-               role.service., kb-history-list.sh
+               role.service., kb-history-list.sh, adminReference:,
+               referencePricing:, role.adminReference., role.referencePricing.
                dist/ and CHANGELOG files are not scanned. This script is not
                scanned, because it names those tokens as the search list.
 EOF

@@ -332,6 +332,7 @@ COLUMN	fs.entity_type	2|character varying|varchar|NO|
 COLUMN	fs.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	fs.last_verified_at	18|timestamp with time zone|timestamptz|YES|
 COLUMN	fs.original_filename	5|character varying|varchar|NO|
+COLUMN	fs.original_modified_at	20|timestamp with time zone|timestamptz|YES|
 COLUMN	fs.pending_expires_at	16|timestamp with time zone|timestamptz|YES|
 COLUMN	fs.scan_status	10|USER-DEFINED|file_scan_status|NO|'not-scanned'::app.file_scan_status
 COLUMN	fs.scheduled_delete_at	17|timestamp with time zone|timestamptz|YES|
@@ -812,6 +813,8 @@ COLUMN	product_line_users.role_type	4|USER-DEFINED|product_user_role|NO|'owner':
 COLUMN	product_line_users.user_id	3|uuid|uuid|NO|
 COLUMN	product_lines.created_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	product_lines.created_by	8|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
+COLUMN	product_lines.default_form_id	13|uuid|uuid|YES|
+COLUMN	product_lines.default_form_mode	12|character varying|varchar|NO|'inherit'::character varying
 COLUMN	product_lines.detail_image_file_id	6|uuid|uuid|YES|
 COLUMN	product_lines.line_code	2|character varying|varchar|YES|
 COLUMN	product_lines.line_id	1|uuid|uuid|NO|gen_random_uuid()
@@ -857,9 +860,12 @@ COLUMN	product_users.modified_by	8|uuid|uuid|YES|
 COLUMN	product_users.product_id	2|uuid|uuid|NO|
 COLUMN	product_users.role_type	4|USER-DEFINED|product_user_role|NO|'owner'::app.product_user_role
 COLUMN	product_users.user_id	3|uuid|uuid|NO|
+COLUMN	products.answers	14|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	products.created_at	9|timestamp with time zone|timestamptz|NO|now()
 COLUMN	products.created_by	8|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	products.detail_image_file_id	6|uuid|uuid|YES|
+COLUMN	products.form_id	12|uuid|uuid|YES|
+COLUMN	products.form_version_id	13|uuid|uuid|YES|
 COLUMN	products.product_code	2|character varying|varchar|NO|
 COLUMN	products.product_id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	products.show_as_product_card	5|boolean|bool|NO|true
@@ -1069,6 +1075,9 @@ COLUMN	webhook_log.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	webhook_log.idempotency_key	2|character varying|varchar|NO|
 COLUMN	webhook_log.status	5|character varying|varchar|NO|
 COLUMN	webhook_log.target_url	4|character varying|varchar|NO|
+COLUMN	work_data_purge.actor_user_id	3|uuid|uuid|YES|
+COLUMN	work_data_purge.purged_at	2|timestamp with time zone|timestamptz|YES|
+COLUMN	work_data_purge.singleton	1|boolean|bool|NO|true
 COLUMN	work_item_form_catalog_translations.created_at	7|timestamp with time zone|timestamptz|NO|now()
 COLUMN	work_item_form_catalog_translations.created_by	6|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	work_item_form_catalog_translations.form_id	2|uuid|uuid|NO|
@@ -1100,6 +1109,7 @@ COLUMN	work_item_forms.created_at	8|timestamp with time zone|timestamptz|NO|now(
 COLUMN	work_item_forms.created_by	7|uuid|uuid|NO|
 COLUMN	work_item_forms.current_version_id	5|uuid|uuid|YES|
 COLUMN	work_item_forms.form_id	2|character varying|varchar|NO|
+COLUMN	work_item_forms.form_scope	14|character varying|varchar|NO|'global'::character varying
 COLUMN	work_item_forms.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	work_item_forms.name	4|character varying|varchar|NO|
 COLUMN	work_item_forms.owner_user_id	6|uuid|uuid|NO|
@@ -2159,9 +2169,13 @@ CONSTRAINT	product_line_users.product_line_users_user_id_fkey	f|FOREIGN KEY (use
 CONSTRAINT	product_line_users.product_line_users_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	product_line_users.uk_product_line_users_line_user_role	u|UNIQUE (line_id, user_id, role_type)
 CONSTRAINT	product_lines.chk_product_line_order_positive	c|CHECK ("order" >= 0)
+CONSTRAINT	product_lines.chk_product_lines_default_form_mode	c|CHECK (default_form_mode::text = ANY (ARRAY['inherit'::character varying, 'none'::character varying, 'form'::character varying]::text[]))
+CONSTRAINT	product_lines.chk_product_lines_default_form_pair	c|CHECK (default_form_mode::text = 'form'::text AND default_form_id IS NOT NULL OR (default_form_mode::text = ANY (ARRAY['inherit'::character varying, 'none'::character varying]::text[])) AND default_form_id IS NULL)
+CONSTRAINT	product_lines.fk_product_lines_default_form_id	f|FOREIGN KEY (default_form_id) REFERENCES app.work_item_forms(id) ON DELETE RESTRICT
 CONSTRAINT	product_lines.product_lines_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	product_lines.product_lines_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE SET DEFAULT
 CONSTRAINT	product_lines.product_lines_created_by_not_null	n|NOT NULL created_by
+CONSTRAINT	product_lines.product_lines_default_form_mode_not_null	n|NOT NULL default_form_mode
 CONSTRAINT	product_lines.product_lines_line_code_key	u|UNIQUE (line_code)
 CONSTRAINT	product_lines.product_lines_line_id_not_null	n|NOT NULL line_id
 CONSTRAINT	product_lines.product_lines_order_not_null	n|NOT NULL "order"
@@ -2221,6 +2235,12 @@ CONSTRAINT	product_users.product_users_role_type_not_null	n|NOT NULL role_type
 CONSTRAINT	product_users.product_users_user_id_fkey	f|FOREIGN KEY (user_id) REFERENCES app.users(user_id) ON DELETE CASCADE
 CONSTRAINT	product_users.product_users_user_id_not_null	n|NOT NULL user_id
 CONSTRAINT	product_users.uk_product_users_product_user_role	u|UNIQUE (product_id, user_id, role_type)
+CONSTRAINT	products.chk_products_answers_empty_without_form	c|CHECK (form_version_id IS NOT NULL OR answers = '{}'::jsonb)
+CONSTRAINT	products.chk_products_answers_object	c|CHECK (jsonb_typeof(answers) = 'object'::text)
+CONSTRAINT	products.chk_products_form_pair	c|CHECK (form_id IS NULL AND form_version_id IS NULL OR form_id IS NOT NULL AND form_version_id IS NOT NULL)
+CONSTRAINT	products.fk_products_form_id	f|FOREIGN KEY (form_id) REFERENCES app.work_item_forms(id) ON DELETE RESTRICT
+CONSTRAINT	products.fk_products_form_version_id	f|FOREIGN KEY (form_id, form_version_id) REFERENCES app.work_item_form_versions(form_id, id) ON DELETE RESTRICT
+CONSTRAINT	products.products_answers_not_null	n|NOT NULL answers
 CONSTRAINT	products.products_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	products.products_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE SET DEFAULT
 CONSTRAINT	products.products_created_by_not_null	n|NOT NULL created_by
@@ -2462,6 +2482,10 @@ CONSTRAINT	webhook_log.webhook_log_idempotency_key_not_null	n|NOT NULL idempoten
 CONSTRAINT	webhook_log.webhook_log_pkey	p|PRIMARY KEY (id)
 CONSTRAINT	webhook_log.webhook_log_status_not_null	n|NOT NULL status
 CONSTRAINT	webhook_log.webhook_log_target_url_not_null	n|NOT NULL target_url
+CONSTRAINT	work_data_purge.chk_work_data_purge_singleton	c|CHECK (singleton)
+CONSTRAINT	work_data_purge.work_data_purge_actor_user_id_fkey	f|FOREIGN KEY (actor_user_id) REFERENCES app.users(user_id) ON DELETE SET NULL
+CONSTRAINT	work_data_purge.work_data_purge_pkey	p|PRIMARY KEY (singleton)
+CONSTRAINT	work_data_purge.work_data_purge_singleton_not_null	n|NOT NULL singleton
 CONSTRAINT	work_item_form_catalog_translations.chk_wif_catalog_tr_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
 CONSTRAINT	work_item_form_catalog_translations.uq_wif_catalog_tr_one_per_lang	u|UNIQUE (form_id, language_code)
 CONSTRAINT	work_item_form_catalog_translations.work_item_form_catalog_translations_created_at_not_null	n|NOT NULL created_at
@@ -2487,6 +2511,7 @@ CONSTRAINT	work_item_form_version_dictionaries.work_item_form_version_dictionari
 CONSTRAINT	work_item_form_versions.chk_wit_versions_definition_object	c|CHECK (jsonb_typeof(definition) = 'object'::text)
 CONSTRAINT	work_item_form_versions.chk_wit_versions_number_positive	c|CHECK (version_number >= 1)
 CONSTRAINT	work_item_form_versions.chk_wit_versions_publish_stamp	c|CHECK (status = 'draft'::app.work_item_form_version_status AND published_at IS NULL OR status <> 'draft'::app.work_item_form_version_status AND published_at IS NOT NULL)
+CONSTRAINT	work_item_form_versions.uq_work_item_form_versions_form_id_id	u|UNIQUE (form_id, id)
 CONSTRAINT	work_item_form_versions.uq_work_item_form_versions_number	u|UNIQUE (form_id, version_number)
 CONSTRAINT	work_item_form_versions.work_item_form_versions_created_at_not_null	n|NOT NULL created_at
 CONSTRAINT	work_item_form_versions.work_item_form_versions_created_by_fkey	f|FOREIGN KEY (created_by) REFERENCES app.users(user_id) ON DELETE RESTRICT
@@ -2506,6 +2531,8 @@ CONSTRAINT	work_item_forms.chk_work_item_forms_catalog_service_kind	c|CHECK (ser
 CONSTRAINT	work_item_forms.chk_work_item_forms_kind_format	c|CHECK (work_item_kind::text ~ '^[a-z][a-z0-9_]{0,63}$'::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_name_not_blank	c|CHECK (btrim(name::text) <> ''::text)
 CONSTRAINT	work_item_forms.chk_work_item_forms_region_kind	c|CHECK (work_item_kind::text = 'organization'::text AND region_id IS NOT NULL OR work_item_kind::text <> 'organization'::text AND region_id IS NULL)
+CONSTRAINT	work_item_forms.chk_work_item_forms_scope	c|CHECK (form_scope::text = ANY (ARRAY['global'::character varying, 'product_line'::character varying, 'product'::character varying]::text[]))
+CONSTRAINT	work_item_forms.chk_work_item_forms_scope_kind	c|CHECK (form_scope::text = 'global'::text OR work_item_kind::text = 'product'::text)
 CONSTRAINT	work_item_forms.fk_work_item_forms_region_id	f|FOREIGN KEY (region_id) REFERENCES app.reference_dictionary_items(item_id) ON DELETE RESTRICT
 CONSTRAINT	work_item_forms.work_item_forms_catalog_order_not_null	n|NOT NULL catalog_order
 CONSTRAINT	work_item_forms.work_item_forms_created_at_not_null	n|NOT NULL created_at
@@ -2513,6 +2540,7 @@ CONSTRAINT	work_item_forms.work_item_forms_created_by_fkey	f|FOREIGN KEY (create
 CONSTRAINT	work_item_forms.work_item_forms_created_by_not_null	n|NOT NULL created_by
 CONSTRAINT	work_item_forms.work_item_forms_current_version_id_fkey	f|FOREIGN KEY (current_version_id) REFERENCES app.work_item_form_versions(id) ON DELETE SET NULL
 CONSTRAINT	work_item_forms.work_item_forms_form_id_not_null	n|NOT NULL form_id
+CONSTRAINT	work_item_forms.work_item_forms_form_scope_not_null	n|NOT NULL form_scope
 CONSTRAINT	work_item_forms.work_item_forms_id_not_null	n|NOT NULL id
 CONSTRAINT	work_item_forms.work_item_forms_name_not_null	n|NOT NULL name
 CONSTRAINT	work_item_forms.work_item_forms_owner_user_id_fkey	f|FOREIGN KEY (owner_user_id) REFERENCES app.users(user_id) ON DELETE RESTRICT
@@ -2943,6 +2971,7 @@ INDEX	product_line_users.idx_product_line_users_role	CREATE INDEX idx_product_li
 INDEX	product_line_users.idx_product_line_users_user	CREATE INDEX idx_product_line_users_user ON app.product_line_users USING btree (user_id)
 INDEX	product_line_users.product_line_users_pkey	CREATE UNIQUE INDEX product_line_users_pkey ON app.product_line_users USING btree (id)
 INDEX	product_line_users.uk_product_line_users_line_user_role	CREATE UNIQUE INDEX uk_product_line_users_line_user_role ON app.product_line_users USING btree (line_id, user_id, role_type)
+INDEX	product_lines.idx_product_lines_default_form_id	CREATE INDEX idx_product_lines_default_form_id ON app.product_lines USING btree (default_form_id) WHERE (default_form_id IS NOT NULL)
 INDEX	product_lines.idx_product_lines_order	CREATE INDEX idx_product_lines_order ON app.product_lines USING btree ("order")
 INDEX	product_lines.idx_product_lines_status	CREATE INDEX idx_product_lines_status ON app.product_lines USING btree (status_code)
 INDEX	product_lines.product_lines_line_code_key	CREATE UNIQUE INDEX product_lines_line_code_key ON app.product_lines USING btree (line_code)
@@ -2969,6 +2998,8 @@ INDEX	product_users.uk_product_users_product_user_role	CREATE UNIQUE INDEX uk_pr
 INDEX	products.idx_products_code	CREATE INDEX idx_products_code ON app.products USING btree (product_code)
 INDEX	products.idx_products_code_lower_pattern	CREATE INDEX idx_products_code_lower_pattern ON app.products USING btree (lower((product_code)::text) varchar_pattern_ops)
 INDEX	products.idx_products_created_at	CREATE INDEX idx_products_created_at ON app.products USING btree (created_at)
+INDEX	products.idx_products_form_id	CREATE INDEX idx_products_form_id ON app.products USING btree (form_id) WHERE (form_id IS NOT NULL)
+INDEX	products.idx_products_form_version_id	CREATE INDEX idx_products_form_version_id ON app.products USING btree (form_version_id) WHERE (form_version_id IS NOT NULL)
 INDEX	products.idx_products_status	CREATE INDEX idx_products_status ON app.products USING btree (status_code)
 INDEX	products.idx_products_translation_key	CREATE INDEX idx_products_translation_key ON app.products USING btree (translation_key)
 INDEX	products.products_pkey	CREATE UNIQUE INDEX products_pkey ON app.products USING btree (product_id)
@@ -3054,6 +3085,7 @@ INDEX	users_standard_profiles.users_standard_profiles_pkey	CREATE UNIQUE INDEX u
 INDEX	webhook_log.idx_webhook_log_created_at	CREATE INDEX idx_webhook_log_created_at ON app.webhook_log USING btree (created_at)
 INDEX	webhook_log.uq_webhook_log_idempotency	CREATE UNIQUE INDEX uq_webhook_log_idempotency ON app.webhook_log USING btree (idempotency_key)
 INDEX	webhook_log.webhook_log_pkey	CREATE UNIQUE INDEX webhook_log_pkey ON app.webhook_log USING btree (id)
+INDEX	work_data_purge.work_data_purge_pkey	CREATE UNIQUE INDEX work_data_purge_pkey ON app.work_data_purge USING btree (singleton)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_form	CREATE INDEX idx_work_item_form_catalog_tr_form ON app.work_item_form_catalog_translations USING btree (form_id)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_lang	CREATE INDEX idx_work_item_form_catalog_tr_lang ON app.work_item_form_catalog_translations USING btree (language_code)
 INDEX	work_item_form_catalog_translations.idx_work_item_form_catalog_tr_title_trgm	CREATE INDEX idx_work_item_form_catalog_tr_title_trgm ON app.work_item_form_catalog_translations USING gin (lower((title)::text) gin_trgm_ops)
@@ -3063,6 +3095,7 @@ INDEX	work_item_form_version_dictionaries.idx_wif_version_dictionaries_dict_id	C
 INDEX	work_item_form_version_dictionaries.work_item_form_version_dictionaries_pkey	CREATE UNIQUE INDEX work_item_form_version_dictionaries_pkey ON app.work_item_form_version_dictionaries USING btree (form_version_id, field_key)
 INDEX	work_item_form_versions.idx_wif_versions_form_number	CREATE INDEX idx_wif_versions_form_number ON app.work_item_form_versions USING btree (form_id, version_number DESC)
 INDEX	work_item_form_versions.uq_wit_versions_single_draft	CREATE UNIQUE INDEX uq_wit_versions_single_draft ON app.work_item_form_versions USING btree (form_id) WHERE (status = 'draft'::app.work_item_form_version_status)
+INDEX	work_item_form_versions.uq_work_item_form_versions_form_id_id	CREATE UNIQUE INDEX uq_work_item_form_versions_form_id_id ON app.work_item_form_versions USING btree (form_id, id)
 INDEX	work_item_form_versions.uq_work_item_form_versions_number	CREATE UNIQUE INDEX uq_work_item_form_versions_number ON app.work_item_form_versions USING btree (form_id, version_number)
 INDEX	work_item_form_versions.work_item_form_versions_pkey	CREATE UNIQUE INDEX work_item_form_versions_pkey ON app.work_item_form_versions USING btree (id)
 INDEX	work_item_forms.idx_work_item_forms_kind	CREATE INDEX idx_work_item_forms_kind ON app.work_item_forms USING btree (work_item_kind)
@@ -3071,6 +3104,7 @@ INDEX	work_item_forms.idx_work_item_forms_service_order	CREATE INDEX idx_work_it
 INDEX	work_item_forms.uq_work_item_forms_id_lower	CREATE UNIQUE INDEX uq_work_item_forms_id_lower ON app.work_item_forms USING btree (lower((form_id)::text))
 INDEX	work_item_forms.uq_work_item_forms_region_id	CREATE UNIQUE INDEX uq_work_item_forms_region_id ON app.work_item_forms USING btree (region_id) WHERE (region_id IS NOT NULL)
 INDEX	work_item_forms.uq_work_item_forms_single_bot	CREATE UNIQUE INDEX uq_work_item_forms_single_bot ON app.work_item_forms USING btree (work_item_kind) WHERE ((work_item_kind)::text = 'bot'::text)
+INDEX	work_item_forms.uq_work_item_forms_single_global_product	CREATE UNIQUE INDEX uq_work_item_forms_single_global_product ON app.work_item_forms USING btree (work_item_kind) WHERE (((work_item_kind)::text = 'product'::text) AND ((form_scope)::text = 'global'::text))
 INDEX	work_item_forms.uq_work_item_forms_single_user	CREATE UNIQUE INDEX uq_work_item_forms_single_user ON app.work_item_forms USING btree (work_item_kind) WHERE ((work_item_kind)::text = 'user'::text)
 INDEX	work_item_forms.work_item_forms_pkey	CREATE UNIQUE INDEX work_item_forms_pkey ON app.work_item_forms USING btree (id)
 INDEX	work_item_history_events.idx_work_item_history_chain	CREATE INDEX idx_work_item_history_chain ON app.work_item_history_events USING btree (chain_id, occurred_at DESC)
@@ -3080,15 +3114,43 @@ INDEX	work_item_history_events.idx_work_item_history_parent	CREATE INDEX idx_wor
 INDEX	work_item_history_events.work_item_history_events_pkey	CREATE UNIQUE INDEX work_item_history_events_pkey ON app.work_item_history_events USING btree (id)
 INDEX	worker_jobs.idx_worker_jobs_pending_scheduled	CREATE INDEX idx_worker_jobs_pending_scheduled ON app.worker_jobs USING btree (scheduled_at) WHERE (status = 'pending'::app.worker_job_status)
 INDEX	worker_jobs.worker_jobs_pkey	CREATE UNIQUE INDEX worker_jobs_pkey ON app.worker_jobs USING btree (id)
-PERMISSION_KEY	adminCatalog:module:access	1
-PERMISSION_KEY	adminCatalog:sections:create:all	1
-PERMISSION_KEY	adminCatalog:sections:delete:all	1
-PERMISSION_KEY	adminCatalog:sections:manage_acl:all	1
-PERMISSION_KEY	adminCatalog:sections:read:all	1
-PERMISSION_KEY	adminCatalog:sections:update:all	1
-PERMISSION_KEY	adminCatalog:settings:access	1
-PERMISSION_KEY	adminCatalog:settings:read:all	1
-PERMISSION_KEY	adminCatalog:settings:update:all	1
+PERMISSION_KEY	adminApp:catalog_sections:create:all	1
+PERMISSION_KEY	adminApp:catalog_sections:delete:all	1
+PERMISSION_KEY	adminApp:catalog_sections:manage_acl:all	1
+PERMISSION_KEY	adminApp:catalog_sections:read:all	1
+PERMISSION_KEY	adminApp:catalog_sections:update:all	1
+PERMISSION_KEY	adminApp:forms:create:all	1
+PERMISSION_KEY	adminApp:forms:delete:all	1
+PERMISSION_KEY	adminApp:forms:read:all	1
+PERMISSION_KEY	adminApp:forms:update:all	1
+PERMISSION_KEY	adminApp:module:access	1
+PERMISSION_KEY	adminApp:products:change_owner:all	1
+PERMISSION_KEY	adminApp:products:change_owner:own	1
+PERMISSION_KEY	adminApp:products:create:all	1
+PERMISSION_KEY	adminApp:products:delete:all	1
+PERMISSION_KEY	adminApp:products:import:all	1
+PERMISSION_KEY	adminApp:products:manage_form:all	1
+PERMISSION_KEY	adminApp:products:manage_form:own	1
+PERMISSION_KEY	adminApp:products:read:all	1
+PERMISSION_KEY	adminApp:products:read:own	1
+PERMISSION_KEY	adminApp:products:update:all	1
+PERMISSION_KEY	adminApp:products:update:own	1
+PERMISSION_KEY	adminApp:services:create:all	1
+PERMISSION_KEY	adminApp:services:delete:all	1
+PERMISSION_KEY	adminApp:services:read:all	1
+PERMISSION_KEY	adminApp:services:update:all	1
+PERMISSION_KEY	adminApp:settings:catalog:access	1
+PERMISSION_KEY	adminApp:settings:catalog:read:all	1
+PERMISSION_KEY	adminApp:settings:catalog:update:all	1
+PERMISSION_KEY	adminApp:settings:forms:access	1
+PERMISSION_KEY	adminApp:settings:forms:read:all	1
+PERMISSION_KEY	adminApp:settings:forms:update:all	1
+PERMISSION_KEY	adminApp:settings:products:access	1
+PERMISSION_KEY	adminApp:settings:products:read:all	1
+PERMISSION_KEY	adminApp:settings:products:update:all	1
+PERMISSION_KEY	adminApp:settings:services:access	1
+PERMISSION_KEY	adminApp:settings:services:read:all	1
+PERMISSION_KEY	adminApp:settings:services:update:all	1
 PERMISSION_KEY	adminOrg:apikeys:create:all	1
 PERMISSION_KEY	adminOrg:apikeys:manage_privileged:all	1
 PERMISSION_KEY	adminOrg:apikeys:read:all	1
@@ -3129,40 +3191,6 @@ PERMISSION_KEY	adminOrg:users:read:all	1
 PERMISSION_KEY	adminOrg:users:reset_password:all	1
 PERMISSION_KEY	adminOrg:users:transfer_root:all	1
 PERMISSION_KEY	adminOrg:users:update:all	1
-PERMISSION_KEY	adminProducts:items:change_owner:all	1
-PERMISSION_KEY	adminProducts:items:change_owner:own	1
-PERMISSION_KEY	adminProducts:items:create:all	1
-PERMISSION_KEY	adminProducts:items:delete:all	1
-PERMISSION_KEY	adminProducts:items:delete:own	1
-PERMISSION_KEY	adminProducts:items:import:all	1
-PERMISSION_KEY	adminProducts:items:read:all	1
-PERMISSION_KEY	adminProducts:items:read:own	1
-PERMISSION_KEY	adminProducts:items:update:all	1
-PERMISSION_KEY	adminProducts:items:update:own	1
-PERMISSION_KEY	adminProducts:module:access	1
-PERMISSION_KEY	adminProducts:settings:access	1
-PERMISSION_KEY	adminProducts:settings:read:all	1
-PERMISSION_KEY	adminProducts:settings:update:all	1
-PERMISSION_KEY	adminReference:dictionaries:change_owner:all	1
-PERMISSION_KEY	adminReference:dictionaries:create:all	1
-PERMISSION_KEY	adminReference:dictionaries:delete:all	1
-PERMISSION_KEY	adminReference:dictionaries:manage_acl:all	1
-PERMISSION_KEY	adminReference:dictionaries:read:all	1
-PERMISSION_KEY	adminReference:dictionaries:read:own	1
-PERMISSION_KEY	adminReference:dictionaries:update:all	1
-PERMISSION_KEY	adminReference:dictionaries:update:own	1
-PERMISSION_KEY	adminReference:module:access	1
-PERMISSION_KEY	adminReference:read:all	1
-PERMISSION_KEY	adminReference:settings:access	1
-PERMISSION_KEY	adminReference:update:all	1
-PERMISSION_KEY	adminServices:items:create:all	1
-PERMISSION_KEY	adminServices:items:delete:all	1
-PERMISSION_KEY	adminServices:items:read:all	1
-PERMISSION_KEY	adminServices:items:update:all	1
-PERMISSION_KEY	adminServices:module:access	1
-PERMISSION_KEY	adminServices:settings:access	1
-PERMISSION_KEY	adminServices:settings:read:all	1
-PERMISSION_KEY	adminServices:settings:update:all	1
 PERMISSION_KEY	comms:channels:announcements:create	1
 PERMISSION_KEY	comms:channels:change_owner:all	1
 PERMISSION_KEY	comms:channels:create	1
@@ -3185,26 +3213,35 @@ PERMISSION_KEY	kb:trees:delete:all	1
 PERMISSION_KEY	kb:trees:manage_acl:all	1
 PERMISSION_KEY	kb:trees:read:all	1
 PERMISSION_KEY	kb:trees:update:all	1
-PERMISSION_KEY	referencePricing:items:create:all	1
-PERMISSION_KEY	referencePricing:items:delete:all	1
-PERMISSION_KEY	referencePricing:items:import:all	1
-PERMISSION_KEY	referencePricing:items:read:all	1
-PERMISSION_KEY	referencePricing:items:update:all	1
-PERMISSION_KEY	referencePricing:module:access	1
-PERMISSION_KEY	referencePricing:pricelists:create:all	1
-PERMISSION_KEY	referencePricing:pricelists:delete:all	1
-PERMISSION_KEY	referencePricing:pricelists:read:all	1
-PERMISSION_KEY	referencePricing:pricelists:update:all	1
-PERMISSION_KEY	referencePricing:settings:access	1
-PERMISSION_KEY	referencePricing:settings:read:all	1
-PERMISSION_KEY	referencePricing:settings:update:all	1
-PERMISSION_KEY	referencePricing:taxes:read:all	1
-PERMISSION_KEY	referencePricing:taxes:update:all	1
+PERMISSION_KEY	reference:currencies:read:all	1
+PERMISSION_KEY	reference:currencies:update:all	1
+PERMISSION_KEY	reference:dictionaries:change_owner:all	1
+PERMISSION_KEY	reference:dictionaries:create:all	1
+PERMISSION_KEY	reference:dictionaries:delete:all	1
+PERMISSION_KEY	reference:dictionaries:manage_acl:all	1
+PERMISSION_KEY	reference:dictionaries:read:all	1
+PERMISSION_KEY	reference:dictionaries:read:own	1
+PERMISSION_KEY	reference:dictionaries:update:all	1
+PERMISSION_KEY	reference:dictionaries:update:own	1
+PERMISSION_KEY	reference:module:access	1
+PERMISSION_KEY	reference:pricelist_items:create:all	1
+PERMISSION_KEY	reference:pricelist_items:delete:all	1
+PERMISSION_KEY	reference:pricelist_items:import:all	1
+PERMISSION_KEY	reference:pricelist_items:read:all	1
+PERMISSION_KEY	reference:pricelist_items:update:all	1
+PERMISSION_KEY	reference:pricelists:create:all	1
+PERMISSION_KEY	reference:pricelists:delete:all	1
+PERMISSION_KEY	reference:pricelists:read:all	1
+PERMISSION_KEY	reference:pricelists:update:all	1
+PERMISSION_KEY	reference:settings:access	1
+PERMISSION_KEY	reference:tax:read:all	1
+PERMISSION_KEY	reference:tax:update:all	1
 PERMISSION_KEY	settings:read:common	1
 PERMISSION_KEY	system:settings:access	1
 PERMISSION_KEY	system:settings:read:all	1
 PERMISSION_KEY	system:settings:update:all	1
 PERMISSION_KEY	system:updates:access	1
+PERMISSION_KEY	system:work_data:purge	1
 PERMISSION_KEY	work:acceptances:attachments:read	1
 PERMISSION_KEY	work:acceptances:attachments:update:all	1
 PERMISSION_KEY	work:acceptances:attachments:update:own	1
@@ -3271,9 +3308,17 @@ PERMISSION_KEY	work:requests:work_notes:update:own	1
 PERMISSION_KEY	work:settings:access	1
 PERMISSION_KEY	work:settings:read:all	1
 PERMISSION_KEY	work:settings:update:all	1
-ROLE_GROUP	role.adminCatalog.admin	1
-ROLE_GROUP	role.adminCatalog.auditor	1
-ROLE_GROUP	role.adminCatalog.editor	1
+ROLE_GROUP	role.adminApp.catalogAdmin	1
+ROLE_GROUP	role.adminApp.catalogAuditor	1
+ROLE_GROUP	role.adminApp.catalogEditor	1
+ROLE_GROUP	role.adminApp.formsAdmin	1
+ROLE_GROUP	role.adminApp.formsAuditor	1
+ROLE_GROUP	role.adminApp.productsAdmin	1
+ROLE_GROUP	role.adminApp.productsAuditor	1
+ROLE_GROUP	role.adminApp.productsEditor	1
+ROLE_GROUP	role.adminApp.productsSpecialist	1
+ROLE_GROUP	role.adminApp.servicesAdmin	1
+ROLE_GROUP	role.adminApp.servicesAuditor	1
 ROLE_GROUP	role.adminOrg.admin	1
 ROLE_GROUP	role.adminOrg.apiKeyOperator	1
 ROLE_GROUP	role.adminOrg.auditor	1
@@ -3281,25 +3326,20 @@ ROLE_GROUP	role.adminOrg.groupOperator	1
 ROLE_GROUP	role.adminOrg.organizationOperator	1
 ROLE_GROUP	role.adminOrg.userAdmin	1
 ROLE_GROUP	role.adminOrg.userHelpdesk	1
-ROLE_GROUP	role.adminProducts.admin	1
-ROLE_GROUP	role.adminProducts.auditor	1
-ROLE_GROUP	role.adminProducts.editor	1
-ROLE_GROUP	role.adminProducts.specialist	1
-ROLE_GROUP	role.adminReference.admin	1
-ROLE_GROUP	role.adminReference.auditor	1
-ROLE_GROUP	role.adminReference.editor	1
-ROLE_GROUP	role.adminServices.admin	1
-ROLE_GROUP	role.adminServices.auditor	1
 ROLE_GROUP	role.comms.admin	1
 ROLE_GROUP	role.comms.auditor	1
 ROLE_GROUP	role.comms.globalModerator	1
 ROLE_GROUP	role.comms.moderator	1
 ROLE_GROUP	role.kb.admin	1
 ROLE_GROUP	role.kb.auditor	1
-ROLE_GROUP	role.referencePricing.admin	1
-ROLE_GROUP	role.referencePricing.analyst	1
-ROLE_GROUP	role.referencePricing.auditor	1
-ROLE_GROUP	role.referencePricing.editor	1
+ROLE_GROUP	role.reference.currenciesAdmin	1
+ROLE_GROUP	role.reference.currenciesAuditor	1
+ROLE_GROUP	role.reference.dictionariesAdmin	1
+ROLE_GROUP	role.reference.dictionariesAuditor	1
+ROLE_GROUP	role.reference.pricingAdmin	1
+ROLE_GROUP	role.reference.pricingAuditor	1
+ROLE_GROUP	role.reference.taxAdmin	1
+ROLE_GROUP	role.reference.taxAuditor	1
 ROLE_GROUP	role.users.registered	1
 ROLE_GROUP	role.work.admin	1
 ROLE_GROUP	role.work.auditor	1
@@ -3583,6 +3623,7 @@ TABLE	users	r
 TABLE	users_bot_profiles	r
 TABLE	users_standard_profiles	r
 TABLE	webhook_log	r
+TABLE	work_data_purge	r
 TABLE	work_item_form_catalog_translations	r
 TABLE	work_item_form_version_dictionaries	r
 TABLE	work_item_form_versions	r

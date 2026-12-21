@@ -1,10 +1,16 @@
 # evi Agent Skills
 
 <!--
-version: 0.29.16
+version: 0.29.18
 Short description: Index of vendor-neutral agent skills.
 File: README.md
-Last release: 0.29.16
+Last release: 0.29.18
+
+Changes in v0.29.18:
+- Skill table lists 33 skills. The eight role-reference-* skills are new at 0.29.18. role-admin-app-products-auditor is at 0.29.18 after the regions permission comment in its api-contract.
+- Reference role composition uses B1 zero-duplication: auditor skills own reads, admin skills own writes, and consumer dictionary options and items stay in role-basic. catalogBundle applies to Tax, Currencies, and Price Lists, and does not apply to Dictionaries.
+- Reference endpoint index maps the 25 administrative and owner routes, including reference_dictionary Visibility ACL, each to one owning skill.
+- Roadmap keeps unregistered bots and adminCatalog. Smoke checklist adds tax, currencies, pricelists, and dictionaries reads plus safe dry and destructive checks. Directory layout lists the eight new skills.
 
 Changes in v0.29.16:
 - Skill table lists 25 skills. The four products skills and two services skills are renamed to role-admin-app-*. role-admin-app-forms-auditor and role-admin-app-forms-admin are new.
@@ -177,7 +183,7 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | [role-kb-reader](role-kb-reader/SKILL.md) | 0.29.14 | KB read/search, personal shelf (`canExport`), trees scope shelf or accessible, favorites, related-article lookup, `content_version`, rich content (entityLink, externalLink, mermaid). Knowledge Base history moved to `role-basic` `history-list.sh` |
 | [role-kb-author](role-kb-author/SKILL.md) | 0.29.14 | Author-level KB write: nodes, articles, `content_version` on responses, inline article links, related reconcile (including after admin import), link preview |
 | [role-kb-admin](role-kb-admin/SKILL.md) | 0.29.12 | Admin-only KB governance: tree lifecycle, .kbz export/import, owner changes, KB tree ACL management, protected system-tree delete behavior |
-| [role-admin-app-products-auditor](role-admin-app-products-auditor/SKILL.md) | 0.29.16 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminApp.Products settings read |
+| [role-admin-app-products-auditor](role-admin-app-products-auditor/SKILL.md) | 0.29.18 | Auditor: read products/lines (status + placement fields), catalog-section-options, AdminApp.Products settings read |
 | [role-admin-app-products-editor](role-admin-app-products-editor/SKILL.md) | 0.29.16 | Editor: read-all + create:all + update/import + manage_form:all + placement/status/bulk helpers. Create scripts stay in the specialist skill |
 | [role-admin-app-products-specialist](role-admin-app-products-specialist/SKILL.md) | 0.29.16 | Specialist: read-own + create/update/assign-owner-own + manage_form:own + placement/status/bulk helpers |
 | [role-admin-app-products-admin](role-admin-app-products-admin/SKILL.md) | 0.29.16 | Admin: full adminApp products scope (`:all` only), placement/status/bulk, clear-all, settings |
@@ -195,14 +201,24 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | [role-admin-org-organizations](role-admin-org-organizations/SKILL.md) | 0.29.7 | Organizations: list, regional forms, create, update, delete, staff, hierarchy head, and organization history. For `role.adminOrg.organizationOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
 | [role-admin-org-api-keys](role-admin-org-api-keys/SKILL.md) | 0.29.7 | Bot API keys: cross-bot list, per-bot list, issue, rotate, revoke, and delete. For `role.adminOrg.apiKeyOperator`, `role.adminOrg.auditor` (list only), and `role.adminOrg.admin` |
 | [role-admin-org-admin](role-admin-org-admin/SKILL.md) | 0.29.16 | Staff hierarchy root transfer and `AdminOrgMgmt` settings for `role.adminOrg.admin` |
+| [role-reference-tax-auditor](role-reference-tax-auditor/SKILL.md) | 0.29.18 | Read-only tax: `GET /api/reference/tax-regions/fetchall` for `role.reference.taxAuditor`. Catalog bundle required |
+| [role-reference-tax-admin](role-reference-tax-admin/SKILL.md) | 0.29.18 | Tax writes: `POST /api/reference/tax-regions/update` full-set replace and the preserve-and-upsert helper. Compose with `role-reference-tax-auditor` |
+| [role-reference-currencies-auditor](role-reference-currencies-auditor/SKILL.md) | 0.29.18 | Read-only currencies: `GET /api/reference/currencies/fetchall`. Pricing bots may install it because that route also accepts `reference:pricelists:read` |
+| [role-reference-currencies-admin](role-reference-currencies-admin/SKILL.md) | 0.29.18 | Currency batch delta: `POST /api/reference/currencies/update`. Compose with `role-reference-currencies-auditor`. A non-empty `deleted` list requires `--confirm` |
+| [role-reference-pricing-auditor](role-reference-pricing-auditor/SKILL.md) | 0.29.18 | Read-only price lists, one price list with items, and item types. Catalog bundle required |
+| [role-reference-pricing-admin](role-reference-pricing-admin/SKILL.md) | 0.29.18 | Price-list and item create, update, delete, and import. Compose with `role-reference-pricing-auditor`. Deletes require `--confirm` |
+| [role-reference-dictionaries-auditor](role-reference-dictionaries-auditor/SKILL.md) | 0.29.18 | Management reads: dictionary list, editor payload, form usage, entity sources, and source-item search. Consumer options and items stay in `role-basic` |
+| [role-reference-dictionaries-admin](role-reference-dictionaries-admin/SKILL.md) | 0.29.18 | Dictionary create, editor save, owner change, delete, static-item upsert, and `reference_dictionary` Visibility ACL |
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. The catalog is 25 skills. Eleven are at `0.29.16`:
-the four `role-admin-app-products-*` skills, both `role-admin-app-services-*`
-skills, both `role-admin-app-forms-*` skills, `role-catalog`,
-`role-work-admin`, and `role-admin-org-admin`. Six stay at `0.29.14`:
-`role-basic`, `role-chats`, `role-chats-admin`,
+ship with an evi release. The catalog is 33 skills. Nine are at `0.29.18`:
+the eight `role-reference-*` skills and `role-admin-app-products-auditor`.
+Ten stay at `0.29.16`: `role-admin-app-products-editor`,
+`role-admin-app-products-specialist`, `role-admin-app-products-admin`,
+both `role-admin-app-services-*` skills, both `role-admin-app-forms-*`
+skills, `role-catalog`, `role-work-admin`, and `role-admin-org-admin`.
+Six stay at `0.29.14`: `role-basic`, `role-chats`, `role-chats-admin`,
 `role-kb-reader`, `role-kb-author`, and `role-work-service-requests`.
 Three are at `0.29.12`: `role-kb-admin`, `role-admin-org-users`, and
 `role-admin-org-groups`. Three Work queue skills are at `0.29.8`:
@@ -524,6 +540,56 @@ One row per route. The skill column is the directory that wraps it. The 50 organ
 | `POST /api/admin/org/bot/:id/notifications/send-test` | `role-basic` (`notifications-bot-test.sh`) |
 | `GET /api/admin/org/bot/:id/notifications/test-status` | `role-basic` (`notifications-bot-test.sh --status`) |
 
+### Reference role composition
+
+Install the skills a persona needs. One route has one owning skill. Auditor skills own reads. Admin skills own writes and do not duplicate the companion GET scripts. `role-basic` obtains the JWT. Region item UUIDs come from `role-basic` `scripts/reference-dictionary-items.sh` on dictionary `00000000-0000-0000-0000-000000000074`. Consumer lookups `GET /api/reference/dictionaries/options` and `GET /api/reference/dictionaries/:id/items` stay in `role-basic`.
+
+`catalogBundle` applies to Tax, Currencies, and Price Lists: Products or Services must be enabled, otherwise those routes return HTTP 403 `CAT-ERR-403-MODULE-DISABLED`. `catalogBundle` does not apply to Dictionaries.
+
+- **`role.reference.taxAuditor`**: `role-basic` + `role-reference-tax-auditor`
+- **`role.reference.taxAdmin`**: `role-basic` + `role-reference-tax-auditor` + `role-reference-tax-admin`
+- **`role.reference.currenciesAuditor`**: `role-basic` + `role-reference-currencies-auditor`
+- **`role.reference.currenciesAdmin`**: `role-basic` + `role-reference-currencies-auditor` + `role-reference-currencies-admin`
+- **`role.reference.pricingAuditor`**: `role-basic` + `role-reference-pricing-auditor`, plus optionally `role-reference-currencies-auditor` since `GET /api/reference/currencies/fetchall` accepts `reference:pricelists:read`
+- **`role.reference.pricingAdmin`**: `role-basic` + `role-reference-pricing-auditor` + `role-reference-pricing-admin`, plus optionally `role-reference-currencies-auditor`
+- **`role.reference.dictionariesAuditor`**: `role-basic` + `role-reference-dictionaries-auditor`
+- **`role.reference.dictionariesAdmin`**: `role-basic` + `role-reference-dictionaries-auditor` + `role-reference-dictionaries-admin`
+- **Dictionary owner** (`:own` dynamic permissions via `AppendOwnedDictionaryPermissions`): `role-basic` + `role-reference-dictionaries-auditor` + `role-reference-dictionaries-admin`. Reads and updates owned dictionaries and manages their Visibility ACL. Create, delete, and change-owner return 403 `AZN-ERR-403`.
+
+### Reference endpoint index
+
+One row per route. The skill column is the directory that wraps it. The 25 administrative and owner routes are the eight `role-reference-*` skills plus `reference_dictionary` Visibility ACL. `GET /api/reference/dictionaries/options` and `GET /api/reference/dictionaries/:id/items` stay in `role-basic`.
+
+| Endpoint | Skill |
+| --- | --- |
+| `GET /api/reference/tax-regions/fetchall` | `role-reference-tax-auditor` |
+| `POST /api/reference/tax-regions/update` | `role-reference-tax-admin` |
+| `GET /api/reference/currencies/fetchall` | `role-reference-currencies-auditor` |
+| `POST /api/reference/currencies/update` | `role-reference-currencies-admin` |
+| `GET /api/reference/pricing/pricelists/fetchall` | `role-reference-pricing-auditor` |
+| `GET /api/reference/pricing/pricelists/fetch` | `role-reference-pricing-auditor` |
+| `GET /api/reference/pricing/item-types` | `role-reference-pricing-auditor` |
+| `POST /api/reference/pricing/pricelists/create` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/update` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/delete` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/:priceListId/createItem` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/:priceListId/updateItems` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/:priceListId/deleteItems` | `role-reference-pricing-admin` |
+| `POST /api/reference/pricing/pricelists/:priceListId/importItems` | `role-reference-pricing-admin` |
+| `GET /api/reference/dictionaries` | `role-reference-dictionaries-auditor` |
+| `GET /api/reference/dictionaries/:id/editor` | `role-reference-dictionaries-auditor` |
+| `GET /api/reference/dictionaries/:id/usage` | `role-reference-dictionaries-auditor` |
+| `GET /api/reference/dictionaries/sources` | `role-reference-dictionaries-auditor` |
+| `GET /api/reference/dictionaries/sources/:key/items` | `role-reference-dictionaries-auditor` |
+| `POST /api/reference/dictionaries` | `role-reference-dictionaries-admin` |
+| `PUT /api/reference/dictionaries/:id/editor` | `role-reference-dictionaries-admin` |
+| `PUT /api/reference/dictionaries/:id/owner` | `role-reference-dictionaries-admin` |
+| `DELETE /api/reference/dictionaries/:id` | `role-reference-dictionaries-admin` |
+| `GET /api/core/visibility/fetch` (`entity_type=reference_dictionary`) | `role-reference-dictionaries-admin` |
+| `POST /api/core/visibility/update` (`entity_type=reference_dictionary`) | `role-reference-dictionaries-admin` |
+| `GET /api/reference/dictionaries/options` | `role-basic` |
+| `GET /api/reference/dictionaries/:id/items` | `role-basic` |
+
 ## Connect skills to your host
 
 ### From a local clone
@@ -657,7 +723,7 @@ The token cache is isolated per bot key: `~/.agent-skills/cache/role-auth-<key_i
 
 ## Roadmap
 
-Later packs add skills for unregistered bots, and dedicated admin skills for `adminCatalog`, `adminReference`, and `referencePricing`. Those directories are not in this release.
+Later packs add skills for unregistered bots, and dedicated admin skills for `adminCatalog`. Those directories are not in this release.
 
 ## Testing checklist
 
@@ -719,8 +785,13 @@ Later packs add skills for unregistered bots, and dedicated admin skills for `ad
 56. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
 57. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
 58. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
-59. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
-60. Optional: force an expired token and verify auto re-auth on next request.
+59. Verify tax list with `role-reference-tax-auditor/scripts/reference-tax-regions-list.sh`.
+60. Verify currencies list with `role-reference-currencies-auditor/scripts/reference-currencies-list.sh`.
+61. Verify pricelists list with `role-reference-pricing-auditor/scripts/reference-pricelists-list.sh`.
+62. Verify dictionaries list, sources, and editor with `role-reference-dictionaries-auditor/scripts/reference-dictionaries-list.sh`, `role-reference-dictionaries-auditor/scripts/reference-dictionary-sources-list.sh`, and `role-reference-dictionaries-auditor/scripts/reference-dictionary-editor-get.sh --id <dictionary_uuid>`.
+63. Safe dry and destructive checks: `role-reference-tax-admin/scripts/reference-tax-region-update.sh` refuses to run without `--replace-all`; tax binding delete, currency delete, price-list delete, price-list item delete, and dictionary delete require `--confirm`. Prefer `role-reference-tax-admin/scripts/reference-tax-region-upsert.sh` for a partial binding edit.
+64. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
+65. Optional: force an expired token and verify auto re-auth on next request.
 
 ## Directory layout
 
@@ -856,7 +927,47 @@ agent-skills/
 │   ├── scripts/
 │   │   └── _lib/
 │   └── references/
-└── role-admin-org-admin/
+├── role-admin-org-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-tax-auditor/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-tax-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-currencies-auditor/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-currencies-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-pricing-auditor/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-pricing-admin/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+├── role-reference-dictionaries-auditor/
+│   ├── SKILL.md
+│   ├── scripts/
+│   │   └── _lib/
+│   └── references/
+└── role-reference-dictionaries-admin/
     ├── SKILL.md
     ├── scripts/
     │   └── _lib/
