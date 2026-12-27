@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.19
 # List taxable categories available for a region.
 # File: admin-products-taxable-categories-by-region.sh
+#
+# Changes in v0.29.19:
+# - Validate region_id as a UUID.
 #
 # Changes in v0.28.13:
 # - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
@@ -29,8 +32,10 @@ usage() {
 REGION_ID="$(printf '%s' "$1" | xargs)"
 [[ -n "$REGION_ID" ]] || die "region_id must not be empty"
 case "$REGION_ID" in
-  *[!0-9]*)
-    die "region_id must be a positive integer"
+  [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])
+    ;;
+  *)
+    die "region_id must be a UUID"
     ;;
 esac
 

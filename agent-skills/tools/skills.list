@@ -1,8 +1,13 @@
-# version: 0.29.18
+# version: 0.29.19
 # Ordered manifest of agent skills. One directory name per line.
 # Blank lines and # comments are ignored. role-basic is listed; sync-lib.sh
 # does not vendor scripts back into it.
 # File: skills.list
+#
+# Changes in v0.29.19:
+# - Removed role-admin-app-products-specialist. The manifest now lists 32 skills.
+# - Registered the five role-admin-app-processes-* skills after role-admin-app-forms-admin.
+# - Registered role-reference-events after role-reference-dictionaries-admin. The manifest now lists 38 skills.
 #
 # Changes in v0.29.18:
 # - Registered the eight role-reference-* skills. The manifest now lists 33 skills.
@@ -35,12 +40,16 @@ role-kb-author
 role-kb-admin
 role-admin-app-products-auditor
 role-admin-app-products-editor
-role-admin-app-products-specialist
 role-admin-app-products-admin
 role-admin-app-services-auditor
 role-admin-app-services-admin
 role-admin-app-forms-auditor
 role-admin-app-forms-admin
+role-admin-app-processes-auditor
+role-admin-app-processes-designer
+role-admin-app-processes-operator
+role-admin-app-processes-owner
+role-admin-app-processes-admin
 role-work-service-requests
 role-work-manual-activities
 role-work-approvals
@@ -59,3 +68,4 @@ role-reference-pricing-auditor
 role-reference-pricing-admin
 role-reference-dictionaries-auditor
 role-reference-dictionaries-admin
+role-reference-events

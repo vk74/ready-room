@@ -8,11 +8,12 @@ description: >
   configuration (grok, hermes, custom), entity discussion channels, internal
   link cards, and file
   attachments including comm_message, service_request_support, and file
-  download, and unified change history for Work items and Knowledge Base
-  nodes. Use at session start,
+  download, unified change history for Work items and Knowledge Base
+  nodes, owned-entity listing and self-transfer, and process-contract
+  review and clause decisions. Use at session start,
   after AUT-ERR-401 or BOT_AUTH-ERR-401, when a webhook wake-up arrives, and
   before any other role skill.
-last_release: "0.29.14"
+last_release: "0.29.19"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -44,10 +45,16 @@ required_environment_variables:
 # role-basic
 
 <!--
-version: 0.29.14
-Short description: Baseline bot skill for auth, directory search, location, notifications, webhooks, discussions, files, and change history.
+version: 0.29.19
+Short description: Baseline bot skill for auth, directory search, location, notifications, webhooks, discussions, files, change history, ownership, and process contracts.
 File: SKILL.md
-Last release: 0.29.14
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- GET /api/admin/app/access (admin-app-access-get.sh, ADM_APP-SUC-001) reports which App Management sections are open through global RBAC or local card/entity ownership.
+- The access probe also reports catalogSections.canViewSection and processes.canViewSection.
+- core-search-users.sh accepts --only-bots (only_bots=true).
+- Adds owners-my-list.sh, owners-transfer.sh, and the five process-contract scripts for /api/core/owners/* and /api/core/process-contracts/*.
 
 Changes in v0.29.14:
 - Location scripts read and set the caller's location_id (LOC-SUC-001). Bots and standard accounts use the same routes. Catalog returns HTTP 428 CAT-ERR-002 until location_id resolves.
@@ -130,7 +137,9 @@ The wrapper retries curl exits `7`, `28`, `35`, `52`, and `56` up to three times
 
 `GET /api/auth/permissions` returns `PRM-SUC-001` and `data.permissions`, the RBAC keys for this principal (for example `settings:read:common`). That list is not module ACL.
 
-These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, location, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list. Work history is not in that set: listing needs `can_view_history`, and the audit file needs `can_export_history`.
+`GET /api/admin/app/access` (`admin-app-access-get.sh`, `ADM_APP-SUC-001`) succeeds for any active account or bot. It reports which App Management sections (`services`, `forms` including `canCreateServiceRequest`, `products`, `catalogSections`, and `processes`) are open through either global RBAC or local card/entity ownership.
+
+These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, location, `GET /api/admin/app/access`, `GET /api/core/owners/my`, `POST /api/core/owners/transfer`, the five `/api/core/process-contracts/*` routes, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list. Work history is not in that set: listing needs `can_view_history`, and the audit file needs `can_export_history`.
 
 `GET /api/auth/profile` and `GET /api/auth/notification-channels` return `403` `PRF-ERR-403` for a bot. Do not call them. A bot reads its own API-key metadata with `GET /api/admin/org/bot/self/keys` (`AKEY-SUC-001`). Each key object uses `id`. There is no `key_id` field.
 
@@ -229,7 +238,7 @@ File routes are `/api/fs`. Parent entity types used with these scripts include `
 
 `fs-file-get.sh` calls `GET /api/fs/:file_id` (`FILE-SUC-004`). The presigned URL is `data.url` (`data.ttl_seconds`, metadata under `data.metadata`). `--output` downloads that URL and then prints the same JSON. The direct storage PUT and the download do not send the JWT.
 
-Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR-400`. User and organization search accept an empty `query` (first page). Group search still needs at least 2 characters. All four searches return `ISL-SUC-001`.
+Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR-400`. User and organization search accept an empty `query` (first page). Group search still needs at least 2 characters. All four searches return `ISL-SUC-001`. `core-search-users.sh --only-bots` sends `only_bots=true`. The server then lists bot accounts and ignores `include_bots` and `exclude_system`.
 
 ## Reference dictionaries
 
@@ -245,6 +254,26 @@ Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/
 
 `history-export.sh` writes a Work audit file from `GET /api/work/history/export` (`--format csv` or `json`, at most 5000 rows) through `role-request.sh -o`. It rejects `kb_*`. Query parameters, privacy, and recipes are in [history](references/history.md).
 
+## Ownership and process contracts
+
+Any active principal. Full DTO and error tables are in [API contract](references/api-contract.md).
+
+`owners-my-list.sh` calls `GET /api/core/owners/my` (`OWN-SUC-001`). `data.items` lists the 13 ownable types. `price_list` `entity_id` is a decimal id. A bot row has `can_self_transfer` false.
+
+`owners-transfer.sh --entity-type <type> --entity-id <id> --new-owner-id <uuid> --confirm` calls `POST /api/core/owners/transfer` (`OWN-SUC-002`). The body is camelCase `entityType`, `entityId`, `newOwnerId`. The caller must be the current owner. System rows, line-managed products, and bots cannot be self-transferred.
+
+`process-contracts-ownership-list.sh` calls `GET /api/core/process-contracts/ownership` (`PRC-SUC-001`). Optional `--entity-type`, `--filter all|in_processes|pending`, `--mode owned|signed_by_me`. Query keys are snake_case. `signed_by_me` ignores `filter`.
+
+`process-contracts-review-get.sh <version_uuid>` calls `GET /api/core/process-contracts/versions/:versionId/review` (`PRC-SUC-002`). Read this before deciding a clause or a Work approval whose `parent_kind` is `process_contract`.
+
+Clause decisions:
+
+- `process-contracts-clause-approve.sh <clause_uuid> [--override] [--note "<text>"]` — `POST .../clauses/:clauseId/approve` (`PRC-SUC-003`). Body `override` and `note`. `--override` requires `--note` of at least 10 Unicode characters.
+- `process-contracts-clause-reject.sh <clause_uuid> --note "<text>" --confirm` — `POST .../reject` (`PRC-SUC-004`). Note of at least 10 Unicode characters.
+- `process-contracts-clause-revoke.sh <clause_uuid> [--note "<text>"] --confirm` — `POST .../revoke` (`PRC-SUC-005`). Note is optional.
+
+Owner-First: the target owner may approve, reject, or revoke an entity-scoped clause. A caller with the clause `required_perm` may override-approve (needs `override: true` and a note of at least 10 runes), reject, or revoke. Scope-all clauses use the permission holder. Work approvals for a contract complete through `role-work-approvals` and apply the same clause rules in one transaction.
+
 ## Script map
 
 | Script | Call |
@@ -253,11 +282,19 @@ Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/
 | `role-auth.sh` | no args |
 | `role-request.sh` | `METHOD /path [curl args...]` (`--data-stdin` reads the body) |
 | `about-instance-get.sh` | no args |
+| `admin-app-access-get.sh` | no args |
 | `auth-location-regions.sh` | no args |
 | `auth-location-get.sh` | no args |
 | `auth-location-update.sh` | `<region_item_uuid>` |
 | `core-public-settings-get.sh` | no args |
-| `core-search-users.sh` | `[query] [--limit N] [--include-bots] [--exclude-system] [--organization-id UUID] [--in-system-organization]` |
+| `core-search-users.sh` | `[query] [--limit N] [--include-bots] [--only-bots] [--exclude-system] [--organization-id UUID] [--in-system-organization]` |
+| `owners-my-list.sh` | no args |
+| `owners-transfer.sh` | `--entity-type TYPE --entity-id ID --new-owner-id UUID --confirm` |
+| `process-contracts-ownership-list.sh` | `[--entity-type TYPE] [--filter all\|in_processes\|pending] [--mode owned\|signed_by_me]` |
+| `process-contracts-review-get.sh` | `<version_uuid>` |
+| `process-contracts-clause-approve.sh` | `<clause_uuid> [--override] [--note "<text>"]` |
+| `process-contracts-clause-reject.sh` | `<clause_uuid> --note "<text>" --confirm` |
+| `process-contracts-clause-revoke.sh` | `<clause_uuid> [--note "<text>"] --confirm` |
 | `core-search-groups.sh` | `<query> [--limit N] [--exclude-system]` |
 | `core-search-organizations.sh` | `[query] [--limit N]` |
 | `core-search-participants.sh` | `[query] [--entity-kind order\|service\|product\|catalog\|process] [--limit N]` |
@@ -301,7 +338,7 @@ Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/
 
 ## References
 
-- [API contract](references/api-contract.md) — token, permissions, about, public settings, location, search, dictionaries
+- [API contract](references/api-contract.md) — token, permissions, App Management access, about, public settings, location, search, dictionaries, ownership, and process contracts
 - [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes, the direct `agent_skills_updated` webhook, and the inbox agent-skills notice
 - [Communications and attachments](references/communications-and-attachments.md) — entity chat, link cards, and `/api/fs`
 - [Change history](references/history.md) — Work history, Work audit export, and Knowledge Base history

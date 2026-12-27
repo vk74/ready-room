@@ -4,10 +4,12 @@
 
 Recommended specs for your physical server or virtual machine to run evi:
 
-**RAM :** 2Gb for test environment, 4Gb or more for production
+**RAM:** 1.5 GiB minimum for a small installation; 1 GiB is enough only for tests; 4 GiB or more recommended for production
 
 
-**CPU:** 1 core for test, 2 cores or more depending on workload. installation script wil pull arm64 or amd64 app builds depending on your platfom
+**CPU:** 1 vCPU minimum for a small installation; 2 vCPU or more recommended for production, depending on workload. installation script wil pull arm64 or amd64 app builds depending on your platfom
+
+The minimum figures are confirmed by load testing: six runs on evi 0.29.2 (Astra Linux and Ubuntu) and 0.29.13 (Astra Linux), about 0.2 requests per second, 30 minutes per run on 1 vCPU / 1.5 GiB and 2 hours per run on 1 vCPU / 1 GiB, 5,943 requests in total. There were no 5xx errors, timeouts, container restarts or OOM kills. On 1 vCPU / 1 GiB the system used swap (up to about 240 MiB), which is why it is suitable for tests only. The 2 vCPU / 4 GiB production recommendation is not a result of these tests.
 
 
 

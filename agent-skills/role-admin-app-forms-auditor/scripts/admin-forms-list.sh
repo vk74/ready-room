@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.29.7
+# version: 0.29.19
 # List work-item forms with optional pagination, search, kind, and catalog filters.
 # File: admin-forms-list.sh
+#
+# Changes in v0.29.19:
+# - Accept --kind product.
 #
 # Changes in v0.29.7:
 # - Drop the catalog publication-state filter. Derived --status and --catalog-binding remain.
@@ -27,7 +30,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"]
        [--status draft|active]
-       [--kind service_request|incident|problem|change|organization|user|bot]
+       [--kind service_request|incident|problem|change|organization|user|bot|product]
        [--service-id <uuid>]
        [--catalog-binding bound|unbound]
        [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at]
@@ -105,7 +108,7 @@ while [[ $# -gt 0 ]]; do
     --kind)
       shift
       [[ $# -gt 0 ]] || die "missing value after --kind"
-      one_of kind "$1" service_request incident problem change organization user bot
+      one_of kind "$1" service_request incident problem change organization user bot product
       KINDS+=("$1")
       ;;
     --service-id)

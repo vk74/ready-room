@@ -2,11 +2,12 @@
 name: role-work-approvals
 description: >
   Lists, inspects, and decides Work approvals. Use when reading the parent
-  service-request files and the service-order snapshot, recording approved or
-  rejected, or reading and exporting approval history. role.work.admin
-  (work:approvals:update:all) may decide any approval. A coordinator, practice
-  manager, or auditor may decide one only when assigned to it.
-last_release: "0.29.8"
+  service-request files and the service-order snapshot, reviewing a
+  process-contract approval, recording approved or rejected, or reading and
+  exporting approval history. role.work.admin (work:approvals:update:all) may
+  decide any approval. A coordinator, practice manager, or auditor may decide
+  one only when assigned to it.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -34,10 +35,13 @@ required_environment_variables:
 # role-work-approvals
 
 <!--
-version: 0.29.8
-Short description: Approval list, parent snapshot, admin decision override, and history.
+version: 0.29.19
+Short description: Approval list, parent snapshot, process-contract approvals, admin decision override, and history.
 File: SKILL.md
-Last release: 0.29.8
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document parent_kind process_contract: parent_number, parent_status, contract_summary, null service_order and process_token_id, review via role-basic, and PRC-ERR-* on PATCH complete.
 
 Changes in v0.29.8:
 - PATCH keys use wbsPath, the execution window, and actual start. There is no billing code and no effort field.
@@ -64,6 +68,7 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 - `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
 - Approvals have no `/api/fs` entity type. Do not upload files for an approval. Read the parent service request's files with `role-basic`.
 - History list and export are `role-basic`.
+- A `process_contract` approval is reviewed with `role-basic/scripts/process-contracts-review-get.sh`. Clause approve, reject, and revoke scripts live in `role-basic`. This skill decides the Work row.
 - The parent request's discussion and work tab are other skills. This skill does not call them.
 - Bulk delete (`POST /api/work/activities/approvals/delete`) is `role-work-admin`.
 
@@ -86,6 +91,8 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 `work:approvals:read:all` (admin, coordinator, practice manager, auditor) lists and reads every approval.
 
 Without that grant, an approval is visible when the bot is the assignee, a member of the assigned group, or the owner of that group, or when the parent admits the bot. On a service request: parent assignee, fulfillment-group member, owner of that group, service owner, technical owner, dispatcher, or a member of a group linked to the service. On a service order: service owner, technical owner, dispatcher, or a member of a group linked to the service. The requester, the beneficiary, and a watcher are not readers.
+
+A `parent_kind` of `process_contract` has no service-request parent admission. Without `work:approvals:read:all`, the row is visible only as assignee, assigned-group member, or assigned-group owner. `parent_id` is the process version UUID. `parent_number` is the process code, a space, `v`, and the version number. `parent_status` is the version status. `process_token_id` is null.
 
 `can_manage` is true when the bot holds `work:approvals:update:all`, or holds `work:approvals:update:own` and is `assigned_user_id` or a member of `assigned_group_id`.
 
@@ -112,6 +119,8 @@ Without that grant, an approval is visible when the bot is the assignee, a membe
 ## What the detail contains
 
 When `can_view_parent` is true and the parent is a service order or a service request, `service_order` is the stamp the bot is approving: number, title, description, service, form and form version, urgency, impact, quantity, watch list, requester, beneficiary, `answers`, `definition`, and `created_at`. Read it before deciding. It is not writable from this skill.
+
+When `parent_kind` is `process_contract`, `service_order` is null. Detail includes `data.contract_summary`: `process_id`, `process_code`, `process_name`, `version_id`, `version_number`, `version_status`, `contract_status`. That summary is loaded even when `can_view_parent` is false. Before deciding, read the full review with `role-basic/scripts/process-contracts-review-get.sh <version_id>` using `data.contract_summary.version_id`.
 
 ## Parent service-request files
 
@@ -147,6 +156,8 @@ A hidden approval returns `WORK_AP-ERR-001`. A visible approval with the flag fa
 ## Completion lock
 
 `status: "complete"` locks the row. A later PATCH returns `WORK_AP-ERR-003` (409). Completion publishes `work.approval.completed`. When `process_token_id` is set, that event resumes the waiting process token.
+
+Completing a `process_contract` approval with `PATCH /api/work/activities/approvals/:id` runs the contract decision hook in the same database transaction. Approved maps to clause approve. Rejected maps to clause reject and uses `rejectionNotes`. The hook does not send `override: true`. A hook failure rolls the PATCH back and can return `PRC-ERR-002`, `PRC-ERR-003`, `PRC-ERR-004`, `PRC-ERR-005`, `PRC-ERR-006`, or another `PRC-ERR-*` from the clause decision. `process_token_id` stays null, so this completion does not resume a process token.
 
 ## Scope
 

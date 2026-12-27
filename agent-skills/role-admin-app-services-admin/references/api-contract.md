@@ -1,10 +1,14 @@
 # API contract — role-admin-app-services-admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Endpoint contract for role-admin-app-services-admin (design-time services and AdminApp.Services settings).
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document local owner and technical_owner writes, capabilities, filtered search, atomic assign-owner ownership, and OWN-ERR-400-* owner checks.
+- Check services.canViewSection with GET /api/admin/app/access. Create, delete, and AdminApp.Services / AdminApp.Practices settings still need global RBAC.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-services-admin and map it to role.adminApp.servicesAdmin.
@@ -88,9 +92,10 @@ This skill maps to `role.adminApp.servicesAdmin`.
 
 | Operation | Permission |
 |---|---|
-| Service reads | `adminApp:services:read:all` |
+| Service reads | `adminApp:services:read:all`, or a local card role (`owner`, `technical_owner`, `dispatcher`) |
 | Service create | `adminApp:services:create:all` |
-| Service update and assign-owner | `adminApp:services:update:all` |
+| Service update | `adminApp:services:update:all`, or local `owner` / `technical_owner` (`can_update`) |
+| Assign-owner | `adminApp:services:update:all`, or local `owner` of every matched service |
 | Service delete | `adminApp:services:delete:all` |
 | `GET /api/core/settings` for `AdminApp.Services` | `adminApp:settings:services:read:all` |
 | `GET /api/core/settings` for `AdminApp.Practices` and system sections | `adminApp:settings:services:read:all` or `settings:read:common` |
@@ -98,7 +103,11 @@ This skill maps to `role.adminApp.servicesAdmin`.
 | `POST /api/admin/settings/update` for `AdminApp.Forms` | `adminApp:settings:forms:update:all` on `role.adminApp.formsAdmin` (`role-admin-app-forms-admin`) |
 | `POST /api/admin/settings/update` for `Work.Visibility`, `Work.Retention`, `Work.Fs.Quotas` | `work:settings:update:all` on `role.work.admin` (`role-work-admin`). This role has no `work:*` grant |
 
-The route gate stores the permission without the `:all` suffix (`adminApp:services:read`, and so on). The role grant is the `:all` key. Both match.
+The route gate stores the permission without the `:all` suffix (`adminApp:services:read`, and so on). The role grant is the `:all` key. Both match. Local card-role routes use `RequireActiveUser` and then the handler capability check.
+
+`GET /api/admin/app/access` (`role-basic` `admin-app-access-get.sh`, `ADM_APP-SUC-001`) reports `data.services.canViewSection`.
+
+List rows and fetch include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_view_offerings`). Fetch returns the service as `data`, so the flags are `data.capabilities`. Local `owner`: `can_update=true`, `can_change_owner=true`, `can_view_offerings=true`, `can_delete=false`. Local `technical_owner`: `can_update=true`, `can_change_owner=false`, `can_view_offerings=true`, `can_delete=false`. Local denials are `403 AZN-ERR-403` without `meta.required`.
 
 `AdminApp.Services.Fs.Quotas` uses the `AdminApp.Services` prefix, so it is `adminApp:settings:services`. The `Work` prefix, including `Work.Fs.Quotas`, is `work:settings`.
 
@@ -117,7 +126,8 @@ Service create and update bodies are **snake_case**. That is the contract for th
 | Code | When | What to do |
 |---|---|---|
 | `AUT-ERR-401` | Missing or expired JWT | The auth wrapper re-authenticates and retries once |
-| `AZN-ERR-403` | Caller lacks the route permission | Stop. Settings denial includes `meta.required` |
+| `AZN-ERR-403` | Caller lacks the route permission, or a local card-role denial | Stop. Settings denial includes `meta.required`. A local denial has no `meta.required` |
+| `OWN-ERR-400-*` | Owner is missing, inactive, not staff, a disallowed bot, or a system account | Pick an active staff principal |
 | `ADM_SRV-ERR-403-MODULE-DISABLED` | Services module is off | Catalog service routes only |
 | `SYS-ERR-500` | Unexpected server failure | Retry once, then stop |
 | `VAL-ERR-400` | Body could not be bound, or a required principal was missing or not assignable | Fix the payload |
@@ -172,21 +182,23 @@ Success `ADM_SVC-SUC-004`:
 }
 ```
 
-Each list row includes `id` (UUID), `service_id` (`svc-{5hex}`), `name`, `status`, `catalog_section_ids`, `owner`, `technical_owner`, and timestamps. `name` is the resolved translation, not a column.
+Each list row includes `id` (UUID), `service_id` (`svc-{5hex}`), `name`, `status`, `catalog_section_ids`, `owner`, `technical_owner`, timestamps, and `capabilities`. `name` is the resolved translation, not a column. Without `adminApp:services:read:all`, the list keeps only locally readable services.
 
 ### `GET /api/admin/app/services/fetchsingleservice?id=<uuid>`
 
 Success `ADM_SVC-SUC-001`. `data` is the service object.
 
-Response roles are usernames (`owner`, `dispatcher`, `technical_owner`) or group names (`support_tier1`, `support_tier2`, `support_tier3`). `translations` is an array of stored rows. `catalog_section_ids` is a UUID array.
+Response roles are usernames (`owner`, `dispatcher`, `technical_owner`) or group names (`support_tier1`, `support_tier2`, `support_tier3`). `translations` is an array of stored rows. `catalog_section_ids` is a UUID array. `data.capabilities` is the caller's write access on that service.
 
-Missing id or a bad UUID: `VAL-ERR-400`. Unknown id: `USR-ERR-404`.
+Missing id or a bad UUID: `VAL-ERR-400`. Unknown id: `USR-ERR-404`. Unreadable service: `403 AZN-ERR-403` without `meta.required`.
 
 ### `GET /api/admin/app/services/services/search`
 
 Query: `q` (required by the script; the server treats an empty `q` as no text filter), `limit` (default 20, clamped to 1–100), `language` (default `english`).
 
-Permission: `adminApp:services:read` or `adminApp:forms:read`. This skill uses the services grant.
+Permission: `adminApp:services:read` or `adminApp:forms:read`, or a local card role when both global grants are absent. This skill uses the services grant or a local owner or technical_owner read.
+
+Without `adminApp:services:read:all` and `adminApp:forms:read:all`, results are limited to locally readable services. No local card role: `403 AZN-ERR-403`.
 
 Success `ADM_SVC-SUC-016`: `data.items[]` with `uuid`, `name`, `service_id`.
 
@@ -224,7 +236,7 @@ Optional: `technical_owner`, `support_tier2`, `support_tier3`, `translation_key`
 }
 ```
 
-`owner`, `dispatcher`, and `technical_owner` are active standard or bot usernames. Support tiers are active non-system group names. `status` defaults to `draft`. `active` and both maintenance statuses need at least one catalog section. A client `service_id` is ignored.
+`owner` is an active staff principal validated through `core/owners` (`OWN-ERR-400-*`). `dispatcher` and `technical_owner` are active standard or bot usernames. Support tiers are active non-system group names. `status` defaults to `draft`. `active` and both maintenance statuses need at least one catalog section. A client `service_id` is ignored. Create still requires `adminApp:services:create:all`.
 
 Success `ADM_SVC-SUC-002`:
 
@@ -257,10 +269,12 @@ Required: `id` (UUID).
 - `catalog_section_ids` omitted, or JSON `null`, keeps placements. A present array replaces every `section_services` row. `[]` clears placements. Order in the array becomes the stored order.
 - Including `translations` or any of `owner`, `technical_owner`, `dispatcher`, `support_tier1`, `support_tier2`, `support_tier3`, `translation_key`, `icon_name`, `comments` deletes junction user and group roles and writes them from this payload. `dispatcher` and `support_tier1` are then required. Optional roles that are omitted or blank are removed. `translations` upserts languages that have a non-empty `name` and leaves the other language in place.
 - A status-only or placement-only body does not touch junction roles.
+- A caller without `can_change_owner` must omit `owner` or send the unchanged current owner. A different owner is `403 AZN-ERR-403`.
+- Owner assignment on update uses `core/owners` (`OWN-ERR-400-*`).
 
 Success `ADM_SVC-SUC-003`: `data` is `{ "id": "<service-uuid>" }`.
 
-Unknown id: `USR-ERR-404`.
+Unknown id: `USR-ERR-404`. Missing `can_update`: `403 AZN-ERR-403` without `meta.required`.
 
 ### `POST /api/admin/app/services/deleteservices`
 
@@ -299,7 +313,9 @@ Success `ADM_SVC-SUC-005` even when some ids fail. Read `data.totalErrors` and `
 }
 ```
 
-`newOwnerUsername` must be an active standard or bot account. One owner is applied to every id.
+`newOwnerUsername` must be an active staff principal (`OWN-ERR-400-*`). One owner is applied to every id.
+
+Without `adminApp:services:update:all`, the handler verifies that the caller owns every matched service before any update. Otherwise it returns `403 AZN-ERR-403` without `meta.required`.
 
 Success `ADM_SVC-SUC-017`. The HTTP call succeeds when some ids fail. Read `data.totalErrors`.
 
@@ -317,7 +333,7 @@ Success `ADM_SVC-SUC-017`. The HTTP call succeeds when some ids fail. Read `data
 }
 ```
 
-Unknown username: `VAL-ERR-400`. A missing service id is an entry in `errors` (`"Service not found"`), not a top-level 404.
+Unknown or ineligible owner: `OWN-ERR-400-*`. A missing service id is an entry in `errors` (`"Service not found"`), not a top-level 404.
 
 ## Settings
 

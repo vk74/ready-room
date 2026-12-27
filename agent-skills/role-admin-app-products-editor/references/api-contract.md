@@ -1,10 +1,14 @@
 # evi API contract - Admin Products editor
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Editor-scope Admin Products endpoint contract for role-admin-app-products-editor.
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- This skill also serves a local card-role bot with no global role.adminApp.products* group. Documented capabilities, create, assign-owner, and GET /products/forms.
+- Removed visibility.* from update fields. region_id examples are UUID strings. Specialists never grant admin access.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-editor and map it to role.adminApp.productsEditor.
@@ -113,7 +117,9 @@ This skill maps to `role.adminApp.productsEditor`:
 - `adminApp:products:import:all`
 - `adminApp:products:manage_form:all`
 
-`adminApp:products:create:all` is granted. Create routes are wrapped by `role-admin-app-products-specialist`, not by this skill.
+It also serves any active bot with no global `role.adminApp.products*` group that holds a local card role (`owner`, `technical_owner`, `commercial_owner`) on a standalone product or on a product line. Check `products.canViewSection` with `role-basic/scripts/admin-app-access-get.sh` first. Create and import still require the global create/import grants. Specialists (`specialist` users and `product_specialists` groups) are catalog contacts only and never grant admin access.
+
+List rows and fetch payloads include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_manage_form`). Read them before writing. Local `owner` has `can_update`, `can_manage_form`, and `can_change_owner` on standalone products and lines (`can_change_owner` is false on line members) and `can_delete=false`. Local `technical_owner` / `commercial_owner` have `can_update=true` and the other three flags false (they may edit custom form `answers`). `role.adminApp.productsEditor` has `can_update` and `can_manage_form` on every product/line; `can_change_owner` is true only when `IsOwner` on a standalone product or a line. When `can_change_owner` is false, omit `owner` on `POST /update`. Local denials are `403 AZN-ERR-403` without `meta.required`. A manage-form denial is `403 ADM_PRD-ERR-004` (`meta.reason = "manage_form_forbidden"`). Owner create/assign validates an active staff principal (`OWN-ERR-400-*`).
 
 ## Endpoints in scope
 
@@ -124,6 +130,7 @@ Read endpoints (global scope):
 - `GET /api/admin/app/products/search`
 - `GET /api/admin/app/products/fetch-options`
 - `GET /api/admin/app/products/fetch-statuses`
+- `GET /api/admin/app/products/forms`
 - `GET /api/admin/app/products/:productId/regions`
 - `GET /api/admin/app/products/:productId/linked-kb-articles`
 - `POST /api/admin/app/products/read-product-option-pairs`
@@ -132,12 +139,16 @@ Read endpoints (global scope):
 
 Write endpoints:
 
+- `POST /api/admin/app/products/create`
 - `POST /api/admin/app/products/update`
+- `POST /api/admin/app/products/assign-owner`
 - `POST /api/admin/app/products/import`
 - `GET /api/admin/app/product-lines/fetch-all`
 - `GET /api/admin/app/product-lines/fetch`
 - `GET /api/admin/app/product-lines/search`
+- `POST /api/admin/app/product-lines/create`
 - `POST /api/admin/app/product-lines/update`
+- `POST /api/admin/app/product-lines/assign-owner`
 - `PUT /api/admin/app/products/:productId/regions`
 - `PUT /api/admin/app/products/:productId/linked-kb-articles`
 - `POST /api/admin/app/products/create-product-option-pairs`
@@ -168,6 +179,28 @@ Write endpoints:
 
 ## Write endpoint payloads
 
+### `POST /api/admin/app/products/create`
+
+Requires `adminApp:products:create:all`. Required fields: `productCode`, `translationKey`, `owner`, `translations`. Optional: `technicalOwner`, `commercialOwner`, `statusCode`, `showAsProductCard`, `memberLineId` / `catalogSectionId`, `specialistsGroups`, `specialistsUsers`, `regions`, `articleIds`. Success `ADM_PRD-SUC-002` with `data.id`. Owner validation failures are `OWN-ERR-400-*`.
+
+```json
+{
+  "productCode": "PRD-NEW-001",
+  "translationKey": "product.prd_new_001",
+  "owner": "bot_username",
+  "translations": {
+    "english": {
+      "name": "New product",
+      "shortDesc": "Short description"
+    }
+  }
+}
+```
+
+### `POST /api/admin/app/products/assign-owner`
+
+Payload: `{ "productIds": ["uuid"], "newOwnerUsername": "username" }`. Without `change_owner:all`, every matched product must be owned by the caller; the batch is denied atomically with `AZN-ERR-403` before any write. Owner validation failures are `OWN-ERR-400-*`.
+
 ### `POST /api/admin/app/products/update`
 
 Required fields:
@@ -176,7 +209,7 @@ Required fields:
 
 Optional fields:
 
-- Scalars: `productCode`, `translationKey`, `owner`, `statusCode`, `showAsProductCard`, `memberLineId`, `catalogSectionId`, `visibility.*`.
+- Scalars: `productCode`, `translationKey`, `owner`, `statusCode`, `showAsProductCard`, `memberLineId`, `catalogSectionId`.
 - Arrays/objects: `specialistsGroups`, `translations`.
 - Images: `detailImageFileId`, `thumbnailImageFileId`.
 - `regions` (authoritative full replace when present; omit to preserve bindings)
@@ -248,10 +281,7 @@ Payload:
 
 ## Product line endpoint contracts
 
-Product-line routes in this skill require the same `adminApp:products:*`
-permissions as product routes. The role holds `adminApp:products:create:all`,
-but this skill wraps read-all and update-all. Create, delete, and owner-change
-scripts stay in `role-admin-app-products-specialist` or `role-admin-app-products-admin`.
+Product-line routes in this skill use the same product grants and local card roles as product routes. Create requires `adminApp:products:create:all`. Delete stays in `role-admin-app-products-admin`.
 
 ### `GET /api/admin/app/product-lines/fetch-all`
 
@@ -266,6 +296,18 @@ contains `productLine`, `translations`, `members`, and `statuses`.
 ### `GET /api/admin/app/product-lines/search`
 
 Query params: `q`, `limit`, `language`. Success code: `ADM_PRD-SUC-026`.
+
+### `GET /api/admin/app/products/forms`
+
+Script: `admin-products-forms-list.sh`. Success `ADM_PRD-SUC-035`. `data.global_form` is the active global product form, or `null`. `data.line_forms` lists readable product lines (`read:all`, or local `owner` / `technical_owner` / `commercial_owner`). Each line entry has `line_id`, `line_code`, `name`, `default_form_mode` (`inherit`, `none`, or `form`), `default_form_id`, and optional `form`.
+
+### `POST /api/admin/app/product-lines/create`
+
+Requires `adminApp:products:create:all`. Success `ADM_PRD-SUC-022`. Payload uses `lineCode`, `translations`, optional `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, `specialistsUsers`, `catalogSectionId`, and `memberProductIds`.
+
+### `POST /api/admin/app/product-lines/assign-owner`
+
+Payload: `{ "lineIds": ["line-uuid"], "newOwnerUsername": "username" }`. Success `ADM_PRD-SUC-013`. Without `change_owner:all`, every matched line must be owned by the caller; the batch is denied atomically.
 
 ### `POST /api/admin/app/product-lines/update`
 
@@ -318,8 +360,8 @@ Payload (`region_id`, `category_id` are snake_case here):
 ```json
 {
   "regions": [
-    { "region_id": 1, "category_id": 2 },
-    { "region_id": 2, "category_id": null }
+    { "region_id": "11111111-1111-4111-8111-111111111111", "category_id": 2 },
+    { "region_id": "22222222-2222-4222-8222-222222222222", "category_id": null }
   ]
 }
 ```
@@ -385,7 +427,7 @@ Delete selected:
 
 | Operation | Semantics |
 |---|---|
-| `POST /update` — scalar fields and visibility | Partial merge (omitted fields preserve values) |
+| `POST /update` — scalar fields | Partial merge (omitted fields preserve values) |
 | `POST /update` — `translations` | Language entry applied only when both `name` and `shortDesc` are present |
 | `POST /update` — `specialistsGroups` | Present = authoritative replace; `[]` clears all groups |
 | `POST /update` — `memberLineId` / `catalogSectionId` | UUID set / `""` clear / omit unchanged (XOR) |
@@ -417,7 +459,9 @@ Helper scripts for preserve-and-add flows:
 ## Common error codes
 
 - `AUT-ERR-401`: missing/invalid/expired JWT.
-- `AZN-ERR-403`: permission denied.
+- `AZN-ERR-403`: permission denied. Local card-role denials omit `meta.required`.
+- `ADM_PRD-ERR-004`: manage_form forbidden (`meta.reason = "manage_form_forbidden"`).
+- `OWN-ERR-400-*`: owner is missing, inactive, not staff, a bot, or a system account.
 - `USR-ERR-404`: product not found.
 - `VAL-ERR-001`: validation failed (wrong body fields/types, bad UUID, missing required fields).
 - `VAL-ERR-400`: missing required endpoint-specific value.
@@ -477,7 +521,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 {
   "productIds": ["uuid-1", "uuid-2"],
   "regions": [
-    { "region_id": 1, "category_id": 2 }
+    { "region_id": "11111111-1111-4111-8111-111111111111", "category_id": 2 }
   ]
 }
 ```
@@ -515,4 +559,4 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 
 ## Non-goals for this skill
 
-`role-admin-app-products-editor` does not call create/delete/assign-owner, clear-all, or settings routes. It also does not call product-line create/delete/assign-owner routes.
+`role-admin-app-products-editor` does not call product or product-line delete, clear-all, or settings routes.

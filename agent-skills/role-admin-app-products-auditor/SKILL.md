@@ -3,8 +3,9 @@ name: role-admin-app-products-auditor
 description: >
   Admin Products auditor skill for evi. Covers read-only product routes and
   read-only AdminApp.Products settings access for bots mapped to
-  role.adminApp.productsAuditor.
-last_release: "0.29.18"
+  role.adminApp.productsAuditor. Local card roles on specific products or
+  lines combine with this role; capabilities report the effective write rights.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +33,14 @@ required_environment_variables:
 # role-admin-app-products-auditor
 
 <!--
-version: 0.29.18
+version: 0.29.19
 Short description: Auditor-scope Admin Products methods for AI agents.
 File: SKILL.md
-Last release: 0.29.18
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Documented GET /api/admin/app/products/forms (ADM_PRD-SUC-035) and capabilities on list and fetch.
+- role.adminApp.productsAuditor combines with local card roles. Specialists never grant admin access. Check products.canViewSection with role-basic/scripts/admin-app-access-get.sh.
 
 Changes in v0.29.18:
 - Updated the regions permission comment in references/api-contract.md.
@@ -122,6 +127,8 @@ Allowed permissions in evi:
 - `adminApp:settings:products:read:all`
 - `adminApp:settings:products:access`
 
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`products.canViewSection`). `role.adminApp.productsAuditor` combines with local card roles (`owner`, `technical_owner`, `commercial_owner`) on specific products or lines. List and fetch `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_manage_form`) reflect the effective write rights. This skill stays read-only; writes belong to the editor or admin skill. Specialists (`specialist` users and `product_specialists` groups) never grant admin access.
+
 ## Scope
 
 Included methods:
@@ -131,6 +138,7 @@ Included methods:
 - `adminApp.products.search` -> `GET /api/admin/app/products/search`
 - `adminApp.products.options.list` -> `GET /api/admin/app/products/fetch-options`
 - `adminApp.products.statuses.list` -> `GET /api/admin/app/products/fetch-statuses`
+- `adminApp.products.forms.list` -> `GET /api/admin/app/products/forms`
 - `adminApp.products.catalogSectionOptions.list` -> `GET /api/admin/app/products/catalog-section-options`
 - `adminApp.products.regions.get` -> `GET /api/admin/app/products/:productId/regions`
 - `adminApp.products.linkedKbArticles.get` -> `GET /api/admin/app/products/:productId/linked-kb-articles`
@@ -171,7 +179,7 @@ Create and update bodies use camelCase. Product create and update accept optiona
 
 `GET /api/admin/app/products/fetch` and `GET /api/admin/app/product-lines/fetch` return those roles as camelCase `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers` (usernames and group names). Stored role types are `owner`, `technical_owner`, `commercial_owner`, and `specialist`. Specialist groups use role type `product_specialists`.
 
-A product that belongs to a line does not keep its own role rows. Access checks delegate to the line. A user who is the line `owner`, `technical_owner`, or `commercial_owner`, a direct specialist user, or a member of the line specialist groups inherits specialist access to the products in that line.
+A product that belongs to a line inherits `owner`, `technical_owner`, and `commercial_owner` from the line. Specialists (`specialist` users and `product_specialists` groups) are catalog contacts only and never grant admin access.
 
 `AdminApp.Products` settings `product.roles.require.technical.owner` and `product.roles.require.commercial.owner` default to false. When either is true, product-line create/update and standalone product create/update must send that role. A missing required role is `VAL-ERR-001`.
 
@@ -192,6 +200,7 @@ JWT is obtained and refreshed by shared auth scripts (vendored at `scripts/_lib/
 - `scripts/admin-products-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/admin-products-options-list.sh`
 - `scripts/admin-products-statuses-list.sh`
+- `scripts/admin-products-forms-list.sh`
 - `scripts/admin-products-catalog-section-options.sh`
 - `scripts/admin-products-regions-get.sh <product_id>`
 - `scripts/admin-products-linked-kb-get.sh <product_id>`

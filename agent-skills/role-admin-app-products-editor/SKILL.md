@@ -1,11 +1,10 @@
 ---
 name: role-admin-app-products-editor
 description: >
-  Admin Products editor skill for evi. Covers editor-scope read operations,
-  update-family mutations, and import for bots mapped to role.adminApp.productsEditor.
-  The role also holds create:all and manage_form:all; create scripts stay in
-  role-admin-app-products-specialist.
-last_release: "0.29.16"
+  Admin Products editor skill for evi. Covers read, create, update, assign-owner,
+  import, and form listing for bots mapped to role.adminApp.productsEditor and
+  for active bots with a local card role on a product or product line.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +32,15 @@ required_environment_variables:
 # role-admin-app-products-editor
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Editor role skill with read-all + update/import Admin Products scope.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- This skill also serves an active bot with no global role.adminApp.products* group that holds a local card role (owner, technical_owner, commercial_owner).
+- Added create, assign-owner, product-line create/assign-owner, and products/forms scripts. Documented capabilities and the access probe.
+- Specialists are catalog contacts only and never grant admin access.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-editor and map it to role.adminApp.productsEditor.
@@ -114,7 +118,7 @@ Changes in v1.0.0:
 - Documented image file workflow via role-basic and reader refetch after update.
 -->
 
-Standalone Admin Products skill for bots assigned to `role.adminApp.productsEditor`.
+Admin Products skill for bots assigned to `role.adminApp.productsEditor`, and for any active bot with no global `role.adminApp.products*` group that holds a local card role (`owner`, `technical_owner`, `commercial_owner`) on a standalone product or on a product line.
 
 ## Role mapping
 
@@ -128,7 +132,7 @@ Allowed permissions in evi:
 - `adminApp:products:import:all`
 - `adminApp:products:manage_form:all`
 
-`adminApp:products:create:all` is granted on this role. This skill does not wrap product or product-line create. Those scripts stay in `role-admin-app-products-specialist`. `adminApp:products:manage_form:all` is also granted; this skill has no product-form scripts.
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`products.canViewSection`). A local card-role bot uses this skill even without those global grants. Create and import still require `adminApp:products:create:all` and `adminApp:products:import:all`. Specialists (`specialist` users and `product_specialists` groups) are catalog contacts only and never grant admin access.
 
 ## Scope
 
@@ -139,13 +143,16 @@ Included methods:
 - `adminApp.products.search` -> `GET /api/admin/app/products/search`
 - `adminApp.products.options.list` -> `GET /api/admin/app/products/fetch-options`
 - `adminApp.products.statuses.list` -> `GET /api/admin/app/products/fetch-statuses`
+- `adminApp.products.forms.list` -> `GET /api/admin/app/products/forms`
 - `adminApp.products.catalogSectionOptions.list` -> `GET /api/admin/app/products/catalog-section-options`
 - `adminApp.products.regions.get` -> `GET /api/admin/app/products/:productId/regions`
 - `adminApp.products.linkedKbArticles.get` -> `GET /api/admin/app/products/:productId/linked-kb-articles`
 - `adminApp.products.optionPairs.read` -> `POST /api/admin/app/products/read-product-option-pairs`
 - `adminApp.products.optionPairs.count` -> `POST /api/admin/app/products/count-product-option-pairs`
 - `adminApp.products.taxableCategories.byRegion` -> `GET /api/admin/app/products/taxable-categories/by-region/:regionId`
+- `adminApp.products.create` -> `POST /api/admin/app/products/create`
 - `adminApp.products.update` -> `POST /api/admin/app/products/update`
+- `adminApp.products.assignOwner` -> `POST /api/admin/app/products/assign-owner`
 - `adminApp.products.import` -> `POST /api/admin/app/products/import`
 - `adminApp.products.bulkStatus` -> `POST /api/admin/app/products/bulk-status`
 - `adminApp.products.bulkPlacement` -> `POST /api/admin/app/products/bulk-placement`
@@ -155,7 +162,9 @@ Included methods:
 - `adminApp.products.productLines.list` -> `GET /api/admin/app/product-lines/fetch-all`
 - `adminApp.products.productLines.get` -> `GET /api/admin/app/product-lines/fetch`
 - `adminApp.products.productLines.search` -> `GET /api/admin/app/product-lines/search`
+- `adminApp.products.productLines.create` -> `POST /api/admin/app/product-lines/create`
 - `adminApp.products.productLines.update` -> `POST /api/admin/app/product-lines/update`
+- `adminApp.products.productLines.assignOwner` -> `POST /api/admin/app/product-lines/assign-owner`
 - `adminApp.products.productLines.bulkStatus` -> `POST /api/admin/app/product-lines/bulk-status`
 - `adminApp.products.productLines.bulkPlacement` -> `POST /api/admin/app/product-lines/bulk-placement`
 - `adminApp.products.regions.put` -> `PUT /api/admin/app/products/:productId/regions`
@@ -166,10 +175,8 @@ Included methods:
 
 Explicitly excluded:
 
-- `POST /api/admin/app/products/create`
 - `POST /api/admin/app/products/delete`
-- `POST /api/admin/app/products/assign-owner`
-- Product-line create/delete/assign-owner routes
+- Product-line delete routes
 - Clear-all routes (`POST /clear-all/start`, `GET /clear-all/status/:operationId`)
 - Any settings routes (`GET /api/core/settings`, `POST /api/admin/settings/update`)
 
@@ -226,7 +233,18 @@ Create and update bodies use camelCase. Product create and update accept optiona
 
 `GET /api/admin/app/products/fetch` and `GET /api/admin/app/product-lines/fetch` return those roles as camelCase `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers` (usernames and group names). Stored role types are `owner`, `technical_owner`, `commercial_owner`, and `specialist`. Specialist groups use role type `product_specialists`.
 
-A product that belongs to a line does not keep its own role rows. Access checks delegate to the line. A user who is the line `owner`, `technical_owner`, or `commercial_owner`, a direct specialist user, or a member of the line specialist groups inherits specialist access to the products in that line.
+A product that belongs to a line inherits `owner`, `technical_owner`, and `commercial_owner` from the line. Specialists (`specialist` users and `product_specialists` groups) are catalog contacts only and never grant admin access.
+
+List rows (`fetch-all-products`, `product-lines/fetch-all`) and fetch payloads (`products/fetch`, `product-lines/fetch`) include `capabilities`: `can_update`, `can_delete`, `can_change_owner`, `can_manage_form`. Read `capabilities` before writing.
+
+- Local `owner`: `can_update=true`, `can_manage_form=true`, `can_change_owner=true` on standalone products and product lines (`false` on line members), `can_delete=false`.
+- Local `technical_owner` / `commercial_owner`: `can_update=true`, `can_change_owner=false`, `can_manage_form=false` (can edit custom form `answers`, cannot switch/detach/publish form schema), `can_delete=false`.
+- `role.adminApp.productsEditor`: `can_update=true` and `can_manage_form=true` on all products/lines; `can_change_owner=true` only on own standalone products/lines (`IsOwner`).
+- When `can_change_owner` is false, omit `owner` on `POST /update` (sending a different username is `403 AZN-ERR-403`).
+- Local denials return `403 AZN-ERR-403` without `meta.required`. `manage_form` denial is `403 ADM_PRD-ERR-004` (`meta.reason = "manage_form_forbidden"`).
+- Owner create/assign validates an active staff principal via `core/owners` (`OWN-ERR-400-*`).
+- Without `update:all`, placing a product into `memberLineId` requires `can_update` on that line, attaching `memberProductIds` on a line requires `can_update` on every product, and `assign-owner` / `bulk-*` check permissions atomically across all matched items before any write.
+- Private `product` and `product_line` custom forms inherit `owner_user_id` from the parent product/line.
 
 `AdminApp.Products` settings `product.roles.require.technical.owner` and `product.roles.require.commercial.owner` default to false. When either is true, product-line create/update and standalone product create/update must send that role. A missing required role is `VAL-ERR-001`.
 
@@ -359,13 +377,16 @@ Pairing semantics note: `relationKind` is `optional`, `required`, `incompatible`
 - `scripts/admin-products-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/admin-products-options-list.sh`
 - `scripts/admin-products-statuses-list.sh`
+- `scripts/admin-products-forms-list.sh`
 - `scripts/admin-products-catalog-section-options.sh`
 - `scripts/admin-products-regions-get.sh <product_id>`
 - `scripts/admin-products-linked-kb-get.sh <product_id>`
 - `scripts/admin-products-option-pairs-read.sh <payload.json>`
 - `scripts/admin-products-option-pairs-count.sh <payload.json>`
 - `scripts/admin-products-taxable-categories-by-region.sh <region_id>`
+- `scripts/admin-products-create.sh <payload.json> [--technical-owner <username>] [--commercial-owner <username>]`
 - `scripts/admin-products-update.sh <payload.json> [--technical-owner <username>] [--commercial-owner <username>]`
+- `scripts/admin-products-assign-owner.sh <payload.json>`
 - `scripts/admin-products-import.sh <payload.json>`
 - `scripts/admin-products-bulk-status.sh <payload.json>`
 - `scripts/admin-products-bulk-placement.sh <payload.json>`
@@ -375,7 +396,9 @@ Pairing semantics note: `relationKind` is `optional`, `required`, `incompatible`
 - `scripts/admin-product-lines-list.sh [--language english|russian] [--search "<text>"] [--status CODE]`
 - `scripts/admin-product-lines-get.sh <line_id>`
 - `scripts/admin-product-lines-search.sh <query> [--limit N] [--language english|russian]`
+- `scripts/admin-product-lines-create.sh <payload.json> [--owner <username>] [--technical-owner <username>] [--commercial-owner <username>] [--specialists-groups <name,name>] [--specialists-users <username,username>]`
 - `scripts/admin-product-lines-update.sh <payload.json> [--owner <username>] [--technical-owner <username>] [--commercial-owner <username>] [--specialists-groups <name,name>] [--specialists-users <username,username>]`
+- `scripts/admin-product-lines-assign-owner.sh <payload.json>`
 - `scripts/admin-product-lines-bulk-status.sh <payload.json>`
 - `scripts/admin-product-lines-bulk-placement.sh <payload.json>`
 - `scripts/admin-products-regions-put.sh <product_id> <payload.json>`
@@ -390,14 +413,19 @@ Pairing semantics note: `relationKind` is `optional`, `required`, `incompatible`
 ## Usage examples
 
 ```bash
+bash ../role-basic/scripts/admin-app-access-get.sh
 bash scripts/admin-products-list.sh --search "widget"
+bash scripts/admin-products-create.sh ./payloads/create-product.json
 bash scripts/admin-products-update.sh ./payloads/update-status.json
 bash scripts/admin-products-get.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e"
 bash scripts/admin-products-search.sh "widget"
+bash scripts/admin-products-forms-list.sh
 bash scripts/admin-product-lines-list.sh --search "bundle"
+bash scripts/admin-product-lines-create.sh ./payloads/create-product-line.json
 bash scripts/admin-product-lines-update.sh ./payloads/update-product-line.json
+bash scripts/admin-products-assign-owner.sh ./payloads/assign-owner.json
 bash scripts/admin-products-linked-kb-add.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e" "article-uuid"
-bash scripts/admin-products-regions-set-category.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e" 1 2
+bash scripts/admin-products-regions-set-category.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e" "11111111-1111-4111-8111-111111111111" 2
 bash scripts/admin-products-specialists-add.sh "b7de7d69-7e16-4f45-a389-8e7f45e4587e" "product_specialists"
 bash scripts/admin-products-import.sh ./payloads/import-batch.json
 bash scripts/admin-products-catalog-section-options.sh

@@ -3,9 +3,9 @@ name: role-admin-app-services-auditor
 description: >
   Read-only design-time oversight of catalog services and AdminApp.Services
   and AdminApp.Practices settings for bots mapped to
-  role.adminApp.servicesAuditor. Form reads belong to
-  role-admin-app-forms-auditor.
-last_release: "0.29.16"
+  role.adminApp.servicesAuditor, and for a local dispatcher on a catalog
+  service. Form reads belong to role-admin-app-forms-auditor.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,14 @@ required_environment_variables:
 # role-admin-app-services-auditor
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Design-time read-only oversight for role.adminApp.servicesAuditor.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document the local card-role access model. A dispatcher uses this skill. owner and technical_owner use role-admin-app-services-admin. support_tier1..3 have no Admin Services access.
+- List and fetch return capabilities. Check services.canViewSection with role-basic/scripts/admin-app-access-get.sh. Search filters to locally readable services without adminApp:services:read:all and adminApp:forms:read:all.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-services-auditor and map it to role.adminApp.servicesAuditor.
@@ -66,7 +70,7 @@ Changes in v0.28.3:
 - Runtime oversight composes the read scripts of the work skills, `role-basic` (`chat-channel-get.sh` on channel `requester`), and `role-basic` (`fs-files-list.sh`). `service:requests:read:all` is full read-only visibility across all rows.
 -->
 
-Read-only design-time oversight for bots assigned to `role.adminApp.servicesAuditor` (*Role Admin Services Auditors*).
+Read-only design-time oversight for bots assigned to `role.adminApp.servicesAuditor` (*Role Admin Services Auditors*), and for an active bot with no `role.adminApp.services*` group that is a local `dispatcher` on a catalog service.
 
 Run the scripts that ship in this skill directory. Do not recreate them by writing their source back out. Install the skill by direct download or, once the pack bundle exists, by `base64 -d | tar xz`.
 
@@ -87,6 +91,24 @@ Permissions the group holds:
 
 The group has no `work:*` permission. Runtime Work audit is a separate role, `role.work.auditor` (*Role Work Auditors*), composed from `role-basic`, `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`.
 
+## Local card-role access
+
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`GET /api/admin/app/access`, `ADM_APP-SUC-001`). Open Admin Services when `data.services.canViewSection` is true. A disabled services module makes that flag false.
+
+A bot without `role.adminApp.services*` can still enter through a card role on `app.services`:
+
+- `owner` (`owner_user_id`): read, update, assign-owner (`can_update=true`, `can_change_owner=true`, `can_view_offerings=true`, `can_delete=false`). Use `role-admin-app-services-admin`.
+- `technical_owner`: read and update (`can_update=true`, `can_change_owner=false`, `can_view_offerings=true`, `can_delete=false`). Use `role-admin-app-services-admin`. On `POST /update`, omit `owner` or send the unchanged current owner; a different owner is `403 AZN-ERR-403`.
+- `dispatcher`: read-only (`can_update=false`, `can_change_owner=false`, `can_view_offerings=true`, `can_delete=false`). Use this skill.
+- `support_tier1` .. `support_tier3` group members: no Admin Services access (`403 AZN-ERR-403`).
+- `role.adminApp.servicesAuditor` combined with local `owner` or `technical_owner` receives those local write capabilities on that service. Writes still belong to `role-admin-app-services-admin`.
+
+Every list row of `GET /api/admin/app/services/fetchallservices` and the single-service payload of `GET /api/admin/app/services/fetchsingleservice` include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_view_offerings`). Fetch returns the service object as `data`, so the flags are `data.capabilities`. A local denial is `403 AZN-ERR-403` without `meta.required`.
+
+`GET /api/admin/app/services/services/search` is unrestricted with `adminApp:services:read:all` or `adminApp:forms:read:all`. Otherwise it returns only services the caller can read locally, or `403 AZN-ERR-403` when the caller has no local card role.
+
+`POST /create`, `POST /deleteservices`, and `AdminApp.Services` / `AdminApp.Practices` settings still require their global RBAC permissions.
+
 ## Role composition
 
 - `role-basic` obtains and refreshes the JWT. This skill calls `/api/*` only through `role-request.sh`.
@@ -103,7 +125,7 @@ Design-time reads wrapped by this skill:
 - `adminApp.services.catalogSectionOptions.list` -> `GET /api/admin/app/services/catalog-section-options`
 - `adminApp.services.settings.read` -> `GET /api/core/settings`
 
-`GET /api/admin/app/services/services/search` accepts `adminApp:services:read` or `adminApp:forms:read`. This skill uses the services grant.
+`GET /api/admin/app/services/services/search` accepts `adminApp:services:read` or `adminApp:forms:read`, or a local card role when both global grants are absent. This skill uses the services grant or the local dispatcher read.
 
 Explicitly excluded:
 

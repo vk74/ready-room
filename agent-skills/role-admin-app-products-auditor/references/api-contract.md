@@ -1,10 +1,15 @@
 # evi API contract - Admin Products auditor
 
 <!--
-version: 0.29.18
+version: 0.29.19
 Short description: Auditor-scope Admin Products endpoint contract for role-admin-app-products-auditor.
 File: api-contract.md
-Last release: 0.29.18
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- region_id examples and the taxable-categories path param are regions-dictionary item UUIDs.
+- Documented GET /api/admin/app/products/forms (ADM_PRD-SUC-035) and capabilities on list and fetch.
+- Auditor read:all combines with local card roles. Specialists never grant admin access.
 
 Changes in v0.29.18:
 - GET /api/admin/app/products/regions is a consumer read of the regions dictionary and does not require reference:* permissions.
@@ -106,14 +111,14 @@ Failure:
 
 ## Scope behavior
 
-Auditor bots use `adminApp:products:read:all`, so product read routes are global (no own-scope filtering). Settings read is allowed via `adminApp:settings:products:read:all`.
+Auditor bots use `adminApp:products:read:all`, so product read routes are global. That role combines with local card roles (`owner`, `technical_owner`, `commercial_owner`) on specific products or lines; `capabilities` on list rows and fetch payloads reflect the effective write rights (`can_update`, `can_delete`, `can_change_owner`, `can_manage_form`). Specialists (`specialist` users and `product_specialists` groups) never grant admin access. Check `products.canViewSection` with `role-basic/scripts/admin-app-access-get.sh`. Settings read is allowed via `adminApp:settings:products:read:all`.
 
 ## Auditor endpoints
 
 ### `GET /api/admin/app/products/fetch-all-products`
 
 - Purpose: paginated product list with search, sort, and filters
-- Permission: `adminApp:products:read` (`:all` or `:own`)
+- Permission: `adminApp:products:read:all`, or a local card role on that product
 - Success code: `ADM_PRD-SUC-011`
 - Query params (all optional):
   - `page` (default `1`)
@@ -138,7 +143,13 @@ Auditor bots use `adminApp:products:read:all`, so product read routes are global
       "owner": "username",
       "specialists_groups": ["group.name"],
       "name": "Product title",
-      "product_lines": ["Line name"]
+      "product_lines": ["Line name"],
+      "capabilities": {
+        "can_update": false,
+        "can_delete": false,
+        "can_change_owner": false,
+        "can_manage_form": false
+      }
     }
   ],
   "pagination": {
@@ -161,7 +172,17 @@ Auditor bots use `adminApp:products:read:all`, so product read routes are global
 
 ```json
 {
-  "product": { "product_id": "uuid", "product_code": "PRD-001", "status_code": "active" },
+  "product": {
+    "product_id": "uuid",
+    "product_code": "PRD-001",
+    "status_code": "active",
+    "capabilities": {
+      "can_update": false,
+      "can_delete": false,
+      "can_change_owner": false,
+      "can_manage_form": false
+    }
+  },
   "translations": [
     {
       "translation_id": "uuid",
@@ -200,6 +221,15 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 - `data` shape: same as list (`products` + `pagination`)
 - Practical note: in many real flows `excludeProductId` should be treated as required input.
 
+### `GET /api/admin/app/products/forms`
+
+- Purpose: global product form and readable product-line default forms
+- Permission: products section access (`read:all` or a local card role)
+- Success code: `ADM_PRD-SUC-035`
+- Script: `admin-products-forms-list.sh`
+- `data.global_form`: active global product form, or `null`
+- `data.line_forms`: readable product lines. Each entry has `line_id`, `line_code`, `name`, `default_form_mode` (`inherit`, `none`, or `form`), `default_form_id`, and optional `form`
+
 ### `GET /api/admin/app/products/fetch-statuses`
 
 - Purpose: list valid `app.product_status` enum values
@@ -223,7 +253,7 @@ Note: `specialistsGroups` in this response uses camelCase (legacy shape).
 ```json
 [
   {
-    "region_id": 1,
+    "region_id": "11111111-1111-4111-8111-111111111111",
     "region_name": "Default",
     "category_id": 2,
     "category_name": "Standard VAT"
@@ -328,7 +358,7 @@ Mode-specific payload examples:
 ```json
 [
   {
-    "region_id": 1,
+    "region_id": "11111111-1111-4111-8111-111111111111",
     "region_name": "EU",
     "created_at": "2024-01-01T00:00:00Z",
     "updated_at": null
@@ -341,7 +371,7 @@ Mode-specific payload examples:
 - Purpose: taxable categories available for a region (regions/VAT editor reference data)
 - Permission: `adminApp:products:read`
 - Success code: `ADM_PRD-SUC-016`
-- Path param: `regionId` — integer region id
+- Path param: `regionId` — regions-dictionary item UUID
 - `data`: array (not wrapped):
 
 ```json
@@ -356,7 +386,7 @@ Mode-specific payload examples:
 - Permission: `adminApp:products:read`
 - Success code: `ADM_PRD-SUC-021`
 - Query params: `language`, `searchQuery`, `statusFilter`
-- `data` shape: `{ "productLines": [...] }`
+- `data` shape: `{ "productLines": [...] }`. Each row includes `capabilities`.
 
 ### `GET /api/admin/app/product-lines/fetch`
 
@@ -364,6 +394,7 @@ Mode-specific payload examples:
 - Permission: `adminApp:products:read`
 - Success code: `ADM_PRD-SUC-027`
 - Query params: `id` (required line UUID)
+- `data.productLine` includes `capabilities`
 
 ### `GET /api/admin/app/product-lines/search`
 
@@ -386,7 +417,7 @@ jq '.data.settings["AdminApp.Products"]'
 ## Common auditor-relevant error codes
 
 - `AUT-ERR-401`: missing/invalid/expired JWT (retry after re-auth)
-- `AZN-ERR-403`: caller lacks permission or product is outside `:own` scope
+- `AZN-ERR-403`: caller lacks permission or a local card role on that product. Local denials omit `meta.required`.
 - `USR-ERR-404`: product not found (`GET /fetch`)
 - `VAL-ERR-400`: missing required query/path parameter
 - `VAL-ERR-001`: invalid request body (pairs POST routes)

@@ -1,10 +1,14 @@
 # API contract — role-admin-app-services-auditor
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Design-time read contract for role-admin-app-services-auditor.
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document local card-role reads, capabilities on list and fetch, filtered service search, and local AZN-ERR-403 without meta.required.
+- Check services.canViewSection with GET /api/admin/app/access.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-services-auditor and map it to role.adminApp.servicesAuditor.
@@ -74,7 +78,11 @@ Failure:
 
 `role.adminApp.servicesAuditor` holds `adminApp:module:access`, `adminApp:settings:services:access`, `adminApp:settings:services:read:all`, and `adminApp:services:read:all`. `settings:read:common` comes from `role.users.registered`.
 
-`adminApp:services:read:all` reads every catalog service. There is no own-row filter on those admin reads. Work-item forms belong to `role-admin-app-forms-auditor`.
+`adminApp:services:read:all` reads every catalog service. Without that grant, list and fetch keep only services the caller can read through a local card role (`owner`, `technical_owner`, or `dispatcher`). A dispatcher is read-only. `owner` and `technical_owner` receive write capabilities on that service and use `role-admin-app-services-admin`. `support_tier1` .. `support_tier3` have no Admin Services access. Work-item forms belong to `role-admin-app-forms-auditor`.
+
+`GET /api/admin/app/access` (`role-basic` `admin-app-access-get.sh`, `ADM_APP-SUC-001`) reports `data.services.canViewSection`. Call it before the service reads.
+
+List rows and the fetch payload include `capabilities`: `can_update`, `can_delete`, `can_change_owner`, `can_view_offerings`. Fetch returns the service as `data`, so the flags are `data.capabilities`. A local denial is `403 AZN-ERR-403` without `meta.required`.
 
 The group has no `work:*` permission. Runtime Work audit is `role.work.auditor`, composed from `role-basic`, `role-work-service-requests`, `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`.
 
@@ -85,7 +93,7 @@ Catalog service routes also require the services module to be enabled. This skil
 ### `GET /api/admin/app/services/fetchallservices`
 
 - Script: `admin-services-list.sh`
-- Permission: `adminApp:services:read` (`adminApp:services:read:all` satisfies it)
+- Permission: `adminApp:services:read` (`adminApp:services:read:all` satisfies it), or a local card role on at least one service
 - Success code: `ADM_SVC-SUC-004`
 - Query params (all optional):
   - `page` (default `1`)
@@ -114,7 +122,13 @@ Catalog service routes also require the services module to be enabled. This skil
       "created_at": "2026-01-01T00:00:00Z",
       "created_by": "uuid",
       "modified_at": null,
-      "modified_by": null
+      "modified_by": null,
+      "capabilities": {
+        "can_update": false,
+        "can_delete": false,
+        "can_change_owner": false,
+        "can_view_offerings": true
+      }
     }
   ],
   "pagination": {
@@ -131,18 +145,19 @@ Catalog service routes also require the services module to be enabled. This skil
 ### `GET /api/admin/app/services/fetchsingleservice`
 
 - Script: `admin-services-get.sh <service_uuid>`
-- Permission: `adminApp:services:read`
+- Permission: `adminApp:services:read`, or a local card role on that service
 - Success code: `ADM_SVC-SUC-001`
 - Query: `id` (required UUID)
-- Missing `id`: `VAL-ERR-400`. Unknown id: `USR-ERR-404`.
-- `data` is one service object: identity (`id`, `service_id`, `translation_key`, `status`, `catalog_section_ids`, `icon_name`, `comments`, audit columns), owner (`owner_user_id`, `owner` username), role labels (`technical_owner`, `dispatcher`, `support_tier1`, `support_tier2`, `support_tier3`), and `translations[]` (`translation_id`, `language_code`, `name`, `description_short`, `description_long`, `purpose`).
+- Missing `id`: `VAL-ERR-400`. Unknown id: `USR-ERR-404`. Unreadable service: `403 AZN-ERR-403` without `meta.required`.
+- `data` is one service object: identity (`id`, `service_id`, `translation_key`, `status`, `catalog_section_ids`, `icon_name`, `comments`, audit columns), owner (`owner_user_id`, `owner` username), role labels (`technical_owner`, `dispatcher`, `support_tier1`, `support_tier2`, `support_tier3`), `translations[]` (`translation_id`, `language_code`, `name`, `description_short`, `description_long`, `purpose`), and `capabilities`.
 
 ### `GET /api/admin/app/services/services/search`
 
 - Script: `admin-services-search.sh <query>`
-- Permission: `adminApp:services:read` or `adminApp:forms:read`. This skill uses the services grant.
+- Permission: `adminApp:services:read` or `adminApp:forms:read`. This skill uses the services grant or a local card role.
 - Success code: `ADM_SVC-SUC-016`
 - Query: `q` (contains-match on name, `service_id`, or `translation_key`), `limit` (default `20`, outside `1..100` becomes `20`), `language` (default `english`)
+- Without `adminApp:services:read:all` and `adminApp:forms:read:all`, results are limited to locally readable services. No local card role: `403 AZN-ERR-403`.
 - `data`: `{ "items": [{ "uuid", "name", "service_id" }] }`
 
 ### `GET /api/admin/app/services/catalog-section-options`
@@ -173,7 +188,7 @@ This skill does not call Work routes. Runtime Work audit is `role.work.auditor`,
 ## Common error codes
 
 - `AUT-ERR-401`: missing, invalid, or expired JWT. `role-request.sh` retries once after re-auth.
-- `AZN-ERR-403`: missing permission, or the account is disabled
+- `AZN-ERR-403`: missing permission, a local card-role denial (no `meta.required`), or the account is disabled
 - `ADM_SRV-ERR-403-MODULE-DISABLED`: services module is off (catalog service routes)
 - `VAL-ERR-400`: service fetch called without `id`
 - `USR-ERR-404`: service UUID not found

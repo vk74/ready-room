@@ -3,9 +3,10 @@ name: role-admin-app-services-admin
 description: >
   Design-time administration of catalog services, owner assignment, and
   AdminApp.Services and AdminApp.Practices settings for bots mapped to
-  role.adminApp.servicesAdmin. Form lifecycle belongs to
+  role.adminApp.servicesAdmin, and for a local owner or technical_owner
+  on a catalog service. Form lifecycle belongs to
   role-admin-app-forms-admin.
-last_release: "0.29.16"
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +34,14 @@ required_environment_variables:
 # role-admin-app-services-admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Design-time admin skill for catalog services and AdminApp service settings.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document the local card-role access model. owner and technical_owner use this skill. A dispatcher uses role-admin-app-services-auditor. support_tier1..3 have no Admin Services access.
+- List and fetch return capabilities. Check services.canViewSection with role-basic/scripts/admin-app-access-get.sh. Assign-owner without update:all requires ownership of every matched service. Owner create and assign validate staff principals (OWN-ERR-400-*).
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-services-admin and map it to role.adminApp.servicesAdmin.
@@ -72,7 +77,7 @@ Changes in v0.28.3:
 -->
 
 Design-time services admin skill for bots assigned to `role.adminApp.servicesAdmin`
-(*Role Admin Services Administrators*).
+(*Role Admin Services Administrators*), and for an active bot with no `role.adminApp.services*` group that is a local `owner` or `technical_owner` on a catalog service.
 
 Run the scripts in `scripts/`. Do not retype them.
 
@@ -100,6 +105,26 @@ Runtime queues, bulk deletes, and updates to `Work.Visibility`, `Work.Retention`
 and `Work.Fs.Quotas` belong to `role.work.*` (`role-work-*` and `role-work-admin`).
 Processes (`/api/admin/app/processes/*`) stay out of scope. There is no process RBAC yet.
 
+## Local card-role access
+
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`GET /api/admin/app/access`, `ADM_APP-SUC-001`). Open Admin Services when `data.services.canViewSection` is true. A disabled services module makes that flag false.
+
+A bot without `role.adminApp.services*` can still enter through a card role on `app.services`:
+
+- `owner` (`owner_user_id`): read, update, assign-owner (`can_update=true`, `can_change_owner=true`, `can_view_offerings=true`, `can_delete=false`). Use this skill.
+- `technical_owner`: read and update (`can_update=true`, `can_change_owner=false`, `can_view_offerings=true`, `can_delete=false`). Use this skill. On `POST /update`, omit `owner` or send the unchanged current owner; a different owner is `403 AZN-ERR-403`.
+- `dispatcher`: read-only (`can_update=false`, `can_change_owner=false`, `can_view_offerings=true`, `can_delete=false`). Use `role-admin-app-services-auditor`.
+- `support_tier1` .. `support_tier3` group members: no Admin Services access (`403 AZN-ERR-403`).
+- `role.adminApp.servicesAuditor` combined with local `owner` or `technical_owner` receives those local write capabilities on that service.
+
+Every list row of `GET /api/admin/app/services/fetchallservices` and the single-service payload of `GET /api/admin/app/services/fetchsingleservice` include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_view_offerings`). Fetch returns the service object as `data`, so the flags are `data.capabilities`. Read them before writing. A local denial is `403 AZN-ERR-403` without `meta.required`.
+
+`GET /api/admin/app/services/services/search` is unrestricted with `adminApp:services:read:all` or `adminApp:forms:read:all`. Otherwise it returns only services the caller can read locally, or `403 AZN-ERR-403` when the caller has no local card role.
+
+`POST /api/admin/app/services/assign-owner` without `adminApp:services:update:all` verifies that the caller owns every matched service in the batch before any update. Otherwise it returns `403 AZN-ERR-403` without `meta.required`. Owner create and assignment validate an active staff principal through `core/owners` (`OWN-ERR-400-*`).
+
+`POST /create`, `POST /deleteservices`, and `AdminApp.Services` / `AdminApp.Practices` settings still require their global RBAC permissions.
+
 ## Role composition
 
 - `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
@@ -121,7 +146,7 @@ Included methods:
 - `adminApp.services.settings.read` -> `GET /api/core/settings`
 - `adminApp.services.settings.update` -> `POST /api/admin/settings/update`
 
-`GET /api/admin/app/services/services/search` accepts `adminApp:services:read` or `adminApp:forms:read`. This skill uses the services grant.
+`GET /api/admin/app/services/services/search` accepts `adminApp:services:read` or `adminApp:forms:read`, or a local card role when both global grants are absent. This skill uses the services grant or a local owner or technical_owner read.
 
 Explicitly excluded:
 
@@ -151,7 +176,7 @@ back into those bodies.
 
 Create requires `owner`, `dispatcher`, `support_tier1`, and `translations`.
 
-- `owner` and `dispatcher` are active standard or bot usernames. `technical_owner` is the same, and is optional.
+- `owner` is an active staff principal (standard or bot). Create validates it through `core/owners` (`OWN-ERR-400-*`). `dispatcher` is an active standard or bot username. `technical_owner` is the same as dispatcher, and is optional.
 - `support_tier1` is an active non-system group name. `support_tier2` and `support_tier3` are the same, and are optional.
 - `translations` needs at least one allowed language with a non-empty `name`.
 - `status` is `draft`, `active`, `planned_maintenance`, `emergency_maintenance`, or `archived`. Omitted status is `draft`.
@@ -160,6 +185,7 @@ Create requires `owner`, `dispatcher`, `support_tier1`, and `translations`.
 
 Update requires `"id": "<service-uuid>"`.
 
+- A caller without `can_change_owner` must omit `owner` or send the unchanged current owner username. A different owner is `403 AZN-ERR-403`.
 - Omit `catalog_section_ids` to keep section placements. A present array, including `[]`, replaces them.
 - Omit `translations` and the role/identity fields (`owner`, `technical_owner`, `dispatcher`, `support_tier1`, `support_tier2`, `support_tier3`, `translation_key`, `icon_name`, `comments`) to keep junction roles.
 - When any of those fields is included, the backend deletes the service's junction roles and writes them again from the payload. `dispatcher` and `support_tier1` are required in that payload. `translations` upserts each language that has a non-empty `name`; it does not delete the other language.

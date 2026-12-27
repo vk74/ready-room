@@ -1,10 +1,11 @@
 ---
 name: role-admin-app-forms-admin
 description: >
-  Design-time administration of work-item forms (service_request, user, and bot),
-  catalog binding, and AdminApp.Forms settings for bots mapped to
-  role.adminApp.formsAdmin.
-last_release: "0.29.16"
+  Design-time administration of work-item forms (service_request, organization,
+  user, bot, and the global product form), catalog binding, owner assignment,
+  and AdminApp.Forms settings for bots mapped to role.adminApp.formsAdmin, and
+  for a local global-form owner or a bound-service owner or technical_owner.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +33,16 @@ required_environment_variables:
 # role-admin-app-forms-admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Design-time admin skill for work-item forms and AdminApp.Forms settings.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- admin-forms-list.sh accepts --kind product. admin-forms-create.sh drops regionId for product.
+- Identity update rejects regionId for product, matching the other kinds that do not require a region.
+- Document local form access. A global form owner, and a bound-service owner or technical_owner, use this skill. A bound-service dispatcher uses role-admin-app-forms-auditor.
+- Added admin-forms-usage-list.sh and admin-forms-assign-owner.sh. Document the product kind, capabilities, OWN-ERR-400-*, and GET /api/admin/app/access.
 
 Changes in v0.29.16:
 - Initial skill for role.adminApp.formsAdmin. Form lifecycle scripts and AdminApp.Forms settings moved from the former services admin skill.
@@ -43,7 +50,7 @@ Changes in v0.29.16:
 - Catalog binding looks up a service with GET /api/admin/app/services/services/search, which accepts adminApp:forms:read.
 -->
 
-Design-time forms admin skill for bots assigned to `role.adminApp.formsAdmin`.
+Design-time forms admin skill for bots assigned to `role.adminApp.formsAdmin`, and for an active bot with no `role.adminApp.forms*` group that owns a global form or holds `owner` or `technical_owner` on a catalog service bound to a `service_request` form.
 
 Run the scripts in `scripts/`. Do not retype them.
 
@@ -68,6 +75,23 @@ These keys are the whole grant. The role has no `adminApp:services:*` permission
 
 This skill ships the same form GET scripts as `role-admin-app-forms-auditor`, matching the former services admin and auditor split.
 
+## Local form access
+
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`GET /api/admin/app/access`, `ADM_APP-SUC-001`). Open Admin Forms when `data.forms.canViewSection` is true. `data.forms.canCreateServiceRequest` is true when the caller may create a `service_request` form.
+
+A bot without `role.adminApp.forms*` can still enter through form ownership or a card role on the bound catalog service:
+
+- Global form owner (`owner_user_id` on `form_scope = 'global'`): read, update identity/versions/publish/discard (`can_update=true`), assign-owner (`can_change_owner=true`), and delete an own never-published draft (`current_version_id IS NULL` -> `can_delete=true`) when the form is unbound and unreferenced. Use this skill.
+- Bound catalog service card roles (`owner`, `technical_owner`, `dispatcher` on the bound `service_request` form's `service_id`): read (`CanReadForm`). A dispatcher uses `role-admin-app-forms-auditor`.
+- Bound-service `owner` and `technical_owner` also grant `can_bind_catalog_service` when combined with `can_update` and a writable service, and `can_change_catalog_order` when combined with `can_update` and a write role on the bound service.
+- Local `service_request` form creation is allowed when `services.module.enabled` is true, the caller owns a service or holds `technical_owner`, and `owners.ValidateForCreate` accepts the caller as a staff owner (`forms.canCreateServiceRequest`). Create still validates the actor as the form owner (`OWN-ERR-400-*`).
+
+List rows and form detail include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_bind_catalog_service`, `can_change_catalog_order`). Fetch returns the form as `data`, so the flags are `data.capabilities`. Read them before writing. A local denial is `403 AZN-ERR-403` without `meta.required`.
+
+`POST /api/admin/app/forms/assign-owner` without `adminApp:forms:update:all` verifies that the caller owns every matched global form before any update. Otherwise it returns `403 AZN-ERR-403` without `meta.required`. The new owner must be an active staff principal (`OWN-ERR-400-*`).
+
+`AdminApp.Forms` settings still require `adminApp:settings:forms:*`.
+
 ## Role composition
 
 - `role-basic` obtains and refreshes the JWT. Every script calls `/api/*` only through `role-request.sh`.
@@ -80,6 +104,8 @@ Included methods:
 
 - `adminApp.forms.list` -> `GET /api/admin/app/forms/fetch-all`
 - `adminApp.forms.get` -> `GET /api/admin/app/forms/<form_uuid>`
+- `adminApp.forms.usage` -> `GET /api/admin/app/forms/<form_uuid>/usage`
+- `adminApp.forms.assignOwner` -> `POST /api/admin/app/forms/assign-owner`
 - `adminApp.forms.regions` -> `GET /api/admin/app/forms/regions`
 - `adminApp.forms.search` -> `GET /api/admin/app/services/forms/search`
 - `adminApp.services.search` -> `GET /api/admin/app/services/services/search`
@@ -121,12 +147,13 @@ Registered kinds the server can seed (`IsKindImplemented`):
 | `organization` | `forward_active` | true | false | false | Four core sections and eight core data fields. `regionId` is a regions-dictionary item UUID. Omit it to take the first free region. |
 | `user` | `forward_active` | false | false | false | Singleton (`region_id` null). `admin-forms-create.sh` drops `regionId`. A second user form returns `ADM_FRM-ERR-009` (`meta.reason` `singleton_form_already_exists`, `meta.kind`). |
 | `bot` | `forward_active` | false | false | false | Singleton (`region_id` null). `admin-forms-create.sh` drops `regionId`. A second bot form returns `ADM_FRM-ERR-009` (`meta.reason` `singleton_form_already_exists`, `meta.kind`). |
+| `product` | `forward_active` | false | false | true | Global singleton. `admin-forms-create.sh` drops `regionId`. Starter section `section_additional_attributes`. A second global product form returns `ADM_FRM-ERR-009`. Private `product` / `product_line` forms stay in the Products skills. |
 
-`incident`, `problem`, and `change` are accepted by the list filter. They are not registered kinds, so create returns `ADM_FRM-ERR-004` with `meta.reason` `work_item_kind_not_implemented`.
+`incident`, `problem`, and `change` are accepted by the list filter. They are not registered kinds, so create returns `ADM_FRM-ERR-004` with `meta.reason` `work_item_kind_not_implemented`. A local creator without `adminApp:forms:create:all` may create only a catalog-binding kind (`service_request`).
 
-`GET /api/admin/app/forms/fetch-all` and `GET /api/admin/app/forms/:id` include `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, and `allows_tabs` (true only for `service_request`). Rows have no `catalog_status`. Detail also includes `core_rules` and `preview_blocks`. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`, and, when the kind sets them, `locked_dictionary_id`, `locked_binding_mode`, `locked_multiple`. Breaking a lock is `ADM_FRM-ERR-004` with `dictionary_id_locked`, `binding_mode_locked`, or `multiple_locked` (`meta.field` is the field key). `preview_blocks` (`key`, `placement` of `after_section:<sectionKey>` or `footer`, `label`, `fields[]`) are read-only operational sections registered by the kind. `service_request` registers none, so the key is omitted. `organization` registers `hierarchy`. `user` registers `status` and `security`. `bot` registers `operations` and `audit`. Preview blocks are not stored fields and store no answer.
+`GET /api/admin/app/forms/fetch-all` and `GET /api/admin/app/forms/:id` include `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `allows_tabs` (true for `service_request` and `product`), `products_count`, and `capabilities`. Rows have no `catalog_status`. Detail also includes `core_rules` and `preview_blocks`. `core_rules` maps each core field key to `required_locked`, `enabled_locked`, `locked_max_length`, `allow_default_value`, `forbid_static_options`, `widget`, `companion_keys`, and, when the kind sets them, `locked_dictionary_id`, `locked_binding_mode`, `locked_multiple`. Breaking a lock is `ADM_FRM-ERR-004` with `dictionary_id_locked`, `binding_mode_locked`, or `multiple_locked` (`meta.field` is the field key). `preview_blocks` (`key`, `placement` of `after_section:<sectionKey>` or `footer`, `label`, `fields[]`) are read-only operational sections registered by the kind. `service_request` registers none, so the key is omitted. `organization` registers `hierarchy`. `user` registers `status` and `security`. `bot` registers `operations` and `audit`. Preview blocks are not stored fields and store no answer.
 
-`kindFilter` on `GET /api/admin/app/forms/fetch-all` accepts `service_request`, `incident`, `problem`, `change`, `organization`, `user`, and `bot`. `admin-forms-list.sh` sends `--kind` as that filter. `user` and `bot` are applied.
+`kindFilter` on `GET /api/admin/app/forms/fetch-all` accepts `service_request`, `incident`, `problem`, `change`, `organization`, `user`, `bot`, and `product`. List rows include `products_count`. `admin-forms-list.sh` accepts `--kind` for all eight of those values, including `product`.
 
 `GET /api/admin/app/forms/regions` lists items of the system `regions` tree dictionary. Each row is `region_id` (the dictionary item UUID, column `item_id`), `region_name` (English label, otherwise Russian label, otherwise the item code), and `bound_form_id` (the organization form bound to that item, or null). The response has no field named `id` or `item_id`.
 
@@ -156,7 +183,7 @@ A custom `type: "reference"` field:
 - Form definitions have no `visibilityRules`. Do not add one, and do not use a `type: "reference"` field as a condition source.
 - A snapshot item may include optional `path`: ancestor localized labels from the root down to the parent, excluding the item's own label. Flat items and tree roots omit `path`.
 
-Identity update omits a field to leave it unchanged. `name` and `regionId` use that rule. `regionId` on a form whose kind does not require a region (`service_request`, `user`, `bot`) is rejected (`region_requires_organization_kind`).
+Identity update omits a field to leave it unchanged. `name` and `regionId` use that rule. `regionId` on a form whose kind does not require a region (`service_request`, `user`, `bot`, `product`) is rejected (`region_requires_organization_kind`).
 
 Catalog update is an authoritative write:
 
@@ -208,8 +235,10 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 
 ## Script map
 
-- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot] [--service-id <uuid>] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
+- `scripts/admin-forms-list.sh [--page N] [--items-per-page N] [--search "<text>"] [--status draft|active] [--kind service_request|incident|problem|change|organization|user|bot|product] [--service-id <uuid>] [--catalog-binding bound|unbound] [--sort-by form_id|name|work_item_kind|status|service_name|owner|created_at|updated_at] [--sort-desc]`
 - `scripts/admin-forms-get.sh <form_uuid>`
+- `scripts/admin-forms-usage-list.sh <form_uuid> [--limit N] [--offset N]`
+- `scripts/admin-forms-assign-owner.sh <payload.json>`
 - `scripts/admin-forms-regions.sh`
 - `scripts/admin-services-forms-search.sh [<query>] [--limit N] [--unbound]`
 - `scripts/admin-services-search.sh <query> [--limit N] [--language english|russian]`
@@ -227,7 +256,10 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 ## Usage examples
 
 ```bash
+bash ../role-basic/scripts/admin-app-access-get.sh
 bash scripts/admin-forms-list.sh --kind service_request --catalog-binding unbound
+bash scripts/admin-forms-usage-list.sh "form-uuid" --limit 50 --offset 0
+bash scripts/admin-forms-assign-owner.sh ./payloads/assign-owner.json
 bash scripts/admin-forms-create.sh ./payloads/create-form.json
 bash scripts/admin-forms-draft-ensure.sh "form-uuid"
 bash scripts/admin-forms-version-save.sh "version-uuid" ./payloads/save-draft.json
@@ -261,6 +293,15 @@ Settings payload (`update-setting.json`):
   "sectionPath": "AdminApp.Forms",
   "settingName": "allowed.languages",
   "value": ["english", "russian"]
+}
+```
+
+Assign-owner payload:
+
+```json
+{
+  "formIds": ["form-uuid"],
+  "newOwnerUsername": "bot_username"
 }
 ```
 

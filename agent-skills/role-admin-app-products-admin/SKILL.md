@@ -4,7 +4,7 @@ description: >
   Admin Products admin skill for evi. Covers full admin scope: read, create,
   update, delete, assign-owner, import, clear-all, and AdminApp.Products settings
   governance for bots mapped to role.adminApp.productsAdmin.
-last_release: "0.29.16"
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the evi instance. Self-contained — auth helper scripts are vendored in scripts/_lib (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,10 +32,14 @@ required_environment_variables:
 # role-admin-app-products-admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Full-scope admin role skill for Admin Products.
 File: SKILL.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Documented GET /api/admin/app/products/forms (ADM_PRD-SUC-035), capabilities, OWN-ERR-400-* owner checks, and private form owner sync.
+- Local card owners combine with role.adminApp.productsAdmin, productsEditor, and productsAuditor. Specialists never grant admin access.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-admin and map it to role.adminApp.productsAdmin.
@@ -137,6 +141,8 @@ Allowed permissions in evi:
 
 Product delete is `:all` only. There is no `adminApp:products:delete:own` grant.
 
+Check section visibility first with `role-basic/scripts/admin-app-access-get.sh` (`products.canViewSection`). Products roles are `role.adminApp.productsAdmin`, `role.adminApp.productsEditor`, and `role.adminApp.productsAuditor`, plus local card owners (`owner`, `technical_owner`, `commercial_owner`). Specialists are catalog contacts only and never grant admin access.
+
 ## Scope (full admin role)
 
 Included methods:
@@ -146,6 +152,7 @@ Included methods:
 - `adminApp.products.search` -> `GET /api/admin/app/products/search`
 - `adminApp.products.options.list` -> `GET /api/admin/app/products/fetch-options`
 - `adminApp.products.statuses.list` -> `GET /api/admin/app/products/fetch-statuses`
+- `adminApp.products.forms.list` -> `GET /api/admin/app/products/forms`
 - `adminApp.products.catalogSectionOptions.list` -> `GET /api/admin/app/products/catalog-section-options`
 - `adminApp.products.regions.get` -> `GET /api/admin/app/products/:productId/regions`
 - `adminApp.products.linkedKbArticles.get` -> `GET /api/admin/app/products/:productId/linked-kb-articles`
@@ -212,7 +219,7 @@ Placement fields on create/update/bulk-placement:
 | Settings update (`AdminApp.Products.*`) | `adminApp:settings:products:update:all` |
 | Settings read (`GET /api/core/settings`) | `adminApp:settings:products:read:all` (auditor) or `adminApp:settings:products:update:all` (admin) |
 
-Editor and specialist roles do **not** have `adminApp:settings:products:update:all`.
+`role.adminApp.productsEditor` and `role.adminApp.productsAuditor` do **not** have `adminApp:settings:products:update:all`.
 
 ## Destructive operations
 
@@ -269,7 +276,6 @@ The UI polls every 3 seconds. Typical agent flow:
 ```json
 {
   "productCode": "PRD-NEW-001",
-  "productType": "default",
   "translationKey": "product.prd_new_001",
   "owner": "bot_username",
   "technicalOwner": "tech_user",
@@ -328,7 +334,9 @@ Create and update bodies use camelCase. Product create and update accept optiona
 
 `GET /api/admin/app/products/fetch` and `GET /api/admin/app/product-lines/fetch` return those roles as camelCase `owner`, `technicalOwner`, `commercialOwner`, `specialistsGroups`, and `specialistsUsers` (usernames and group names). Stored role types are `owner`, `technical_owner`, `commercial_owner`, and `specialist`. Specialist groups use role type `product_specialists`.
 
-A product that belongs to a line does not keep its own role rows. Access checks delegate to the line. A user who is the line `owner`, `technical_owner`, or `commercial_owner`, a direct specialist user, or a member of the line specialist groups inherits specialist access to the products in that line.
+A product that belongs to a line inherits `owner`, `technical_owner`, and `commercial_owner` from the line. Specialists (`specialist` users and `product_specialists` groups) are catalog contacts only and never grant admin access.
+
+List and fetch payloads include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_manage_form`). `can_change_owner` is false on line members. Owner create/assign validates an active staff principal (`OWN-ERR-400-*`). Private `product` and `product_line` custom forms inherit `owner_user_id` from the parent.
 
 `AdminApp.Products` settings `product.roles.require.technical.owner` and `product.roles.require.commercial.owner` default to false. When either is true, product-line create/update and standalone product create/update must send that role. A missing required role is `VAL-ERR-001`.
 
@@ -355,6 +363,7 @@ All JSON-body requests send `Content-Type: application/json` (scripts set this a
 - `scripts/admin-products-search.sh <query> [--limit N] [--language english|russian]`
 - `scripts/admin-products-options-list.sh`
 - `scripts/admin-products-statuses-list.sh`
+- `scripts/admin-products-forms-list.sh`
 - `scripts/admin-products-catalog-section-options.sh`
 - `scripts/admin-products-regions-get.sh <product_id>`
 - `scripts/admin-products-linked-kb-get.sh <product_id>`

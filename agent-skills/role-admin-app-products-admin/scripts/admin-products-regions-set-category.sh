@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.19
 # Set one region's taxable category without dropping other region bindings.
 # File: admin-products-regions-set-category.sh
+#
+# Changes in v0.29.19:
+# - Validate region_id as a UUID. Compare and emit region_id as a JSON string in the PUT payload.
+# - Compare region_id case-insensitively after lowercasing the target UUID.
 #
 # Changes in v0.28.13:
 # - Monorepo auth fallback is ../../role-basic/scripts/role-request.sh.
@@ -33,10 +37,13 @@ CATEGORY_ARG="$(printf '%s' "$3" | xargs)"
 [[ -n "$PRODUCT_ID" && -n "$TARGET_REGION_ID" && -n "$CATEGORY_ARG" ]] || usage
 
 case "$TARGET_REGION_ID" in
-  *[!0-9]*)
-    die "region_id must be a positive integer"
+  [0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]-[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])
+    ;;
+  *)
+    die "region_id must be a UUID"
     ;;
 esac
+TARGET_REGION_ID="$(printf '%s' "$TARGET_REGION_ID" | tr '[:upper:]' '[:lower:]')"
 
 CLEAR_BINDING=0
 TARGET_CATEGORY_ID=""
@@ -74,13 +81,13 @@ REGIONS_JSON="$(printf '%s' "$LIST_BODY" | jq -c '.data // []')" \
 if [[ "$CLEAR_BINDING" -eq 1 ]]; then
   PAYLOAD="$(jq -cn \
     --argjson regions "$REGIONS_JSON" \
-    --argjson targetRegion "$TARGET_REGION_ID" \
+    --arg targetRegion "$TARGET_REGION_ID" \
     '
     def binding($rid; $cid):
-      { region_id: ($rid | tonumber), category_id: ($cid | tonumber) };
+      { region_id: ($rid | tostring), category_id: ($cid | tonumber) };
     [
       ($regions[] |
-        if (.region_id | tonumber) == ($targetRegion | tonumber) then
+        if (.region_id | tostring | ascii_downcase) == $targetRegion then
           empty
         elif .category_id != null then
           binding(.region_id; .category_id)
@@ -92,14 +99,14 @@ if [[ "$CLEAR_BINDING" -eq 1 ]]; then
 else
   PAYLOAD="$(jq -cn \
     --argjson regions "$REGIONS_JSON" \
-    --argjson targetRegion "$TARGET_REGION_ID" \
+    --arg targetRegion "$TARGET_REGION_ID" \
     --argjson targetCategory "$TARGET_CATEGORY_ID" \
     '
     def binding($rid; $cid):
-      { region_id: ($rid | tonumber), category_id: ($cid | tonumber) };
+      { region_id: ($rid | tostring), category_id: ($cid | tonumber) };
     [
       ($regions[] |
-        if (.region_id | tonumber) == ($targetRegion | tonumber) then
+        if (.region_id | tostring | ascii_downcase) == $targetRegion then
           binding(.region_id; $targetCategory)
         elif .category_id != null then
           binding(.region_id; .category_id)

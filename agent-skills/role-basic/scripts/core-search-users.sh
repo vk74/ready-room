@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.19
 # Search users for assignment and watcher pickers (GET /api/core/item-selector/search-users).
 # File: core-search-users.sh
+#
+# Changes in v0.29.19:
+# - Adds --only-bots, which sends only_bots=true. The server then lists bot
+#   accounts and ignores include_bots and exclude_system.
 #
 # Changes in v0.28.13:
 # - query is optional and defaults to empty, which lists the first page.
@@ -17,12 +21,14 @@ die() {
 
 usage() {
   cat >&2 <<'EOF'
-Usage: core-search-users.sh [query] [--limit N] [--include-bots] [--exclude-system]
+Usage: core-search-users.sh [query] [--limit N] [--include-bots] [--only-bots] [--exclude-system]
                            [--organization-id UUID] [--in-system-organization]
 
 query is optional. An empty query lists the first page. A non-empty query must
 be at least 2 characters. limit is 1..100 (server default 20).
---include-bots sets include_bots=true. --exclude-system sets exclude_system=true.
+--include-bots sets include_bots=true. --only-bots sets only_bots=true.
+When only_bots is true the server lists bot accounts and ignores include_bots
+and exclude_system. --exclude-system sets exclude_system=true.
 --organization-id limits results to members of that organization.
 --in-system-organization limits results to the system organization. When both
 organization flags are sent, the server applies the system-organization filter.
@@ -67,6 +73,7 @@ fi
 
 LIMIT=""
 INCLUDE_BOTS="0"
+ONLY_BOTS="0"
 EXCLUDE_SYSTEM="0"
 ORGANIZATION_ID=""
 IN_SYSTEM_ORGANIZATION="0"
@@ -79,6 +86,7 @@ while [[ $# -gt 0 ]]; do
       LIMIT="$(trim "$1")"
       ;;
     --include-bots) INCLUDE_BOTS="1" ;;
+    --only-bots) ONLY_BOTS="1" ;;
     --exclude-system) EXCLUDE_SYSTEM="1" ;;
     --organization-id)
       shift
@@ -111,6 +119,9 @@ if [[ -n "$LIMIT" ]]; then
 fi
 if [[ "$INCLUDE_BOTS" == "1" ]]; then
   CURL_ARGS+=(--data-urlencode "include_bots=true")
+fi
+if [[ "$ONLY_BOTS" == "1" ]]; then
+  CURL_ARGS+=(--data-urlencode "only_bots=true")
 fi
 if [[ "$EXCLUDE_SYSTEM" == "1" ]]; then
   CURL_ARGS+=(--data-urlencode "exclude_system=true")

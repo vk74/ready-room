@@ -1,10 +1,13 @@
 # Work approvals API contract
 
 <!--
-version: 0.29.8
+version: 0.29.19
 Short description: Approval endpoint contract for role-work-approvals.
 File: api-contract.md
-Last release: 0.29.8
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document parent_kind process_contract, parent_number, parent_status, data.contract_summary, null service_order and process_token_id, transactional contractDecisionHook on PATCH, and PRC-ERR-* codes.
 
 Changes in v0.29.8:
 - PATCH keys use wbsPath, the execution window, and actual start. There is no billing code and no effort field.
@@ -59,6 +62,8 @@ List rows are `data.approvals`. Pagination keys are camelCase. Row fields are sn
 
 Visibility without `read:all`: assignee, assigned-group member, assigned-group owner, or a parent relationship. On a service request that is the parent assignee, fulfillment group or its owner, service owner, technical owner, dispatcher, or a member of a group linked to the service. On a service order that is the service owner, technical owner, dispatcher, or a member of a group linked to the service. Requester, beneficiary, watcher, and company head are not readers.
 
+`parent_kind` `process_contract` has no service-request parent admission. Without `read:all`, visibility is assignee, assigned-group member, or assigned-group owner. `parent_id` is the process version UUID. `parent_number` is `<process_code> v<version_number>`. `parent_status` is the process version status. `process_token_id` is null.
+
 Detail `data.capabilities`:
 
 | Flag | Rule |
@@ -105,7 +110,21 @@ Detail adds `capabilities`, `related_items`, and `related_items_total`. When `ca
 
 Read `service_order` before deciding. This skill does not update it.
 
-The approval row also includes `process_token_id`, `approval_notes`, `rejection_notes`, `outcome`, `pause_reason`, WBS and schedule fields, and `can_manage`.
+When `parent_kind` is `process_contract`, `service_order` is null. Detail adds `contract_summary` (omitted for every other parent kind):
+
+| Field | Meaning |
+| --- | --- |
+| `process_id` | Process UUID |
+| `process_code` | Process code |
+| `process_name` | Process name |
+| `version_id` | Process version UUID. Pass this to `role-basic/scripts/process-contracts-review-get.sh` |
+| `version_number` | Version number |
+| `version_status` | Version status |
+| `contract_status` | Stored contract status, or empty when no contract row exists |
+
+`contract_summary` is loaded whenever `parent_kind` is `process_contract`. It is not cleared when `can_view_parent` is false. Read the full review before deciding.
+
+The approval row also includes `process_token_id`, `parent_number`, `parent_status`, `approval_notes`, `rejection_notes`, `outcome`, `pause_reason`, WBS and schedule fields, and `can_manage`.
 
 ### `PATCH /api/work/activities/approvals/:id`
 
@@ -126,6 +145,21 @@ Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalend
 Success `WORK_AP-SUC-003`.
 
 A row whose status is already `complete` rejects every later PATCH with `WORK_AP-ERR-003` (409). Completion publishes `work.approval.completed`. A non-empty `process_token_id` on that event resumes the waiting process token.
+
+When `parent_kind` is `process_contract` and the PATCH sets `status` to `complete`, the server runs `contractDecisionHook` (`HandleWorkApprovalCompletedTx`) in the same transaction before commit. Outcome `approved` decides pending clauses linked to this approval as approve. Outcome `rejected` decides them as reject and passes trimmed `rejectionNotes`. The hook always sends `override` false. A typed contract error is returned as that `PRC-ERR-*` code and the approval update is rolled back. `process_token_id` is null on these rows.
+
+| HTTP | Code | When the contract hook rejects the completion |
+| --- | --- | --- |
+| 400 | `PRC-ERR-003` | Outcome is not approved or rejected |
+| 400 | `PRC-ERR-004` | Reject note shorter than 10 runes after trim |
+| 400 | `PRC-ERR-005` | Approve needs an override (`can_override` true, `can_approve` false) |
+| 403 | `PRC-ERR-002` | Actor cannot approve or reject the clause |
+| 404 | `PRC-ERR-001` | Linked clause or version is missing |
+| 409 | `PRC-ERR-006` | Clause is no longer pending |
+| 409 | `PRC-ERR-007` | Defined for revoke of a non-approved clause. This PATCH does not revoke |
+| 409 | `PRC-ERR-008` | Defined. The Work hook does not emit it |
+| 409 | `PRC-ERR-009` | Defined for withdraw. This PATCH does not withdraw |
+| 409 | `PRC-ERR-010` | Defined for contract conflict. The Work hook does not emit it |
 
 ### Parent service-request files
 
@@ -151,6 +185,10 @@ Requires `can_view_history` or `can_export_history`. A hidden approval is `WORK_
 | `WORK_AP-ERR-001` | Approval id does not exist or is not visible. |
 | `WORK_AP-ERR-002` | `can_manage` is false. Coordinator, practice manager, and auditor do not override this unless they are assigned. `role.work.admin` does. |
 | `WORK_AP-ERR-003` | The approval is already complete. Reload. Do not retry. |
+| `PRC-ERR-002` | Completing a process-contract approval: the actor cannot decide the clause. |
+| `PRC-ERR-004` | Completing a process-contract reject: the note is shorter than 10 characters. |
+| `PRC-ERR-005` | Completing a process-contract approve that requires an override. Use the role-basic clause approve script with `--override`. |
+| `PRC-ERR-006` | The linked clause is no longer pending. Reload the review. |
 | `SYS-ERR-500` | Server failure. Retry once, then stop. |
 
 ## Non-goals
@@ -161,3 +199,4 @@ Requires `can_view_history` or `can_export_history`. A hidden approval is `WORK_
 - Any `/api/fs` call that uploads or reconciles files for an approval
 - Creating an approval
 - Deciding an approval when `can_manage` is false
+- `GET /api/core/process-contracts/versions/:versionId/review` and clause approve, reject, or revoke (those are `role-basic`)

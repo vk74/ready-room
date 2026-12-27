@@ -1,10 +1,15 @@
 # API contract — role-admin-app-forms-admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Endpoint contract for role-admin-app-forms-admin (design-time forms and AdminApp.Forms settings).
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Document local form writes, capabilities, the product kind, GET /:id/usage, POST /assign-owner, OWN-ERR-400-*, and GET /api/admin/app/access.
+- Local denials are AZN-ERR-403 without meta.required. Assign-owner without forms update:all requires ownership of every matched global form.
+- admin-forms-create.sh deletes regionId when workItemKind is user, bot, or product.
 
 Changes in v0.29.16:
 - Initial contract for role.adminApp.formsAdmin. Form lifecycle and AdminApp.Forms settings moved from the former services admin skill.
@@ -61,15 +66,19 @@ This skill maps to `role.adminApp.formsAdmin`.
 
 | Operation | Permission |
 |---|---|
-| Form reads, form search, service search for catalog binding | `adminApp:forms:read:all` |
-| Form create | `adminApp:forms:create:all` |
-| Form update, catalog, draft, save, publish, discard | `adminApp:forms:update:all` |
-| Form delete | `adminApp:forms:delete:all` |
+| Form reads, form search, service search for catalog binding, usage | `adminApp:forms:read:all`, or local form ownership / bound-service card role |
+| Form create | `adminApp:forms:create:all`, or local staff `service_request` create |
+| Form update, catalog, draft, save, publish, discard, assign-owner | `adminApp:forms:update:all`, or local form owner (`can_update` / `can_change_owner`) |
+| Form delete | `adminApp:forms:delete:all`, or local owner of a never-published unbound unreferenced form |
 | `GET /api/core/settings` for `AdminApp.Forms` | `adminApp:settings:forms:read:all` |
 | `POST /api/admin/settings/update` for `AdminApp.Forms` | `adminApp:settings:forms:update:all` |
 | `POST /api/admin/settings/update` for `Work.Visibility`, `Work.Retention`, `Work.Fs.Quotas` | `work:settings:update:all` on `role.work.admin` (`role-work-admin`). This role has no `work:*` grant |
 
-The route gate stores the permission without the `:all` suffix (`adminApp:forms:read`, and so on). The role grant is the `:all` key. Both match.
+The route gate stores the permission without the `:all` suffix (`adminApp:forms:read`, and so on). The role grant is the `:all` key. Both match. Local routes use `RequireActiveUser` and then the handler capability check.
+
+`GET /api/admin/app/access` (`role-basic` `admin-app-access-get.sh`, `ADM_APP-SUC-001`) reports `data.forms.canViewSection` and `data.forms.canCreateServiceRequest`.
+
+List rows and form detail include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_bind_catalog_service`, `can_change_catalog_order`). Fetch returns the form as `data`, so the flags are `data.capabilities`. Local denials are `403 AZN-ERR-403` without `meta.required`.
 
 ## Field names
 
@@ -82,7 +91,8 @@ The route gate stores the permission without the `:all` suffix (`adminApp:forms:
 | Code | When | What to do |
 |---|---|---|
 | `AUT-ERR-401` | Missing or expired JWT | The auth wrapper re-authenticates and retries once |
-| `AZN-ERR-403` | Caller lacks the route permission | Stop. Settings denial includes `meta.required` |
+| `AZN-ERR-403` | Caller lacks the route permission, or a local form denial | Stop. Settings denial includes `meta.required`. A local denial has no `meta.required` |
+| `OWN-ERR-400-*` | Owner is missing, inactive, not staff, a disallowed bot, or a system account | Pick an active staff principal |
 | `ADM_SRV-ERR-403-MODULE-DISABLED` | Services module is off | `GET /api/admin/app/services/services/search` only |
 | `SYS-ERR-500` | Unexpected server failure | Retry once, then stop |
 | `VAL-ERR-001` | Field validation failed. `meta.reason` names the rule | Fix the named field |
@@ -98,7 +108,7 @@ Query: `q`, `limit` (default 20, clamped to 1–100), `unbound=true` when `--unb
 
 Returns forms that have a current version. `unbound=true` keeps only unbound `service_request` forms.
 
-Permission: `adminApp:forms:read`. This route does not require `services.module.enabled`.
+Permission: `adminApp:forms:read`, or ownership of a global form, local service write access, or `adminApp:services:update:all`. Without `adminApp:forms:read:all`, results are only forms the caller owns. This route does not require `services.module.enabled`.
 
 Success `ADM_SVC-SUC-015`: `data.items[]` with `uuid`, `name`, `form_id`, `current_version_number`.
 
@@ -106,7 +116,7 @@ Success `ADM_SVC-SUC-015`: `data.items[]` with `uuid`, `name`, `form_id`, `curre
 
 Query: `q` (required by the script; the server treats an empty `q` as no text filter), `limit` (default 20, clamped to 1–100), `language` (default `english`).
 
-Permission: `adminApp:forms:read` or `adminApp:services:read`. This route still requires `services.module.enabled`. Use it to pick a `serviceId` before catalog binding.
+Permission: `adminApp:forms:read` or `adminApp:services:read`, or a local card role when both global grants are absent. Without `adminApp:services:read:all` and `adminApp:forms:read:all`, results are limited to locally readable services. This route still requires `services.module.enabled`. Use it to pick a `serviceId` before catalog binding.
 
 Success `ADM_SVC-SUC-016`: `data.items[]` with `uuid`, `name`, `service_id`.
 
@@ -122,7 +132,7 @@ List `status` is derived: `draft` when the form has no current version, otherwis
 | `itemsPerPage` | `--items-per-page` | Default 25, clamped to 1–100 |
 | `searchQuery` | `--search` | Matches `name` and `form_id` |
 | `statusFilter` | `--status` | `draft` or `active` |
-| `kindFilter` | `--kind` | `service_request`, `incident`, `problem`, `change`, `organization`, `user`, `bot`. The server allow-list keeps `user` and `bot`. |
+| `kindFilter` | `--kind` | `service_request`, `incident`, `problem`, `change`, `organization`, `user`, `bot`, `product`. The server allow-list keeps `user`, `bot`, and `product`. |
 | `serviceId` | `--service-id` | UUID. Limits the list to forms bound to that service |
 | `catalogBinding` | `--catalog-binding` | `bound` or `unbound` |
 | `sortBy` | `--sort-by` | `form_id`, `name`, `work_item_kind`, `status`, `service_name`, `owner`, `created_at`, `updated_at`. Unknown falls back to `name` |
@@ -132,11 +142,11 @@ The server accepts repeated values for the filter params. This skill's list scri
 
 Success `ADM_FRM-SUC-001`: `data.forms[]` plus `data.pagination` (`totalItems`, `totalPages`, `currentPage`, `itemsPerPage`).
 
-A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `allows_tabs`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, and `owner`. There is no `catalog_status`. `allows_tabs` is true for `service_request` and false for `organization`, `user`, and `bot`.
+A list row includes `id`, `form_id` (`form-{5hex}`), `work_item_kind`, `migration_policy` (`frozen` or `forward_active`), `requires_region`, `allows_catalog_binding`, `allows_tabs`, `name`, derived `status`, version ids, `service_id`, `service_name`, `catalog_order`, `region_id`, `region_name`, `owner`, `products_count`, and `capabilities`. There is no `catalog_status`. `allows_tabs` is true for `service_request` and `product`, and false for `organization`, `user`, and `bot`. Without `adminApp:forms:read:all`, the list keeps only locally readable forms.
 
 ### `GET /api/admin/app/forms/<form_uuid>`
 
-Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `preview_blocks` when the kind registers any, `versions[]`, and `catalog_translations[]`.
+Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `preview_blocks` when the kind registers any, `versions[]`, `catalog_translations[]`, and `data.capabilities`.
 
 `core_rules` is a map of core field key to `{ "required_locked", "enabled_locked", "locked_max_length", "allow_default_value", "forbid_static_options", "widget", "companion_keys" }`. When the kind locks a core reference, the same object also carries `locked_dictionary_id`, `locked_binding_mode`, and `locked_multiple`. A save that breaks a lock returns `ADM_FRM-ERR-004` with `dictionary_id_locked`, `binding_mode_locked`, or `multiple_locked` (`meta.field` is the field key).
 
@@ -152,7 +162,17 @@ Success `ADM_FRM-SUC-002`. `data` is the list row plus `core_rules`, `preview_bl
 
 A version has `id`, `version_number`, `status` (`draft`, `active`, or `retired`), `definition`, `change_note`, and publish/audit timestamps. Catalog translations use `language_code`, `title`, `subject`.
 
-Unknown id or a non-UUID: `ADM_FRM-ERR-001`.
+Unknown id or a non-UUID: `ADM_FRM-ERR-001`. Unreadable form: `403 AZN-ERR-403` without `meta.required`.
+
+### `GET /api/admin/app/forms/<form_uuid>/usage`
+
+Script: `admin-forms-usage-list.sh <form_uuid> [--limit N] [--offset N]`.
+
+Query: `limit` (1..200, default 50) and `offset` (>= 0, default 0).
+
+Success `ADM_FRM-SUC-012`. `data` is `{ "products": [...], "products_total", "limit", "offset" }`. Each product row is `product_id`, `product_code`, `name`, `status_code`, `form_version_id`, `version_number`, `version_status`.
+
+A missing or non-global form is `404 ADM_FRM-ERR-001`. An unreadable form is `403 AZN-ERR-403` without `meta.required`.
 
 ### Definition document
 
@@ -291,8 +311,9 @@ Implemented kinds:
 | `organization` | `forward_active` | true | false | false |
 | `user` | `forward_active` | false | false | false |
 | `bot` | `forward_active` | false | false | false |
+| `product` | `forward_active` | false | false | true |
 
-The first draft is the kind skeleton in [Definition document](#definition-document). `organization` binds one region: omit `regionId` and the server takes the first free region. `user` and `bot` are singletons with `region_id` null. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user` or `bot`. A second user form or a second bot form returns `409 ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`.
+The first draft is the kind skeleton in [Definition document](#definition-document). `organization` binds one region: omit `regionId` and the server takes the first free region. `user` and `bot` are singletons with `region_id` null. `admin-forms-create.sh` deletes `regionId` when `workItemKind` is `user`, `bot`, or `product`. A second user form, a second bot form, or a second global product form returns `409 ADM_FRM-ERR-009` with `meta.reason` `singleton_form_already_exists` and `meta.kind`. The global `product` kind uses starter section `section_additional_attributes`. Private `product` and `product_line` forms stay in the Products skills. Create validates the actor as the form owner (`OWN-ERR-400-*`). A local creator without `adminApp:forms:create:all` may create only a catalog-binding kind.
 
 `regionId` on a kind that does not require a region returns `VAL-ERR-001` with `meta.reason` `region_requires_organization_kind`. No free region: `ADM_FRM-ERR-007` with `meta.reason` `no_free_regions`. A region already bound to a form: `ADM_FRM-ERR-007` with `region_already_bound`. Unknown region: `VAL-ERR-001` `region_not_found`. A kind the server cannot seed, including `incident`, `problem`, and `change`: `ADM_FRM-ERR-004` `work_item_kind_not_implemented`.
 
@@ -360,7 +381,9 @@ To unbind, send `serviceId: null` and the translations you want to keep. Omittin
 
 Success `ADM_FRM-SUC-005`: `data` is `{ "id", "name" }`.
 
-Bound to a catalog service: `409 ADM_FRM-ERR-002` with `meta.reason` `bound_to_catalog_service` and `meta.serviceName` when a service name is available. Versions referenced by existing runtime records (`service_orders`, `service_requests`, `organizations`, `users`, `bots`): `409 ADM_FRM-ERR-008` with `meta.reason` `referenced_by_records` and `meta.counts` / `meta.totalCount`, or `meta.blocker` on a concurrent foreign-key conflict. A concurrent lock or deadlock: `409 ADM_FRM-ERR-012` with `meta.reason` `form_locked`. For an unbound, unreferenced form, cleanup removes dictionary links, catalog translations, and versions automatically in one transaction.
+Delete requires `can_delete`: `adminApp:forms:delete:all`, or ownership of a never-published form (`current_version_id IS NULL`). A local owner still cannot delete a bound or referenced form. Missing `can_delete`: `403 AZN-ERR-403` without `meta.required`.
+
+Bound to a catalog service: `409 ADM_FRM-ERR-002` with `meta.reason` `bound_to_catalog_service` and `meta.serviceName` when a service name is available. Versions referenced by existing runtime records (`service_requests`, `organizations`, `users`, `bots`, `products`, `product_lines`): `409 ADM_FRM-ERR-008` with `meta.reason` `referenced_by_records` and `meta.counts` / `meta.totalCount`, or `meta.blocker` on a concurrent foreign-key conflict. A concurrent lock or deadlock: `409 ADM_FRM-ERR-012` with `meta.reason` `form_locked`. For an unbound, unreferenced form, cleanup removes dictionary links, catalog translations, and versions automatically in one transaction.
 
 ### `POST /api/admin/app/forms/<form_uuid>/draft`
 
@@ -398,6 +421,27 @@ No body. Deletes a draft version.
 Success `ADM_FRM-SUC-009`: `data.form_id` and `data.versions`.
 
 Missing version: `404 ADM_FRM-ERR-001`. A published version: `409 ADM_FRM-ERR-003`. The only draft version of an unpublished form: `409 ADM_FRM-ERR-010` with `meta.reason` `cannot_discard_only_version`.
+
+### `POST /api/admin/app/forms/assign-owner`
+
+```json
+{
+  "formIds": ["form-uuid"],
+  "newOwnerUsername": "bot_username"
+}
+```
+
+Script: `admin-forms-assign-owner.sh <payload.json>`. Duplicate form ids collapse to the first-seen unique set.
+
+Without `adminApp:forms:update:all`, the handler verifies that the caller owns every matched global form before any update. Otherwise it returns `403 AZN-ERR-403` without `meta.required`.
+
+`newOwnerUsername` must be an active staff principal (`OWN-ERR-400-*`). Bots are allowed. System accounts are not.
+
+- All updated: `ADM_FRM-SUC-013`
+- Some updated: `ADM_FRM-SUC-014`
+- None updated: `ADM_FRM-ERR-013` (HTTP 200)
+
+`data` is `{ "updated": [{ "id", "name" }], "failed": [{ "id", "error", "code" }], "totalRequested", "totalUpdated", "totalFailed" }`. A missing or non-global form is a per-item `ADM_FRM-ERR-001`.
 
 ## Settings
 
@@ -457,4 +501,4 @@ This skill does not call:
 - `GET /api/public/settings`
 - `GET /api/core/item-selector/search-users` and `search-groups` (`role-basic`)
 - attachment upload (`role-basic` owns `/api/fs`)
-- `GET /api/admin/app/forms/:id/usage` (not wrapped by this skill)
+- Private `product` and `product_line` form editors (Products skills)

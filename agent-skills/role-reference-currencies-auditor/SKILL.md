@@ -2,9 +2,9 @@
 name: role-reference-currencies-auditor
 description: >
   Lists currencies for bots mapped to role.reference.currenciesAuditor. Use
-  when a currencies auditor, currencies admin, or pricing bot needs currency
-  codes, symbols, and rounding precision.
-last_release: "0.29.18"
+  when a currencies auditor, currencies admin, pricing bot, or a caller with
+  local price-list access needs currency codes, symbols, and rounding precision.
+last_release: "0.29.19"
 compatibility: Requires curl, jq, and network access to the instance. Auth helper resolution is REQUEST_SCRIPT, then scripts/_lib/role-request.sh, then ../../role-basic/scripts/role-request.sh (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -32,17 +32,20 @@ required_environment_variables:
 # role-reference-currencies-auditor
 
 <!--
-version: 0.29.18
+version: 0.29.19
 Short description: Read-only currencies skill for role.reference.currenciesAuditor.
 File: SKILL.md
-Last release: 0.29.18
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- GET /api/reference/currencies/fetchall also accepts local price-list owners and active staff price analysts.
 
 Changes in v0.29.18:
 - Initial skill for role.reference.currenciesAuditor. Owns GET /api/reference/currencies/fetchall.
 - Documents that fetchall accepts reference:currencies:read or reference:pricelists:read.
 -->
 
-Read-only currencies skill for bots assigned to `role.reference.currenciesAuditor`. `role.reference.currenciesAdmin` also installs this skill. Pricing bots (`role.reference.pricingAuditor` and `role.reference.pricingAdmin`) may install it as well.
+Read-only currencies skill for bots assigned to `role.reference.currenciesAuditor`. `role.reference.currenciesAdmin` also installs this skill. Pricing bots (`role.reference.pricingAuditor` and `role.reference.pricingAdmin`) may install it as well. A bot with local price-list access — a price-list owner, or an active staff `price_analyst` assigned directly or through an active non-system group — may install it to inspect currency codes without holding a `role.reference.*` role group. That access does not include currency writes.
 
 Run the scripts that ship in this skill directory. Do not recreate them by writing their source back out. Install the skill by direct download or, once the pack bundle exists, by `base64 -d | tar xz`.
 
@@ -57,7 +60,7 @@ Permissions the group holds:
 
 The group has no `reference:currencies:update` grant. Writes stay in `role-reference-currencies-admin`.
 
-`GET /api/reference/currencies/fetchall` accepts `reference:currencies:read` **or** `reference:pricelists:read`. A pricing auditor or pricing admin therefore satisfies the route gate with `reference:pricelists:read:all` and can install this skill to inspect currency codes. That grant does not include currency writes.
+`GET /api/reference/currencies/fetchall` accepts `reference:currencies:read`, `reference:pricelists:read`, or local price-list access. A pricing auditor or pricing admin therefore satisfies the route gate with `reference:pricelists:read:all` and can install this skill to inspect currency codes. A price-list owner, or an active staff `price_analyst` assigned directly or through an active non-system group, also satisfies the gate without a `role.reference.*` role group. None of those grants include currency writes.
 
 Every route in this skill requires the catalog bundle: Products or Services must be enabled. When both are disabled the gate returns HTTP 403 `CAT-ERR-403-MODULE-DISABLED`.
 
@@ -66,6 +69,7 @@ Every route in this skill requires the catalog bundle: Products or Services must
 - `role-basic` obtains and refreshes the JWT. This skill calls `/api/*` only through `role-request.sh`.
 - Currency writes belong to `role-reference-currencies-admin`. An admin bot installs `role-basic` + `role-reference-currencies-auditor` + `role-reference-currencies-admin`.
 - A pricing bot that only needs codes installs `role-basic` + the pricing skill(s) + this skill.
+- A local price-list owner, or an active staff `price_analyst` assigned directly or through an active non-system group, installs `role-basic` + this skill to inspect currency codes without a `role.reference.*` role group. This skill still does not include currency writes.
 
 ## Scope
 

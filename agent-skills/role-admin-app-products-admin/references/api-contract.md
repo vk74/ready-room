@@ -1,10 +1,14 @@
 # evi API contract - Admin Products admin
 
 <!--
-version: 0.29.16
+version: 0.29.19
 Short description: Full admin-role endpoint contract for role-admin-app-products-admin.
 File: api-contract.md
-Last release: 0.29.16
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- Documented GET /api/admin/app/products/forms (ADM_PRD-SUC-035), capabilities, OWN-ERR-400-* owner checks, and private form owner sync.
+- region_id examples are UUID strings. Removed obsolete productType. Specialists never grant admin access.
 
 Changes in v0.29.16:
 - Rename this skill to role-admin-app-products-admin and map it to role.adminApp.productsAdmin.
@@ -114,6 +118,8 @@ Effective scope includes:
 - product form management (`adminApp:products:manage_form:all`)
 - settings read/update (`adminApp:settings:products:read:all`, `adminApp:settings:products:update:all`, `adminApp:settings:products:access`)
 
+Check `products.canViewSection` with `role-basic/scripts/admin-app-access-get.sh`. Products roles are `role.adminApp.productsAdmin`, `role.adminApp.productsEditor`, and `role.adminApp.productsAuditor`, plus local card owners (`owner`, `technical_owner`, `commercial_owner`). Specialists are catalog contacts only and never grant admin access. List and fetch payloads include `capabilities` (`can_update`, `can_delete`, `can_change_owner`, `can_manage_form`); `can_change_owner` is false on line members. Owner create/assign validates an active staff principal (`OWN-ERR-400-*`). Private `product` and `product_line` custom forms inherit `owner_user_id` from the parent.
+
 ## Product endpoints in this skill
 
 Read endpoints:
@@ -122,6 +128,7 @@ Read endpoints:
 - `GET /api/admin/app/products/fetch`
 - `GET /api/admin/app/products/fetch-options`
 - `GET /api/admin/app/products/fetch-statuses`
+- `GET /api/admin/app/products/forms`
 - `GET /api/admin/app/products/catalog-section-options`
 - `GET /api/admin/app/products/:productId/regions`
 - `GET /api/admin/app/products/:productId/linked-kb-articles`
@@ -163,7 +170,6 @@ Write endpoints:
 Required fields:
 
 - `productCode`
-- `productType` (required in tested deployments; keep for compatibility with stricter validators)
 - `translationKey`
 - `owner`
 - `translations` (object keyed by language; at least one valid language with both `name` and `shortDesc`)
@@ -177,7 +183,6 @@ Minimal payload:
 ```json
 {
   "productCode": "PRD-NEW-001",
-  "productType": "default",
   "translationKey": "product.prd_new_001",
   "owner": "bot_username",
   "translations": {
@@ -298,7 +303,11 @@ Payload:
 }
 ```
 
-Success data includes `updatedProducts`, `errors`, `totalRequested`, `totalUpdated`, `totalErrors`.
+Success data includes `updatedProducts`, `errors`, `totalRequested`, `totalUpdated`, `totalErrors`. Owner validation failures are `OWN-ERR-400-*`. Without `change_owner:all`, every matched product must be owned by the caller; the batch is denied atomically.
+
+### `GET /api/admin/app/products/forms`
+
+Script: `admin-products-forms-list.sh`. Success `ADM_PRD-SUC-035`. `data.global_form` is the active global product form, or `null`. `data.line_forms` lists readable product lines. Each entry has `line_id`, `line_code`, `name`, `default_form_mode`, `default_form_id`, and optional `form`.
 
 ### `POST /api/admin/app/products/import`
 
@@ -475,8 +484,8 @@ Alternative to `regions` on POST create/update (preferred for additive script up
 ```json
 {
   "regions": [
-    { "region_id": 1, "category_id": 2 },
-    { "region_id": 2, "category_id": null }
+    { "region_id": "11111111-1111-4111-8111-111111111111", "category_id": 2 },
+    { "region_id": "22222222-2222-4222-8222-222222222222", "category_id": null }
   ]
 }
 ```
@@ -606,7 +615,7 @@ Or `"memberLineId": "line-uuid"`, or `""` on either field to clear. Requires a p
 {
   "productIds": ["uuid-1", "uuid-2"],
   "regions": [
-    { "region_id": 1, "category_id": 2 }
+    { "region_id": "11111111-1111-4111-8111-111111111111", "category_id": 2 }
   ]
 }
 ```

@@ -1,10 +1,14 @@
 # API contract — role-reference-currencies-auditor
 
 <!--
-version: 0.29.18
+version: 0.29.19
 Short description: Read contract for role-reference-currencies-auditor.
 File: api-contract.md
-Last release: 0.29.18
+Last release: 0.29.19
+
+Changes in v0.29.19:
+- GET /api/reference/currencies/fetchall also accepts local price-list owners and active staff price analysts.
+- Route gate is RequireActiveUser plus a custom currencies read check. AZN-ERR-403 omits meta.required.
 
 Changes in v0.29.18:
 - Initial contract for GET /api/reference/currencies/fetchall.
@@ -46,9 +50,9 @@ Failure:
 
 | Operation | Route gate | Who can call |
 |---|---|---|
-| List currencies | `reference:currencies:read` **or** `reference:pricelists:read` | `role.reference.currenciesAuditor`, `role.reference.currenciesAdmin`, `role.reference.pricingAuditor`, `role.reference.pricingAdmin` |
+| List currencies | `reference:currencies:read`, `reference:pricelists:read`, **or** local price-list access (price-list owner or active staff `price_analyst`, direct or via active non-system group) | `role.reference.currenciesAuditor`, `role.reference.currenciesAdmin`, `role.reference.pricingAuditor`, `role.reference.pricingAdmin`, local price-list owners, and active staff price analysts |
 
-`RequireAny` grants the first listed base that resolves. Pricing roles hold `reference:pricelists:read:all`, which satisfies `reference:pricelists:read`.
+`RequireActiveUser` runs first. The custom currencies read gate then allows the request when `ResolveScope` is non-empty for `reference:currencies:read` or `reference:pricelists:read`, or when the local price-list access callback returns true. Pricing roles hold `reference:pricelists:read:all`, which satisfies `reference:pricelists:read`. A denial is HTTP 403 `AZN-ERR-403` without `meta.required`.
 
 ## Field names
 
@@ -85,7 +89,7 @@ Rows are ordered by `code` ascending. `code` is stored as `CHAR(3)`. `rounding_p
 | Code | HTTP | Meaning |
 |---|---|---|
 | `AUT-ERR-401` | 401 | Missing or expired JWT. Re-auth via `role-basic`. |
-| `AZN-ERR-403` | 403 | Caller has neither `reference:currencies:read` nor `reference:pricelists:read`. |
+| `AZN-ERR-403` | 403 | Caller has neither `reference:currencies:read` nor `reference:pricelists:read`, and does not have local price-list access (price-list owner or active staff `price_analyst`). `meta.required` is omitted. |
 | `CAT-ERR-403-MODULE-DISABLED` | 403 | Products and Services are both disabled. |
 | `SYS-ERR-500` | 500 | Server failure. |
 

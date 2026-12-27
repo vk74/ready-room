@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.19
 # Create a work item form and its first draft from the kind skeleton.
 # File: admin-forms-create.sh
+#
+# Changes in v0.29.19:
+# - Accept workItemKind product and omit regionId for product.
 #
 # Changes in v0.28.18:
 # - Accept workItemKind bot and omit regionId for user and bot.
@@ -23,8 +26,8 @@ die() {
 
 usage() {
   echo "Usage: admin-forms-create.sh <payload.json>" >&2
-  echo 'Payload: { "workItemKind": "service_request"|"organization"|"user"|"bot", "name": "..." }' >&2
-  echo "regionId is a regions-dictionary item UUID and is for workItemKind organization. This script drops regionId when the kind is user or bot." >&2
+  echo 'Payload: { "workItemKind": "service_request"|"organization"|"user"|"bot"|"product", "name": "..." }' >&2
+  echo "regionId is a regions-dictionary item UUID and is for workItemKind organization. This script drops regionId when the kind is user, bot, or product." >&2
   exit 1
 }
 
@@ -53,7 +56,7 @@ cleanup() {
     rm -f "$TMP_BODY"
   fi
 }
-if [[ "$KIND" == "user" || "$KIND" == "bot" ]]; then
+if [[ "$KIND" == "user" || "$KIND" == "bot" || "$KIND" == "product" ]]; then
   if jq -e 'has("regionId") and .regionId != null' "$PAYLOAD_FILE" >/dev/null; then
     echo "admin-forms-create: warning: workItemKind ${KIND} does not take regionId; omitting it" >&2
   fi
