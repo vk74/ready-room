@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.9
+# Version: 0.29.21
 # Purpose: Full uninstall of application: containers, volumes, secrets, images, state, config, quadlets, cockpit panels, UFW rules, sysctl, apt packages.
 # File: uninstall.sh
 # Backend script, called from install.sh (option 5) or evi-reconfigure.sh. Can be run standalone.
 # Logic: Single confirmation (type 'yes'), stop services, remove podman resources, remove dirs (config/ with sudo for pgadmin data), quadlets, systemd reload,
 #        then sudo block: cockpit panels, UFW rules by number for ports 80/443/9090/5445, sysctl, apt remove. Prints instruction to run rm -rf ~/evi.
+#
+# Changes in v0.29.21:
+# - Remove the Podman secret named by APP_ENCRYPTION_KEY_SECRET_NAME (fallback encryption_key) together with the JWT, file-storage, and Valkey secrets.
 #
 # Changes in v0.28.9:
 # - APP_FS_DATA_PATH=system does not remove a bind directory for the file-storage volume.
@@ -238,6 +241,7 @@ main() {
   # Read secret names from config/app.env so custom *_SECRET_NAME values are honoured.
   # Missing file keeps the default secret names.
   local jwt_name="jwt_private_key" fs_name="fs_credentials" valkey_name="valkey_password"
+  local encryption_name="encryption_key"
   local db_data_path="" fs_data_path=""
   local env_file=""
   if [[ -f "${CONFIG_DIR}/app.env" ]]; then env_file="${CONFIG_DIR}/app.env"; fi
@@ -247,6 +251,7 @@ main() {
     jwt_name="${APP_JWT_SECRET_NAME:-${jwt_name}}"
     fs_name="${APP_FS_SECRET_NAME:-${fs_name}}"
     valkey_name="${APP_VALKEY_SECRET_NAME:-${valkey_name}}"
+    encryption_name="${APP_ENCRYPTION_KEY_SECRET_NAME:-${encryption_name}}"
     db_data_path="${APP_DATA_PATH:-}"
     fs_data_path="${APP_FS_DATA_PATH:-${db_data_path}}"
     [[ "${fs_data_path}" == "system" ]] && fs_data_path=""
@@ -254,7 +259,7 @@ main() {
 
   log "removing podman secrets..."
   local s
-  for s in "${jwt_name}" "${fs_name}" "${valkey_name}"; do
+  for s in "${jwt_name}" "${fs_name}" "${valkey_name}" "${encryption_name}"; do
     if podman secret rm "${s}" 2>/dev/null; then
       printf "  %s removed secret %s\n" "${SYM_OK}" "${s}"
     else

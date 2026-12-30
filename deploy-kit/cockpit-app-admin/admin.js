@@ -1,9 +1,14 @@
-/* Version: 0.28.12
+/* Version: 0.29.21
  * Purpose: Main logic for application admin tools Cockpit package.
  * Handles navigation between sections, backup form interactions, and command execution
  * via Cockpit API (cockpit.spawn). Each admin function calls scripts through the
  * admin-dispatch.sh dispatcher that resolves paths to deployment scripts.
  * Cockpit package; filename: admin.js
+ *
+ * Changes in v0.29.21:
+ * - Panel version constant is v0.29.21.
+ * - Password Management loads encryption-key status, runs KEK/DEK rotation, and reveals the KEK only after sudo. Closing the reveal dialog clears the key from the page.
+ * - Full Backup can exclude the KEK (BACKUP_EXCLUDE_KEK=true).
  *
  * Changes in v0.28.12:
  * - Panel version constant is v0.28.12.
@@ -173,7 +178,7 @@
    * Panel version — single source of truth; rendered into the header on init
    * ===================================================================== */
 
-  var ADMIN_TOOLS_VERSION = 'v0.28.12';
+  var ADMIN_TOOLS_VERSION = 'v0.29.21';
 
   /* =====================================================================
    * DOM references (populated in init)
@@ -216,7 +221,11 @@
     revealPgadminPassword: false,
     copyPgadminPassword: false,
     healthLastAction: '',
-    healthLastUnit: ''
+    healthLastUnit: '',
+    encryptionRunning: false,
+    encryptionStatus: null,
+    encryptionPendingMode: '',
+    encryptionKekValue: ''
   };
 
   var MEM_LIMIT_VALUES = ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%'];
@@ -283,6 +292,9 @@
     if (sectionId === 'dbtools') {
       renderPgadminCredentials();
     }
+    if (sectionId === 'passwords') {
+      loadEncryptionStatus();
+    }
     if (sectionId === 'updates') {
       document.dispatchEvent(new CustomEvent('updates-panel-show'));
     }
@@ -347,6 +359,12 @@
       env.push('BACKUP_PASSWORD=' + els.passwordInput.value);
     } else {
       env.push('BACKUP_ENCRYPT=false');
+    }
+
+    if (els.excludeKekCheckbox && els.excludeKekCheckbox.checked) {
+      env.push('BACKUP_EXCLUDE_KEK=true');
+    } else {
+      env.push('BACKUP_EXCLUDE_KEK=false');
     }
 
     return env;
@@ -785,6 +803,7 @@
     els.compressionSelect.disabled = !enabled;
     els.encryptCheckbox.disabled = !enabled;
     els.passwordInput.disabled = !enabled;
+    if (els.excludeKekCheckbox) els.excludeKekCheckbox.disabled = !enabled;
   }
 
   function setPasswordFormEnabled(enabled) {
@@ -3346,6 +3365,281 @@
   }
 
   /* =====================================================================
+   * Encryption keys — status, rotation, and sudo-gated KEK reveal
+   * ===================================================================== */
+
+  function encryptionHelpersReady() {
+    return typeof normalizeEncryptionStatus === 'function' &&
+      typeof deriveEncryptionAlerts === 'function' &&
+      typeof encryptionRotateActions === 'function';
+  }
+
+  function showEncryptionStatus(kind, message) {
+    var el = document.getElementById('encryption-status');
+    if (!el) return;
+    el.className = 'admin-status status-' + kind;
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+
+  function appendEncryptionOutput(text) {
+    var out = document.getElementById('encryption-output');
+    var wrap = document.getElementById('encryption-output-wrapper');
+    if (wrap) wrap.classList.remove('hidden');
+    if (out) out.textContent += text;
+  }
+
+  function clearEncryptionOutput() {
+    var out = document.getElementById('encryption-output');
+    var wrap = document.getElementById('encryption-output-wrapper');
+    if (out) out.textContent = '';
+    if (wrap) wrap.classList.add('hidden');
+  }
+
+  function setEncryptionButtonsEnabled(enabled) {
+    var ids = [
+      'btn-encryption-rotate-kek',
+      'btn-encryption-rotate-dek',
+      'btn-encryption-rotate-all',
+      'btn-encryption-export-kek'
+    ];
+    var i;
+    var btn;
+    for (i = 0; i < ids.length; i++) {
+      btn = document.getElementById(ids[i]);
+      if (btn) btn.disabled = !enabled;
+    }
+  }
+
+  function renderEncryptionStatus(raw) {
+    var snap;
+    var alerts;
+    var actions;
+    var alertsEl = document.getElementById('encryption-alerts');
+    var html = '';
+    var i;
+    if (!encryptionHelpersReady()) return;
+    snap = normalizeEncryptionStatus(raw);
+    state.encryptionStatus = snap;
+    alerts = deriveEncryptionAlerts(snap);
+    actions = encryptionRotateActions(snap);
+    document.getElementById('encryption-active-key-id').textContent =
+      snap.active_key_id == null ? '—' : String(snap.active_key_id);
+    document.getElementById('encryption-retired-count').textContent = String(snap.retired_count);
+    document.getElementById('encryption-kek-fingerprint-prefix').textContent =
+      snap.kek_fingerprint_prefix || '—';
+    if (alertsEl) {
+      for (i = 0; i < alerts.alerts.length; i++) {
+        html += '<div class="admin-encryption-alert admin-encryption-alert-' +
+          (alerts.alerts[i].level === 'error' ? 'error' : 'warning') + '">' +
+          alerts.alerts[i].message + '</div>';
+      }
+      alertsEl.innerHTML = html;
+    }
+    if (!state.encryptionRunning) {
+      document.getElementById('btn-encryption-rotate-kek').disabled = !actions.kek.enabled;
+      document.getElementById('btn-encryption-rotate-dek').disabled = !actions.dek.enabled;
+      document.getElementById('btn-encryption-rotate-all').disabled = !actions.all.enabled;
+    }
+  }
+
+  function loadEncryptionStatus() {
+    var proc;
+    var output = '';
+    proc = cockpit.spawn([DISPATCH_PATH, 'encryption-status'], { err: 'out' });
+    if (proc.stream) {
+      proc.stream(function (chunk) {
+        if (chunk) output += chunk;
+      });
+    }
+    proc.then(function (data) {
+      var parsed = parseHealthJson(output || data || '');
+      if (parsed) renderEncryptionStatus(parsed);
+    });
+    proc.catch(function () {
+      showEncryptionStatus('error', 'Could not load encryption key status.');
+    });
+  }
+
+  function openEncryptionRotateModal(mode) {
+    var actions;
+    var modal = document.getElementById('encryption-rotate-modal');
+    if (!encryptionHelpersReady() || !state.encryptionStatus) return;
+    actions = encryptionRotateActions(state.encryptionStatus);
+    if (!actions[mode] || !actions[mode].enabled) return;
+    state.encryptionPendingMode = mode;
+    document.getElementById('encryption-rotate-modal-title').textContent = actions[mode].confirmTitle;
+    document.getElementById('encryption-rotate-modal-lead').textContent = actions[mode].confirmLead;
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeEncryptionRotateModal() {
+    var modal = document.getElementById('encryption-rotate-modal');
+    state.encryptionPendingMode = '';
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function startEncryptionRotate() {
+    var mode = state.encryptionPendingMode;
+    var proc;
+    closeEncryptionRotateModal();
+    if (!mode || state.encryptionRunning) return;
+    state.encryptionRunning = true;
+    setEncryptionButtonsEnabled(false);
+    clearEncryptionOutput();
+    showEncryptionStatus('running', 'Rotation in progress...');
+    proc = cockpit.spawn([DISPATCH_PATH, 'encryption-rotate', mode], { err: 'out' });
+    state.currentProcess = proc;
+    proc.stream(function (data) {
+      appendEncryptionOutput(data);
+    });
+    proc.then(function () {
+      state.encryptionRunning = false;
+      state.currentProcess = null;
+      setEncryptionButtonsEnabled(true);
+      showEncryptionStatus('success', 'Rotation completed.');
+      loadEncryptionStatus();
+    });
+    proc.catch(function (ex) {
+      state.encryptionRunning = false;
+      state.currentProcess = null;
+      setEncryptionButtonsEnabled(true);
+      showEncryptionStatus('error', 'Rotation failed.' + (ex && ex.message ? ' ' + ex.message : ''));
+      loadEncryptionStatus();
+    });
+  }
+
+  function clearExportedKek() {
+    var valueEl = document.getElementById('encryption-export-kek-value');
+    var fpEl = document.getElementById('encryption-export-fingerprint');
+    var input = document.getElementById('encryption-export-sudo-input');
+    var result = document.getElementById('encryption-export-result');
+    var sudoGroup = document.getElementById('encryption-export-sudo-group');
+    var errEl = document.getElementById('encryption-export-sudo-error');
+    state.encryptionKekValue = '';
+    if (valueEl) valueEl.textContent = '';
+    if (fpEl) fpEl.textContent = '';
+    if (input) input.value = '';
+    if (result) result.classList.add('hidden');
+    if (sudoGroup) sudoGroup.classList.remove('hidden');
+    if (errEl) {
+      errEl.textContent = '';
+      errEl.classList.add('hidden');
+    }
+  }
+
+  function closeEncryptionExportModal() {
+    var modal = document.getElementById('encryption-export-modal');
+    clearExportedKek();
+    if (modal) modal.classList.add('hidden');
+  }
+
+  function showExportedKek(parsed) {
+    var result = document.getElementById('encryption-export-result');
+    var sudoGroup = document.getElementById('encryption-export-sudo-group');
+    var confirmBtn = document.getElementById('btn-encryption-export-confirm');
+    state.encryptionKekValue = parsed.kek || '';
+    document.getElementById('encryption-export-kek-value').textContent = state.encryptionKekValue;
+    document.getElementById('encryption-export-fingerprint').textContent = parsed.kek_fingerprint_prefix || '';
+    if (sudoGroup) sudoGroup.classList.add('hidden');
+    if (result) result.classList.remove('hidden');
+    if (confirmBtn) confirmBtn.classList.add('hidden');
+  }
+
+  function acceptExportPayload(text) {
+    var parsed = parseHealthJson(text);
+    if (!parsed || parsed.status !== 'ok' || !parsed.kek) return false;
+    showExportedKek(parsed);
+    return true;
+  }
+
+  function openEncryptionExportModal() {
+    var modal = document.getElementById('encryption-export-modal');
+    var confirmBtn = document.getElementById('btn-encryption-export-confirm');
+    clearExportedKek();
+    if (confirmBtn) confirmBtn.classList.remove('hidden');
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function revealKekWithPrivileges() {
+    var proc;
+    var output = '';
+    proc = cockpit.spawn([DISPATCH_PATH, 'encryption-export-kek'], { superuser: 'require', err: 'out' });
+    if (proc.stream) {
+      proc.stream(function (chunk) {
+        if (chunk) output += chunk;
+      });
+    }
+    proc.then(function (data) {
+      if (!acceptExportPayload(output || data || '')) {
+        document.getElementById('encryption-export-sudo-group').classList.remove('hidden');
+      }
+    });
+    proc.catch(function () {
+      document.getElementById('encryption-export-sudo-group').classList.remove('hidden');
+    });
+  }
+
+  function revealKekWithPassword(password) {
+    var proc;
+    var output = '';
+    var errEl = document.getElementById('encryption-export-sudo-error');
+    proc = cockpit.spawn([DISPATCH_PATH, 'encryption-export-kek'], { err: 'out' });
+    if (proc.stream) {
+      proc.stream(function (chunk) {
+        if (chunk) output += chunk;
+      });
+    }
+    if (proc.input) proc.input(password + '\n');
+    proc.then(function (data) {
+      if (acceptExportPayload(output || data || '')) return;
+      if (errEl) {
+        errEl.textContent = 'Access denied: valid administrator sudo password required.';
+        errEl.classList.remove('hidden');
+      }
+    });
+    proc.catch(function () {
+      if (acceptExportPayload(output)) return;
+      if (errEl) {
+        errEl.textContent = 'Access denied: valid administrator sudo password required.';
+        errEl.classList.remove('hidden');
+      }
+    });
+  }
+
+  function confirmEncryptionExport() {
+    var input = document.getElementById('encryption-export-sudo-input');
+    var password = input ? input.value : '';
+    if (state.encryptionKekValue) return;
+    if (password) {
+      revealKekWithPassword(password);
+      return;
+    }
+    revealKekWithPrivileges();
+  }
+
+  function initEncryptionKeys() {
+    var kekBtn = document.getElementById('btn-encryption-rotate-kek');
+    var dekBtn = document.getElementById('btn-encryption-rotate-dek');
+    var allBtn = document.getElementById('btn-encryption-rotate-all');
+    var exportBtn = document.getElementById('btn-encryption-export-kek');
+    var cancelRotate = document.getElementById('btn-encryption-rotate-cancel');
+    var confirmRotate = document.getElementById('btn-encryption-rotate-confirm');
+    var cancelExport = document.getElementById('btn-encryption-export-cancel');
+    var confirmExport = document.getElementById('btn-encryption-export-confirm');
+    var clearBtn = document.getElementById('btn-encryption-output-clear');
+    if (kekBtn) kekBtn.addEventListener('click', function () { openEncryptionRotateModal('kek'); });
+    if (dekBtn) dekBtn.addEventListener('click', function () { openEncryptionRotateModal('dek'); });
+    if (allBtn) allBtn.addEventListener('click', function () { openEncryptionRotateModal('all'); });
+    if (exportBtn) exportBtn.addEventListener('click', openEncryptionExportModal);
+    if (cancelRotate) cancelRotate.addEventListener('click', closeEncryptionRotateModal);
+    if (confirmRotate) confirmRotate.addEventListener('click', startEncryptionRotate);
+    if (cancelExport) cancelExport.addEventListener('click', closeEncryptionExportModal);
+    if (confirmExport) confirmExport.addEventListener('click', confirmEncryptionExport);
+    if (clearBtn) clearBtn.addEventListener('click', clearEncryptionOutput);
+  }
+
+  /* =====================================================================
    * Initialization
    * ===================================================================== */
 
@@ -3354,6 +3648,7 @@
     els.dirInput = document.getElementById('backup-dir');
     els.compressionSelect = document.getElementById('backup-compression');
     els.encryptCheckbox = document.getElementById('backup-encrypt');
+    els.excludeKekCheckbox = document.getElementById('backup-exclude-kek');
     els.passwordGroup = document.getElementById('password-group');
     els.passwordInput = document.getElementById('backup-password');
     els.btnTogglePassword = document.getElementById('btn-toggle-password');
@@ -3416,6 +3711,7 @@
     loadDiskStatus();
     initAppStatus();
     loadAppStatus();
+    initEncryptionKeys();
 
     var versionEl = document.getElementById('admin-version');
     if (versionEl) { versionEl.textContent = ADMIN_TOOLS_VERSION; }

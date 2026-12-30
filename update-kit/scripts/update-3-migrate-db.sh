@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.16
+# Version: 0.29.21
 # Purpose: Phase 3/5 of an application update: stop services except db, snapshot, dry-run migrations, run migrations, check schema invariants, record accepted agreements, and roll the database back on failure. Takes APP_HOME as $1.
 # File: update-3-migrate-db.sh
+#
+# Changes in v0.29.21:
+# - validate_schema_health requires app.encryption_keys, unique index uq_encryption_keys_single_active, and app.user_notification_channels.secret_value as TEXT.
 #
 # Changes in v0.28.16:
 # - record_accepted_agreements runs only after migrations and schema health succeed. One transaction stores the document text, the ledger row, the instance acceptance, a pulse job, and marks agreement notices read. Failure rolls the database back. Success removes accepted-agreements.json.
@@ -510,6 +513,26 @@ validate_schema_health() {
             SELECT 1 FROM pg_trigger
             WHERE tgname = 'tgr_product_line_products_single_placement'
               AND tgrelid = 'app.product_line_products'::regclass
+        )
+        UNION ALL
+        SELECT 'app.encryption_keys missing'
+        WHERE to_regclass('app.encryption_keys') IS NULL
+        UNION ALL
+        SELECT 'uq_encryption_keys_single_active missing'
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_indexes
+            WHERE schemaname = 'app'
+              AND tablename = 'encryption_keys'
+              AND indexname = 'uq_encryption_keys_single_active'
+        )
+        UNION ALL
+        SELECT 'app.user_notification_channels.secret_value is not text'
+        WHERE NOT EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'app'
+              AND table_name = 'user_notification_channels'
+              AND column_name = 'secret_value'
+              AND data_type = 'text'
         )
     ) problems;
   " 2>&1) || exit_code=$?

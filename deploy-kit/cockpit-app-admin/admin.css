@@ -1,8 +1,11 @@
-/* Version: 0.28.16
+/* Version: 0.29.21
  * Purpose: Styles for the admin tools Cockpit package.
  * Two-panel layout: left navigation sidebar + right content area.
  * Includes dark theme support via .theme-dark class on <html>, synced from Cockpit shell.
  * Cockpit package; filename: admin.css
+ *
+ * Changes in v0.29.21:
+ * - Encryption Keys card, status grid, alert banners, and KEK reveal dialog for light and dark themes.
  *
  * Changes in v0.28.16:
  * - Agreements dialog is wider than the sudo dialog and scrolls the agreement text.
@@ -2993,5 +2996,74 @@ html.theme-dark .admin-health-resource-track {
 
   .admin-health-resource-track {
     grid-column: 1;
+  }
+}
+
+/* =====================================================================
+ * Encryption Keys card
+ * ===================================================================== */
+
+.admin-encryption-card {
+  margin-top: 28px;
+  background: var(--pf-v5-global--BackgroundColor--100, #fff);
+  border: 1px solid var(--pf-v5-global--BorderColor--100, #d2d2d2);
+  border-radius: 8px;
+  padding: 16px 20px;
+}
+
+html.theme-dark .admin-encryption-card {
+  background: var(--pf-v5-global--BackgroundColor--100, #212427);
+  border-color: var(--pf-v5-global--BorderColor--100, #3c3f42);
+}
+
+.admin-encryption-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.admin-encryption-status-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+
+.admin-encryption-actions {
+  flex-wrap: wrap;
+}
+
+.admin-encryption-alert {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+
+.admin-encryption-alert-warning {
+  background: #fff4e5;
+  color: #8a4b00;
+}
+
+.admin-encryption-alert-error {
+  background: #fce8e6;
+  color: #8a1c13;
+}
+
+html.theme-dark .admin-encryption-alert-warning {
+  background: #3d2e12;
+  color: #f5ab00;
+}
+
+html.theme-dark .admin-encryption-alert-error {
+  background: #3d1614;
+  color: #fe8f8f;
+}
+
+#encryption-export-kek-value {
+  word-break: break-all;
+}
+
+@media (max-width: 760px) {
+  .admin-encryption-status-grid {
+    grid-template-columns: 1fr;
   }
 }

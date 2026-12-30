@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.14
+# Version: 0.29.21
 # Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor. Takes APP_HOME as $1. Does not pull images.
 # File: update-4-files-and-config.sh
+#
+# Changes in v0.29.21:
+# - ensure_encryption_key_and_secret() generates a 64-hex KEK only when app.encryption_keys is empty, then writes Podman secret encryption_key. Existing keyring rows with an empty KEK fail closed.
+# - encryption_keys_row_count checks to_regclass first and prints 0 when the table is absent, then counts app.encryption_keys rows only when the table exists, so a pre-0.29.21 database is not parsed against a missing relation.
 #
 # Changes in v0.28.14:
 # - merge_env() syncs system-locked constants from env/app.template.env via deploy_sync_system_env_keys_from_template.
@@ -332,6 +336,137 @@ update_all_image_tags() {
   log_tee " ${SYM_OK} image tags updated"
 }
 
+# is_hex_kek returns 0 when $1 is exactly 64 hex characters.
+is_hex_kek() {
+  [[ "${1:-}" =~ ^[0-9a-fA-F]{64}$ ]]
+}
+
+# generate_encryption_kek prints a 64-character hex master key.
+generate_encryption_kek() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32
+    return 0
+  fi
+  if command -v xxd >/dev/null 2>&1; then
+    xxd -p -l 32 /dev/urandom | tr -d '\n'
+    printf '\n'
+    return 0
+  fi
+  od -An -N32 -tx1 /dev/urandom | tr -d ' \n'
+  printf '\n'
+}
+
+# upsert_secret_key writes KEY=value into config/app.secrets.env.
+upsert_secret_key() {
+  local key="$1" val="$2"
+  local target="${CONFIG_DIR}/app.secrets.env"
+  if grep -q "^${key}=" "$target" 2>/dev/null; then
+    sed -i "s|^${key}=.*|${key}=${val}|" "$target"
+  else
+    printf '%s=%s\n' "${key}" "${val}" >> "$target"
+  fi
+  chmod 600 "$target" 2>/dev/null || true
+}
+
+# encryption_keys_row_count prints the app.encryption_keys row count, or 0 when the table is absent.
+# Existence is queried separately because PostgreSQL resolves FROM app.encryption_keys at parse time.
+encryption_keys_row_count() {
+  local db_name="${1:-maindb}"
+  local exists=""
+  local count=""
+  if ! podman container inspect db --format '{{.State.Running}}' 2>/dev/null | grep -q "true"; then
+    printf '0\n'
+    return 0
+  fi
+  exists="$(podman exec db psql -U postgres -d "${db_name}" -tAc "SELECT CASE WHEN to_regclass('app.encryption_keys') IS NULL THEN 0 ELSE 1 END" 2>/dev/null || echo "0")"
+  exists="$(printf '%s' "${exists}" | tr -d '[:space:]')"
+  if [[ "${exists}" != "1" ]]; then
+    printf '0\n'
+    return 0
+  fi
+  count="$(podman exec db psql -U postgres -d "${db_name}" -tAc "SELECT COUNT(*) FROM app.encryption_keys" 2>/dev/null || echo "0")"
+  count="$(printf '%s' "${count}" | tr -d '[:space:]')"
+  if [[ "${count}" =~ ^[0-9]+$ ]]; then
+    printf '%s\n' "${count}"
+  else
+    printf '0\n'
+  fi
+}
+
+# ensure_encryption_key_and_secret generates a KEK only for an empty keyring, then updates the Podman secret.
+ensure_encryption_key_and_secret() {
+  local env_file="${CONFIG_DIR}/app.env"
+  local secrets_file="${CONFIG_DIR}/app.secrets.env"
+  local db_name="maindb"
+  local secret_name="encryption_key"
+  local kek=""
+  local prev=""
+  local row_count="0"
+  local tmp_file=""
+
+  log_tee "ensuring master encryption key and podman secret..."
+
+  if [[ ! -f "$secrets_file" ]]; then
+    log_tee " ${SYM_FAIL} app.secrets.env not found at ${secrets_file}"
+    exit 1
+  fi
+
+  set +u
+  if [[ -f "$env_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$env_file"
+  fi
+  # shellcheck disable=SC1090
+  source "$secrets_file"
+  set -u
+
+  db_name="${APP_POSTGRES_DB:-maindb}"
+  secret_name="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
+  kek="${APP_ENCRYPTION_KEY:-}"
+  prev="${APP_ENCRYPTION_KEY_PREVIOUS:-}"
+
+  if [[ -z "${kek}" ]]; then
+    row_count="$(encryption_keys_row_count "${db_name}")"
+    if [[ "${row_count}" -gt 0 ]]; then
+      log_tee " ${SYM_FAIL} APP_ENCRYPTION_KEY is empty, but app.encryption_keys already has ${row_count} row(s). Refusing to generate a new master key."
+      exit 1
+    fi
+    kek="$(generate_encryption_kek)"
+    kek="$(printf '%s' "${kek}" | tr -d '[:space:]')"
+    upsert_secret_key "APP_ENCRYPTION_KEY" "${kek}"
+    APP_ENCRYPTION_KEY="${kek}"
+    log_tee " ${SYM_OK} generated APP_ENCRYPTION_KEY"
+  fi
+
+  if ! is_hex_kek "${kek}"; then
+    log_tee " ${SYM_FAIL} APP_ENCRYPTION_KEY must be 64 hexadecimal characters"
+    exit 1
+  fi
+  if [[ -n "${prev}" ]] && ! is_hex_kek "${prev}"; then
+    log_tee " ${SYM_FAIL} APP_ENCRYPTION_KEY_PREVIOUS must be empty or 64 hexadecimal characters"
+    exit 1
+  fi
+
+  tmp_file="$(mktemp)"
+  chmod 600 "${tmp_file}"
+  {
+    printf 'KEY=%s\n' "${kek}"
+    if [[ -n "${prev}" ]]; then
+      printf 'PREV=%s\n' "${prev}"
+    fi
+  } > "${tmp_file}"
+  if podman secret inspect "${secret_name}" >/dev/null 2>&1; then
+    podman secret rm "${secret_name}" >/dev/null || true
+  fi
+  if ! podman secret create "${secret_name}" "${tmp_file}" >/dev/null; then
+    rm -f "${tmp_file}"
+    log_tee " ${SYM_FAIL} failed to create podman secret ${secret_name}"
+    exit 1
+  fi
+  rm -f "${tmp_file}"
+  log_tee " ${SYM_OK} podman secret ${secret_name} updated"
+}
+
 # --- Load env+secrets, source render-templates.sh, render quadlets and configs ---
 load_env_and_render() {
   log_tee "loading environment and rendering templates..."
@@ -370,6 +505,7 @@ load_env_and_render() {
   export APP_QUADLET_DIR="${APP_QUADLET_DIR:-${HOME}/.config/containers/systemd}"
   # Secret-name defaults live in app.secrets.template.env, not app.template.env.
   export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
+  export APP_ENCRYPTION_KEY_SECRET_NAME="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
   export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
   # Empty APP_FS_DATA_PATH in the template means "fall back to APP_DATA_PATH".
   export APP_FS_DATA_PATH="${APP_FS_DATA_PATH:-${APP_DATA_PATH:-}}"
@@ -524,6 +660,7 @@ replace_deploy_kit
 replace_update_kit
 merge_env
 merge_secrets
+ensure_encryption_key_and_secret
 update_all_image_tags
 load_env_and_render || exit 1
 daemon_reload

@@ -1,9 +1,14 @@
 <!DOCTYPE html>
-<!-- Version: 0.28.16 -->
+<!-- Version: 0.29.21 -->
 <!-- Cockpit package: application administration panel with left navigation and right content area. -->
 <!-- Provides admin tools: app status, storage management, container environment, full backup, password management, DB tools (pgAdmin), updates. -->
 <!-- Cockpit package; filename: index.html -->
 <!--
+  Changes in v0.29.21:
+  - Password Management shows an Encryption Keys card with live status, rotation actions, and a sudo-gated Reveal KEK dialog.
+  - Full Backup has an Exclude KEK checkbox for unencrypted backups after database encryption is initialized.
+  - helper.encryption.status.js loads before admin.js.
+
   Changes in v0.28.16:
   - Updates shows a notice when the downloaded kit still needs updated agreements.
   - Added `#agreements-modal` so those agreements are read and accepted before the sudo dialog.
@@ -560,6 +565,14 @@
               </label>
             </div>
 
+            <div class="admin-form-group admin-form-group-checkbox">
+              <label class="admin-checkbox-label">
+                <input type="checkbox" id="backup-exclude-kek">
+                <span>Exclude master encryption key (KEK) from this backup</span>
+              </label>
+              <span class="admin-hint">Unencrypted backups with initialized database encryption must exclude the KEK. Keep the 64-character hex key offline; restore will prompt for it.</span>
+            </div>
+
             <div id="password-group" class="admin-form-group hidden">
               <label for="backup-password">Encryption password</label>
               <div class="admin-input-group">
@@ -634,6 +647,34 @@
               <button type="button" id="btn-password-output-clear" class="admin-btn admin-btn-small">Clear</button>
             </div>
             <pre id="password-output" class="admin-output"></pre>
+          </div>
+
+          <div id="encryption-keys-card" class="admin-encryption-card">
+            <h3 class="admin-encryption-title">Encryption Keys</h3>
+            <p class="admin-description">
+              Envelope encryption uses a master key (KEK) stored as a Podman secret and data keys stored in the database.
+              Rotate the master key after a suspected host compromise. Rotate the data key to re-encrypt confidential values.
+            </p>
+            <div id="encryption-alerts" class="admin-encryption-alerts"></div>
+            <div class="admin-encryption-status-grid">
+              <div><span class="admin-health-meta-label">Active data key</span> <span id="encryption-active-key-id">—</span></div>
+              <div><span class="admin-health-meta-label">Retired data keys</span> <span id="encryption-retired-count">—</span></div>
+              <div><span class="admin-health-meta-label">KEK fingerprint</span> <span id="encryption-kek-fingerprint-prefix">—</span></div>
+            </div>
+            <div class="admin-form-actions admin-encryption-actions">
+              <button type="button" id="btn-encryption-rotate-kek" class="admin-btn admin-btn-secondary">Rotate Master Key (KEK)</button>
+              <button type="button" id="btn-encryption-rotate-dek" class="admin-btn admin-btn-secondary">Rotate Data Key (DEK)</button>
+              <button type="button" id="btn-encryption-rotate-all" class="admin-btn admin-btn-primary">Rotate Both (Incident Response)</button>
+              <button type="button" id="btn-encryption-export-kek" class="admin-btn admin-btn-secondary">Reveal KEK for Offline Backup</button>
+            </div>
+            <div id="encryption-status" class="admin-status hidden"></div>
+            <div id="encryption-output-wrapper" class="admin-output-wrapper hidden">
+              <div class="admin-output-header">
+                <h3>Output</h3>
+                <button type="button" id="btn-encryption-output-clear" class="admin-btn admin-btn-small">Clear</button>
+              </div>
+              <pre id="encryption-output" class="admin-output"></pre>
+            </div>
           </div>
         </div>
 
@@ -834,6 +875,41 @@
       </div>
     </div>
 
+    <!-- Encryption rotation confirmation -->
+    <div id="encryption-rotate-modal" class="admin-modal hidden" aria-hidden="true">
+      <div class="admin-modal-backdrop"></div>
+      <div class="admin-modal-box" role="dialog" aria-labelledby="encryption-rotate-modal-title">
+        <h3 id="encryption-rotate-modal-title" class="admin-modal-title">Rotate encryption keys</h3>
+        <p id="encryption-rotate-modal-lead" class="admin-modal-lead"></p>
+        <div class="admin-modal-actions">
+          <button type="button" id="btn-encryption-rotate-cancel" class="admin-btn admin-btn-secondary">Cancel</button>
+          <button type="button" id="btn-encryption-rotate-confirm" class="admin-btn admin-btn-primary">Confirm rotation</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reveal KEK (sudo-gated; value is cleared when the dialog closes) -->
+    <div id="encryption-export-modal" class="admin-modal hidden" aria-hidden="true">
+      <div class="admin-modal-backdrop"></div>
+      <div class="admin-modal-box" role="dialog" aria-labelledby="encryption-export-modal-title">
+        <h3 id="encryption-export-modal-title" class="admin-modal-title">Reveal KEK for Offline Backup</h3>
+        <p class="admin-modal-lead">The master encryption key is shown only after administrator authentication. Store it offline. Closing this dialog clears the key from the page.</p>
+        <div id="encryption-export-sudo-group">
+          <label class="admin-health-meta-label" for="encryption-export-sudo-input">Sudo password</label>
+          <input type="password" id="encryption-export-sudo-input" class="admin-input" autocomplete="current-password" placeholder="Linux administrator password">
+          <p id="encryption-export-sudo-error" class="admin-status status-error hidden"></p>
+        </div>
+        <div id="encryption-export-result" class="hidden">
+          <p><span class="admin-health-meta-label">Fingerprint prefix:</span> <span id="encryption-export-fingerprint"></span></p>
+          <p><span class="admin-health-meta-label">KEK:</span> <code id="encryption-export-kek-value"></code></p>
+        </div>
+        <div class="admin-modal-actions">
+          <button type="button" id="btn-encryption-export-cancel" class="admin-btn admin-btn-secondary">Close</button>
+          <button type="button" id="btn-encryption-export-confirm" class="admin-btn admin-btn-primary">Reveal KEK</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Health sudo (Limited access: host repair runs as the deployment user; secrets need sudo) -->
     <div id="health-sudo-modal" class="update-sudo-modal hidden">
       <div class="update-sudo-backdrop"></div>
@@ -945,6 +1021,7 @@
   <script src="../base1/cockpit.js"></script>
   <script src="helper.disk.status.js"></script>
   <script src="helper.health.status.js"></script>
+  <script src="helper.encryption.status.js"></script>
   <script src="admin.js"></script>
   <script src="helper.update.status.js"></script>
   <script src="update.js"></script>

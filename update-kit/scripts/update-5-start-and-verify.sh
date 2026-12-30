@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.8
+# Version: 0.29.21
 # Purpose: Phase 5/5 of an application update: restart db, start services, verify health, prune replaced images, and finalize the update. Takes APP_HOME as $1.
 # File: update-5-start-and-verify.sh
+#
+# Changes in v0.29.21:
+# - After verify_health, verify_encryption_post_start polls the database for up to 15 seconds until app.encryption_keys has exactly one active data key and confidential settings, webhook secrets, and the instance Ed25519 private key are no longer stored as non-empty plaintext.
 #
 # Changes in v0.29.8:
 # - Bot agent-skills notifications moved from Phase 5 shell SQL to the worker
@@ -96,6 +99,78 @@ verify_health() {
     fi
   done
   log_tee " ${SYM_FAIL} some services are not active after ${timeout}s"
+  return 1
+}
+
+# Read-only check that be finished keyring bootstrap and sealed remaining
+# plaintext secrets. Polls every 2s for up to 15s so this phase does not race
+# the backend startup migration. Returns 1 when the invariants are still unmet.
+verify_encryption_post_start() {
+  log_tee "verifying encryption keyring and sealed secrets..."
+  local db_name result exit_code=0
+  local timeout=15
+  local elapsed=0
+  db_name="$(get_postgres_db_name)"
+
+  while [[ $elapsed -le $timeout ]]; do
+    exit_code=0
+    result=$(podman exec db psql -v ON_ERROR_STOP=1 -U postgres -d "$db_name" -tAc "
+      SELECT string_agg(problem, '; ')
+      FROM (
+          SELECT 'app.encryption_keys has no single active data key' AS problem
+          WHERE (
+              SELECT COUNT(*) FILTER (WHERE purpose = 'data' AND status = 'active')
+              FROM app.encryption_keys
+          ) <> 1
+          UNION ALL
+          SELECT 'plaintext confidential app_settings remain'
+          WHERE EXISTS (
+              SELECT 1 FROM app.app_settings
+              WHERE confidentiality = true
+                AND jsonb_typeof(value) = 'string'
+                AND btrim(value #>> '{}') <> ''
+                AND (value #>> '{}') NOT LIKE 'enc:%'
+          )
+          UNION ALL
+          SELECT 'plaintext webhook secret_value remains'
+          WHERE EXISTS (
+              SELECT 1 FROM app.user_notification_channels
+              WHERE channel_type = 'webhook'::app.notification_channel_type
+                AND secret_value IS NOT NULL
+                AND btrim(secret_value) <> ''
+                AND secret_value NOT LIKE 'enc:%'
+          )
+          UNION ALL
+          SELECT 'plaintext instance ed25519_private_key remains'
+          WHERE EXISTS (
+              SELECT 1 FROM app.instance
+              WHERE id = 1
+                AND ed25519_private_key IS NOT NULL
+                AND btrim(ed25519_private_key) <> ''
+                AND ed25519_private_key NOT LIKE 'enc:%'
+          )
+      ) problems;
+    " 2>&1) || exit_code=$?
+
+    if [[ $exit_code -eq 0 ]]; then
+      result=$(printf '%s' "$result" | tr -d '[:space:]')
+      if [[ -z "$result" ]]; then
+        log_tee " ${SYM_OK} encryption keyring and sealed secrets OK"
+        return 0
+      fi
+    fi
+
+    if [[ $elapsed -ge $timeout ]]; then
+      break
+    fi
+    sleep 2
+    elapsed=$((elapsed + 2))
+  done
+
+  log_tee " ${SYM_FAIL} encryption post-start verification failed"
+  if [[ -n "${result:-}" ]]; then
+    log_tee "   ${result}"
+  fi
   return 1
 }
 
@@ -343,6 +418,7 @@ set +e
 restart_db || exit 1
 start_services
 verify_health || exit 1
+verify_encryption_post_start || exit 1
 
 # Load replaced image refs before deleting the list, then drop the snapshot.
 # The dump is discarded only after a fully healthy new stack.

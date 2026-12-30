@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.28.17
+# Version: 0.29.21
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,11 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.29.21:
+# - Generate, validate, and mount the master encryption key as Podman secret encryption_key. Auto-generation is refused when app.encryption_keys already has rows.
+# - Restore of a backup that excluded the KEK prompts for the original 64-hex key instead of generating a new one.
+# - deploy_encryption_keyring_initialized checks to_regclass first, then counts app.encryption_keys rows only when the table exists, so a pre-0.29.21 database is not parsed against a missing relation.
 #
 # Changes in v0.28.17:
 # - Default APP_PGADMIN_IMAGE fallback is docker.io/dpage/pgadmin4:9.19.
@@ -1766,6 +1771,76 @@ generate_password() {
   fi
 }
 
+# generate_encryption_kek prints a 64-character hex master key (32 random bytes).
+generate_encryption_kek() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 32
+    return 0
+  fi
+  if command -v xxd >/dev/null 2>&1; then
+    xxd -p -l 32 /dev/urandom | tr -d '\n'
+    printf '\n'
+    return 0
+  fi
+  od -An -N32 -tx1 /dev/urandom | tr -d ' \n'
+  printf '\n'
+}
+
+# deploy_is_hex_kek returns 0 when $1 is exactly 64 hex characters.
+deploy_is_hex_kek() {
+  [[ "${1:-}" =~ ^[0-9a-fA-F]{64}$ ]]
+}
+
+# deploy_upsert_secret_key writes KEY=value into TARGET_SECRETS, creating the line when missing.
+deploy_upsert_secret_key() {
+  local key="$1" val="$2"
+  ensure_config_files
+  if grep -q "^${key}=" "${TARGET_SECRETS}" 2>/dev/null; then
+    sed -i "s|^${key}=.*|${key}=${val}|" "${TARGET_SECRETS}"
+  else
+    printf '%s=%s\n' "${key}" "${val}" >> "${TARGET_SECRETS}"
+  fi
+  chmod 600 "${TARGET_SECRETS}" 2>/dev/null || true
+}
+
+# deploy_encryption_keyring_initialized returns 0 when db is running and app.encryption_keys has rows.
+# Existence is queried separately because PostgreSQL resolves FROM app.encryption_keys at parse time.
+deploy_encryption_keyring_initialized() {
+  local db_name="${APP_POSTGRES_DB:-maindb}"
+  local exists=""
+  local count=""
+  if ! podman container inspect db --format '{{.State.Running}}' 2>/dev/null | grep -q "true"; then
+    return 1
+  fi
+  exists="$(podman exec db psql -U postgres -d "${db_name}" -tAc "SELECT CASE WHEN to_regclass('app.encryption_keys') IS NULL THEN 0 ELSE 1 END" 2>/dev/null || echo "0")"
+  exists="$(printf '%s' "${exists}" | tr -d '[:space:]')"
+  [[ "${exists}" == "1" ]] || return 1
+  count="$(podman exec db psql -U postgres -d "${db_name}" -tAc "SELECT COUNT(*) FROM app.encryption_keys" 2>/dev/null || echo "0")"
+  count="$(printf '%s' "${count}" | tr -d '[:space:]')"
+  [[ "${count}" =~ ^[0-9]+$ ]] || return 1
+  [[ "${count}" -gt 0 ]]
+}
+
+# deploy_version_ge returns 0 when dotted version $1 is greater than or equal to $2.
+deploy_version_ge() {
+  local have="${1:-}" need="${2:-}"
+  have="${have%%-*}"
+  need="${need%%-*}"
+  local h1 h2 h3 n1 n2 n3
+  IFS=. read -r h1 h2 h3 <<< "${have}"
+  IFS=. read -r n1 n2 n3 <<< "${need}"
+  h1="${h1:-0}"; h2="${h2:-0}"; h3="${h3:-0}"
+  n1="${n1:-0}"; n2="${n2:-0}"; n3="${n3:-0}"
+  [[ "${h1}" =~ ^[0-9]+$ && "${h2}" =~ ^[0-9]+$ && "${h3}" =~ ^[0-9]+$ ]] || return 1
+  [[ "${n1}" =~ ^[0-9]+$ && "${n2}" =~ ^[0-9]+$ && "${n3}" =~ ^[0-9]+$ ]] || return 1
+  if (( h1 > n1 )); then return 0; fi
+  if (( h1 < n1 )); then return 1; fi
+  if (( h2 > n2 )); then return 0; fi
+  if (( h2 < n2 )); then return 1; fi
+  if (( h3 >= n3 )); then return 0; fi
+  return 1
+}
+
 # Returns human-readable "allowed" string for cockpit access (from APP_FIREWALL_ADMIN_ACCESS and APP_FIREWALL_ADMIN_ALLOWED).
 # Call after load_deploy_env so these vars are set. Used in deployment summary.
 get_cockpit_allowed_summary() {
@@ -3454,11 +3529,25 @@ apply_auto_secrets() {
     if [[ -z "${val}" ]]; then
       local new_val
       new_val=$(generate_password)
-      sed -i "s|^${key}=.*|${key}=${new_val}|" "${TARGET_SECRETS}"
+      deploy_upsert_secret_key "${key}" "${new_val}"
       info "generated ${key}"
       updated=1
     fi
   done
+
+  local enc_val
+  enc_val=$(grep "^APP_ENCRYPTION_KEY=" "${TARGET_SECRETS}" 2>/dev/null | cut -d'=' -f2- || echo "")
+  if [[ -z "${enc_val}" ]]; then
+    if deploy_encryption_keyring_initialized; then
+      err "APP_ENCRYPTION_KEY is empty, but app.encryption_keys already has rows. Refusing to generate a new master key."
+    else
+      local new_kek
+      new_kek=$(generate_encryption_kek)
+      deploy_upsert_secret_key "APP_ENCRYPTION_KEY" "${new_kek}"
+      info "generated APP_ENCRYPTION_KEY"
+      updated=1
+    fi
+  fi
   
   if [[ $updated -eq 0 ]]; then
     info "all secrets already configured."
@@ -3992,6 +4081,7 @@ load_deploy_env() {
   export APP_FS_S3_PORT="${APP_FS_S3_PORT:-8333}"
   export APP_FS_BUCKET="${APP_FS_BUCKET:-evi-fs}"
   export APP_FS_SECRET_NAME="${APP_FS_SECRET_NAME:-fs_credentials}"
+  export APP_ENCRYPTION_KEY_SECRET_NAME="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
   export APP_FS_VOLUME_MAX_GB="${APP_FS_VOLUME_MAX_GB:-100}"
   export APP_FS_VOLUME_MAX="${APP_FS_VOLUME_MAX_GB:-}"
 }
@@ -4159,6 +4249,89 @@ EOF
   log "OK: created/updated podman secret ${secret_name}"
 }
 
+# deploy_prepare_encryption_secret validates or generates the KEK, then writes the Podman secret file.
+deploy_prepare_encryption_secret() {
+  require_cmd podman || die "Missing command: podman"
+  local kek="${APP_ENCRYPTION_KEY:-}"
+  local prev="${APP_ENCRYPTION_KEY_PREVIOUS:-}"
+  local secret_name="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
+  local tmp_file=""
+
+  if [[ -z "${kek}" ]]; then
+    if deploy_encryption_keyring_initialized; then
+      die "APP_ENCRYPTION_KEY is empty, but app.encryption_keys already has rows. Restore the original master key; refusing to generate a new one."
+    fi
+    kek="$(generate_encryption_kek)"
+    kek="$(printf '%s' "${kek}" | tr -d '[:space:]')"
+    deploy_upsert_secret_key "APP_ENCRYPTION_KEY" "${kek}"
+    APP_ENCRYPTION_KEY="${kek}"
+    export APP_ENCRYPTION_KEY
+    log "Auto-generated APP_ENCRYPTION_KEY and saved to ${TARGET_SECRETS}"
+  fi
+
+  deploy_is_hex_kek "${kek}" || die "APP_ENCRYPTION_KEY must be 64 hexadecimal characters."
+  if [[ -n "${prev}" ]]; then
+    deploy_is_hex_kek "${prev}" || die "APP_ENCRYPTION_KEY_PREVIOUS must be empty or 64 hexadecimal characters."
+  fi
+
+  tmp_file="$(mktemp)"
+  chmod 600 "${tmp_file}"
+  {
+    printf 'KEY=%s\n' "${kek}"
+    if [[ -n "${prev}" ]]; then
+      printf 'PREV=%s\n' "${prev}"
+    fi
+  } > "${tmp_file}"
+  if ! deploy_create_or_update_secret_from_file "${secret_name}" "${tmp_file}"; then
+    rm -f "${tmp_file}"
+    die "failed to create/update podman secret ${secret_name}"
+  fi
+  rm -f "${tmp_file}"
+  log "OK: created/updated podman secret ${secret_name}"
+}
+
+# restore_prompt_encryption_kek_if_needed asks for the original KEK when a backup omitted it.
+restore_prompt_encryption_kek_if_needed() {
+  local manifest_file="$1"
+  local kek_excluded="false"
+  local app_version=""
+  local current_kek=""
+  local entered=""
+
+  if [[ -f "${manifest_file}" ]]; then
+    if grep -q '"kek_excluded"[[:space:]]*:[[:space:]]*true' "${manifest_file}"; then
+      kek_excluded="true"
+    fi
+    app_version="$(grep -o '"app_version"[[:space:]]*:[[:space:]]*"[^"]*"' "${manifest_file}" | head -1 | cut -d'"' -f4 || true)"
+  fi
+
+  current_kek="$(grep "^APP_ENCRYPTION_KEY=" "${TARGET_SECRETS}" 2>/dev/null | cut -d'=' -f2- || true)"
+  current_kek="${current_kek%$'\r'}"
+  if [[ -n "${current_kek}" ]]; then
+    return 0
+  fi
+  if [[ "${kek_excluded}" != "true" ]] && ! deploy_version_ge "${app_version}" "0.29.21"; then
+    return 0
+  fi
+
+  echo ""
+  warn "this backup does not include the master encryption key (KEK)."
+  echo "enter the original 64-character hex APP_ENCRYPTION_KEY from the offline copy."
+  echo "generating a new key would make encrypted database values unreadable."
+  while true; do
+    read -r -s -p "APP_ENCRYPTION_KEY: " entered
+    echo ""
+    if deploy_is_hex_kek "${entered}"; then
+      deploy_upsert_secret_key "APP_ENCRYPTION_KEY" "${entered}"
+      APP_ENCRYPTION_KEY="${entered}"
+      export APP_ENCRYPTION_KEY
+      printf "  ${SYM_OK} saved restored master encryption key\n"
+      return 0
+    fi
+    err "the master encryption key must be exactly 64 hexadecimal characters."
+  done
+}
+
 deploy_resolve_tls_path() {
   local path="$1"
   [[ -z "${path}" ]] && { echo ""; return; }
@@ -4212,6 +4385,7 @@ run_deploy_init() {
   deploy_prepare_jwt_secret
   deploy_prepare_valkey_secret
   deploy_prepare_fs_credentials
+  deploy_prepare_encryption_secret
   deploy_prepare_manual_tls_files
   deploy_render_caddyfile
   rm -f "${APP_QUADLET_DIR:-}"/*.container "${APP_QUADLET_DIR:-}"/*.volume "${APP_QUADLET_DIR:-}"/*.network "${APP_QUADLET_DIR:-}"/network 2>/dev/null || true
@@ -5354,6 +5528,10 @@ execute_restore() {
 
   deploy_prepare_fs_credentials
   printf "  ${SYM_OK} registered fs podman secret\n"
+
+  restore_prompt_encryption_kek_if_needed "${data_dir}/manifest.json"
+  deploy_prepare_encryption_secret
+  printf "  ${SYM_OK} registered encryption podman secret\n"
 
   deploy_ensure_dirs
   deploy_prepare_manual_tls_files 2>/dev/null || true

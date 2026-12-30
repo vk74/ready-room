@@ -1,13 +1,31 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.14
+# Version: 0.29.21
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
-#   env and secrets, a template-render dry-run, and manual edits of rendered
-#   files. Writes a JSON report and exits 1 on blockers, 2 on warnings, or 0
-#   when the instance is clean or warnings are explicitly allowed. Schema drift
-#   against the reference master schema is a blocker and is printed to stdout.
+#   env and secrets, a template-render dry-run, encryption-key format and
+#   keyring fingerprints, and manual edits of rendered files. Writes a JSON
+#   report and exits 1 on blockers, 2 on warnings, or 0 when the instance is
+#   clean or warnings are explicitly allowed. Schema drift against the
+#   reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.29.21:
+# - Dry-run render defaults APP_ENCRYPTION_KEY_SECRET_NAME to encryption_key so
+#   pre-0.29.21 configs never leave {{APP_ENCRYPTION_KEY_SECRET_NAME}} unreplaced.
+# - System-locked check covers APP_ENCRYPTION_KEY_SECRET_NAME. After the dry-run
+#   render, be.container and worker.container must mount the encryption secret
+#   and set APP_ENCRYPTION_KEY_FILE; no .container may pass the raw KEK as
+#   Environment=APP_ENCRYPTION_KEY= or APP_ENCRYPTION_KEY_PREVIOUS=; no other
+#   .container may reference the encryption secret.
+# - check_encryption_keys validates 64-hex KEK values and, when the database is
+#   reachable and app.encryption_keys has data rows, requires exactly one active
+#   key, matching KEK fingerprints, and no dangling enc:v1/enc:v2 key references.
+#   An empty APP_ENCRYPTION_KEY stays valid when the database is unreachable or
+#   the keyring is uninitialized.
+# - check_encryption_keys first asks whether app.encryption_keys exists via
+#   to_regclass, then counts data rows only when the table is present, so a
+#   pre-0.29.21 database is not parsed against a missing relation.
 #
 # Changes in v0.28.14:
 # - Remove APP_FE_API_URL from the tampered_system_env_key list and allow legacy APP_FE_API_URL (empty or '/api') on installed bases <= 0.28.13 while 0.28.13 is within minVersion.
@@ -611,6 +629,7 @@ run_template_render() {
     fi
 
     export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
+    export APP_ENCRYPTION_KEY_SECRET_NAME="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
     export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
     export APP_FS_DATA_PATH="${APP_FS_DATA_PATH:-${APP_DATA_PATH:-}}"
     export APP_FS_VOLUME_MAX="${APP_FS_VOLUME_MAX_GB:-}"
@@ -777,7 +796,7 @@ check_config_and_render_dryrun() {
   fi
 
   if [[ -f "${APP_HOME}/env/app.template.env" ]]; then
-    for key in APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_POSTGRES_DB APP_POSTGRES_USER APP_INSTALL_REPO APP_PROXY_IMAGE APP_STATE_IMAGE APP_FS_IMAGE APP_PGADMIN_IMAGE; do
+    for key in APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_ENCRYPTION_KEY_SECRET_NAME APP_POSTGRES_DB APP_POSTGRES_USER APP_INSTALL_REPO APP_PROXY_IMAGE APP_STATE_IMAGE APP_FS_IMAGE APP_PGADMIN_IMAGE; do
       if has_env_key "${APP_HOME}/env/app.template.env" "$key" && has_env_key "${CONFIG_DIR}/app.env" "$key"; then
         actual_val="$(get_env_val "${CONFIG_DIR}/app.env" "$key")"
         tpl_val="$(get_env_val "${APP_HOME}/env/app.template.env" "$key")"
@@ -857,6 +876,246 @@ check_config_and_render_dryrun() {
     return 0
   fi
   scan_unreplaced_tokens "$dry_root"
+  check_rendered_encryption_isolation "${dry_root}/quadlets" "${dry_root}/app.env"
+}
+
+# True when val is exactly 64 hexadecimal characters.
+is_hex_kek() {
+  local val="$1"
+  [[ "$val" =~ ^[0-9a-fA-F]{64}$ ]]
+}
+
+# Lowercase HMAC-SHA256 fingerprint of a 64-hex KEK. Empty when openssl fails.
+kek_fingerprint_hex() {
+  local kek="$1"
+  local out=""
+  if ! command -v openssl >/dev/null 2>&1; then
+    printf ''
+    return 0
+  fi
+  out="$(printf 'kek-fingerprint:v1' | openssl dgst -sha256 -mac HMAC -macopt "hexkey:${kek}" 2>/dev/null || true)"
+  printf '%s' "$out" | awk '{print $NF}' | tr 'A-F' 'a-f'
+}
+
+# Dry-run quadlets must keep the KEK inside the be and worker secret mounts.
+# secret_name is read from env_file, defaulting to encryption_key.
+check_rendered_encryption_isolation() {
+  local quadlet_dir="$1"
+  local env_file="$2"
+  local secret_name=""
+  local f base
+  local be_file worker_file
+
+  secret_name="$(get_env_val "$env_file" "APP_ENCRYPTION_KEY_SECRET_NAME")"
+  if [[ -z "$secret_name" ]]; then
+    secret_name="encryption_key"
+  fi
+
+  be_file="${quadlet_dir}/be.container"
+  worker_file="${quadlet_dir}/worker.container"
+  if [[ ! -f "$be_file" ]]; then
+    add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/be.container" "Rendered be.container is missing; cannot verify encryption-key isolation"
+  else
+    if ! grep -Fq "APP_ENCRYPTION_KEY_FILE=" "$be_file"; then
+      add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/be.container" "Rendered be.container does not set APP_ENCRYPTION_KEY_FILE"
+    fi
+    if ! grep -Fq -- "--secret=${secret_name}" "$be_file"; then
+      add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/be.container" "Rendered be.container does not mount encryption secret ${secret_name}"
+    fi
+  fi
+  if [[ ! -f "$worker_file" ]]; then
+    add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/worker.container" "Rendered worker.container is missing; cannot verify encryption-key isolation"
+  else
+    if ! grep -Fq "APP_ENCRYPTION_KEY_FILE=" "$worker_file"; then
+      add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/worker.container" "Rendered worker.container does not set APP_ENCRYPTION_KEY_FILE"
+    fi
+    if ! grep -Fq -- "--secret=${secret_name}" "$worker_file"; then
+      add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/worker.container" "Rendered worker.container does not mount encryption secret ${secret_name}"
+    fi
+  fi
+
+  shopt -s nullglob
+  for f in "${quadlet_dir}/"*.container; do
+    [[ -f "$f" ]] || continue
+    base="$(basename "$f")"
+    if grep -Fq "Environment=APP_ENCRYPTION_KEY=" "$f" || grep -Fq "Environment=APP_ENCRYPTION_KEY_PREVIOUS=" "$f"; then
+      add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/${base}" "Rendered ${base} passes the raw master encryption key as Environment="
+    fi
+    if [[ "$base" != "be.container" && "$base" != "worker.container" ]]; then
+      if grep -Fq "APP_ENCRYPTION_KEY_FILE" "$f" || grep -Fq "$secret_name" "$f"; then
+        add_finding "BLOCKER" "encryption_key_scope_violation" "quadlets/${base}" "Rendered ${base} references APP_ENCRYPTION_KEY_FILE or encryption secret ${secret_name}"
+      fi
+    fi
+  done
+  shopt -u nullglob
+}
+
+# Format-check the KEK values. When the database is reachable and the data
+# keyring is initialized, also require one active key, matching fingerprints,
+# and no dangling envelope key_id references. An empty current KEK is valid
+# when the database is unreachable or app.encryption_keys has no data rows.
+check_encryption_keys() {
+  local secrets_file="${CONFIG_DIR}/app.secrets.env"
+  local cur_hex="" prev_hex=""
+  local count_raw="" data_count=0
+  local active_raw="" active_count=0
+  local cur_fp="" prev_fp=""
+  local rows="" kid="" fp=""
+  local unmatched=0 all_match_cur=1 saw_row=0
+  local dangling=""
+  local exists_raw=""
+  local table_raw=""
+
+  printf 'checking encryption keys...\n'
+
+  if [[ ! -f "$secrets_file" ]]; then
+    return 0
+  fi
+
+  cur_hex="$(get_env_val "$secrets_file" "APP_ENCRYPTION_KEY")"
+  prev_hex="$(get_env_val "$secrets_file" "APP_ENCRYPTION_KEY_PREVIOUS")"
+
+  if [[ -n "$cur_hex" ]] && ! is_hex_kek "$cur_hex"; then
+    add_finding "BLOCKER" "invalid_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY" "APP_ENCRYPTION_KEY must be empty or 64 hexadecimal characters"
+  fi
+  if [[ -n "$prev_hex" ]] && ! is_hex_kek "$prev_hex"; then
+    add_finding "BLOCKER" "invalid_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY_PREVIOUS" "APP_ENCRYPTION_KEY_PREVIOUS must be empty or 64 hexadecimal characters"
+  fi
+
+  if [[ "${DB_REACHABLE}" -ne 1 ]]; then
+    return 0
+  fi
+
+  # Existence is a separate statement: PostgreSQL resolves FROM app.encryption_keys
+  # at parse time, so a combined CASE still fails on databases that lack the table.
+  if ! exists_raw="$(psql_query "SELECT CASE WHEN to_regclass('app.encryption_keys') IS NULL THEN 0 ELSE 1 END")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  exists_raw="$(printf '%s' "$exists_raw" | tr -d '[:space:]')"
+  if [[ "$exists_raw" != "0" && "$exists_raw" != "1" ]]; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  if [[ "$exists_raw" == "0" ]]; then
+    return 0
+  fi
+
+  if ! table_raw="$(psql_query "SELECT COUNT(*) FROM app.encryption_keys WHERE purpose = 'data'")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  count_raw="$(printf '%s' "$table_raw" | tr -d '[:space:]')"
+  if [[ ! "$count_raw" =~ ^[0-9]+$ ]]; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  data_count="$count_raw"
+  if [[ "$data_count" -eq 0 ]]; then
+    return 0
+  fi
+
+  if [[ -z "$cur_hex" ]]; then
+    add_finding "BLOCKER" "encryption_key_missing_for_initialized_db" "config/app.secrets.env:APP_ENCRYPTION_KEY" "APP_ENCRYPTION_KEY is empty, but app.encryption_keys already has ${data_count} data key row(s)"
+    return 0
+  fi
+
+  if ! active_raw="$(psql_query "SELECT COUNT(*) FROM app.encryption_keys WHERE purpose = 'data' AND status = 'active'")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  active_raw="$(printf '%s' "$active_raw" | tr -d '[:space:]')"
+  if [[ ! "$active_raw" =~ ^[0-9]+$ ]]; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  active_count="$active_raw"
+  if [[ "$active_count" -ne 1 ]]; then
+    add_finding "BLOCKER" "encryption_keys_no_active_key" "app.encryption_keys" "app.encryption_keys has ${active_count} active data key row(s); exactly one is required"
+  fi
+
+  if is_hex_kek "$cur_hex"; then
+    cur_fp="$(kek_fingerprint_hex "$cur_hex")"
+    if [[ ! "$cur_fp" =~ ^[0-9a-f]{64}$ ]]; then
+      add_finding "BLOCKER" "invalid_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY" "Could not compute the APP_ENCRYPTION_KEY fingerprint"
+      cur_fp=""
+    fi
+  fi
+  if is_hex_kek "$prev_hex"; then
+    prev_fp="$(kek_fingerprint_hex "$prev_hex")"
+    if [[ ! "$prev_fp" =~ ^[0-9a-f]{64}$ ]]; then
+      add_finding "BLOCKER" "invalid_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY_PREVIOUS" "Could not compute the APP_ENCRYPTION_KEY_PREVIOUS fingerprint"
+      prev_fp=""
+    fi
+  fi
+
+  if ! rows="$(psql_query "SELECT key_id, kek_fingerprint FROM app.encryption_keys WHERE purpose = 'data' ORDER BY key_id")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  unmatched=0
+  all_match_cur=1
+  saw_row=0
+  while IFS=$'\t' read -r kid fp; do
+    [[ -z "$kid" ]] && continue
+    saw_row=1
+    fp="$(printf '%s' "$fp" | tr 'A-F' 'a-f' | tr -d '[:space:]')"
+    if [[ -n "$cur_fp" && "$fp" == "$cur_fp" ]]; then
+      continue
+    fi
+    all_match_cur=0
+    if [[ -n "$prev_fp" && "$fp" == "$prev_fp" ]]; then
+      continue
+    fi
+    unmatched=1
+    add_finding "BLOCKER" "encryption_key_mismatch" "app.encryption_keys:k${kid}" "app.encryption_keys key_id ${kid} fingerprint does not match APP_ENCRYPTION_KEY or APP_ENCRYPTION_KEY_PREVIOUS"
+  done <<< "$rows"
+
+  if [[ "$saw_row" -eq 1 && "$all_match_cur" -eq 1 && -n "$prev_hex" ]]; then
+    add_finding "WARNING" "stale_previous_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY_PREVIOUS" "APP_ENCRYPTION_KEY_PREVIOUS is set, but every data key fingerprint already matches APP_ENCRYPTION_KEY"
+  fi
+
+  if ! dangling="$(psql_query "
+SELECT DISTINCT kid FROM (
+  SELECT (regexp_match(value #>> '{}', '^enc:v[12]:k([0-9]+):'))[1] AS kid
+  FROM app.app_settings
+  WHERE confidentiality = true
+    AND jsonb_typeof(value) = 'string'
+    AND (value #>> '{}') ~ '^enc:v[12]:k[0-9]+:'
+  UNION
+  SELECT (regexp_match(secret_value, '^enc:v[12]:k([0-9]+):'))[1]
+  FROM app.user_notification_channels
+  WHERE channel_type = 'webhook'::app.notification_channel_type
+    AND secret_value ~ '^enc:v[12]:k[0-9]+:'
+  UNION
+  SELECT (regexp_match(ed25519_private_key, '^enc:v[12]:k([0-9]+):'))[1]
+  FROM app.instance
+  WHERE id = 1
+    AND ed25519_private_key ~ '^enc:v[12]:k[0-9]+:'
+) refs
+WHERE kid IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM app.encryption_keys k
+    WHERE k.purpose = 'data' AND k.key_id = refs.kid::integer
+  )
+ORDER BY 1
+")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  while IFS= read -r kid; do
+    kid="$(printf '%s' "$kid" | tr -d '[:space:]')"
+    [[ -z "$kid" ]] && continue
+    add_finding "BLOCKER" "encryption_dangling_key_reference" "app.encryption_keys:k${kid}" "Encrypted secret references key_id ${kid}, which is not present in app.encryption_keys for purpose data"
+  done <<< "$dangling"
 }
 
 check_rendered_files_drift() {
@@ -1099,5 +1358,6 @@ trap 'rc=$?; rm -rf "${TMP_WORK}"; exit "$rc"' EXIT INT TERM
 check_db_and_migrations
 check_db_catalog_baseline
 check_config_and_render_dryrun
+check_encryption_keys
 check_rendered_files_drift
 write_report

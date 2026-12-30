@@ -1,7 +1,10 @@
-# Version: 0.28.11
+# Version: 0.29.21
 # Purpose: Podman Quadlet container unit for evi backend API.
 # Deployment file: be.container
 # Logic: Runs backend only on internal network; exposed externally via reverse-proxy (Caddy) as /api over HTTPS.
+#
+# Changes in v0.29.21:
+# - Mount the master encryption key from Podman secret {{APP_ENCRYPTION_KEY_SECRET_NAME}} and set APP_ENCRYPTION_KEY_FILE. The KEK is never passed as Environment=.
 #
 # Changes in v0.28.11:
 # - Add a quote-free HealthCmd for GET /api/public/health on APP_BE_PORT.
@@ -122,6 +125,10 @@ Environment=VALKEY_URL=redis://:{{APP_VALKEY_PASSWORD}}@state:{{APP_VALKEY_PORT}
 # JWT private key from Podman secret mounted as file
 PodmanArgs=--secret={{APP_JWT_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_JWT_SECRET_NAME}}
 Environment=JWT_PRIVATE_KEY_PATH=/run/secrets/{{APP_JWT_SECRET_NAME}}
+
+# Master encryption key (KEK) from Podman secret mounted as file
+PodmanArgs=--secret={{APP_ENCRYPTION_KEY_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_ENCRYPTION_KEY_SECRET_NAME}}
+Environment=APP_ENCRYPTION_KEY_FILE=/run/secrets/{{APP_ENCRYPTION_KEY_SECRET_NAME}}
 
 # File storage (SeaweedFS S3)
 Environment=FS_S3_ENDPOINT=http://fs:{{APP_FS_S3_PORT}}

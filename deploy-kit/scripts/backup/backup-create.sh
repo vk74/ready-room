@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.17
+# Version: 0.29.21
 # Purpose: Create application app data and containers backup including container images, database, file storage volume, Valkey state store volume, and configuration.
 # Deployment file: backup-create.sh
 # Logic:
@@ -15,6 +15,12 @@
 # - Compresses and optionally encrypts the data archive
 # - Generates README-RESTORE-STEP-BY-STEP.md with server info
 # - EVI version for README and manifest: from deployment package.json, then repo package.json, fallback to FE image tag
+#
+# Changes in v0.29.21:
+# - Refuse an unencrypted backup when app.encryption_keys has rows unless --exclude-kek / BACKUP_EXCLUDE_KEK=true.
+# - When excluding the KEK, strip APP_ENCRYPTION_KEY and APP_ENCRYPTION_KEY_PREVIOUS from the backed-up secrets copy and record components.kek_excluded.
+# - GPG symmetric encryption uses --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712.
+# - encryption_keys_initialized checks to_regclass first, then counts app.encryption_keys rows only when the table exists, so a pre-0.29.21 database is not parsed against a missing relation.
 #
 # Changes in v0.28.17:
 # - Default pgAdmin image fallback is docker.io/dpage/pgadmin4:9.19 for export
@@ -113,7 +119,7 @@
 #   0 - Success
 #   1 - Database dump error
 #   2 - Archive creation error
-#   3 - Encryption error
+#   3 - Encryption error, or unencrypted backup refused because encryption keys exist
 #   4 - Insufficient space error
 
 set -euo pipefail
@@ -134,7 +140,7 @@ else
 fi
 
 # Script version (printed at start of backup output)
-BACKUP_SCRIPT_VERSION="0.25.2"
+BACKUP_SCRIPT_VERSION="0.29.21"
 
 # Spinner characters
 SPINNER_CHARS="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -195,6 +201,7 @@ BACKUP_COMPRESSION="${BACKUP_COMPRESSION:-gzip-standard}"
 BACKUP_ENCRYPT="${BACKUP_ENCRYPT:-true}"
 BACKUP_PASSWORD="${BACKUP_PASSWORD:-}"
 BACKUP_PASSWORD_FILE="${BACKUP_PASSWORD_FILE:-}"
+BACKUP_EXCLUDE_KEK="${BACKUP_EXCLUDE_KEK:-false}"
 
 # Load environment
 load_env() {
@@ -345,13 +352,45 @@ dump_database() {
   echo "${size}"
 }
 
+# encryption_keys_initialized returns 0 when db is running and app.encryption_keys has rows.
+# Existence is queried separately because PostgreSQL resolves FROM app.encryption_keys at parse time.
+encryption_keys_initialized() {
+  local exists=""
+  local count=""
+  if ! podman container inspect db --format '{{.State.Running}}' 2>/dev/null | grep -q "true"; then
+    return 1
+  fi
+  exists="$(podman exec db psql -U postgres -d "${APP_POSTGRES_DB:-maindb}" -tAc "SELECT CASE WHEN to_regclass('app.encryption_keys') IS NULL THEN 0 ELSE 1 END" 2>/dev/null || echo "0")"
+  exists="$(printf '%s' "${exists}" | tr -d '[:space:]')"
+  [[ "${exists}" == "1" ]] || return 1
+  count="$(podman exec db psql -U postgres -d "${APP_POSTGRES_DB:-maindb}" -tAc "SELECT COUNT(*) FROM app.encryption_keys" 2>/dev/null || echo "0")"
+  count="$(printf '%s' "${count}" | tr -d '[:space:]')"
+  [[ "${count}" =~ ^[0-9]+$ ]] || return 1
+  [[ "${count}" -gt 0 ]]
+}
+
 # Copy environment files
 copy_env_files() {
   local env_dir="$1"
+  local secrets_copy=""
   mkdir -p "${env_dir}"
   
   [[ -f "${APP_ENV_FILE}" ]] && cp "${APP_ENV_FILE}" "${env_dir}/"
   [[ -f "${APP_SECRETS_FILE}" ]] && cp "${APP_SECRETS_FILE}" "${env_dir}/"
+
+  if [[ "${BACKUP_EXCLUDE_KEK}" == "true" ]]; then
+    secrets_copy="${env_dir}/$(basename "${APP_SECRETS_FILE}")"
+    if [[ -f "${secrets_copy}" ]]; then
+      local tmp_secrets
+      tmp_secrets="$(mktemp)"
+      chmod 600 "${tmp_secrets}"
+      sed -e 's|^APP_ENCRYPTION_KEY=.*|APP_ENCRYPTION_KEY=|' \
+          -e 's|^APP_ENCRYPTION_KEY_PREVIOUS=.*|APP_ENCRYPTION_KEY_PREVIOUS=|' \
+          "${secrets_copy}" > "${tmp_secrets}"
+      cat "${tmp_secrets}" > "${secrets_copy}"
+      rm -f "${tmp_secrets}"
+    fi
+  fi
   
   # Set restrictive permissions on secrets
   chmod 600 "${env_dir}"/*.env 2>/dev/null || true
@@ -500,7 +539,8 @@ create_manifest() {
     "pgadmin": ${pgadmin_backed_up},
     "fs_volume": ${fs_volume_json},
     "state_volume": ${state_volume_json},
-    "ufw": ${ufw_enabled}
+    "ufw": ${ufw_enabled},
+    "kek_excluded": ${BACKUP_EXCLUDE_KEK}
   }
 }
 EOF
@@ -703,6 +743,18 @@ directory (\`~/\`) before running install.sh — they will be detected automatic
 
 $([ "${encrypted}" = "true" ] && echo "You will be prompted for the encryption password.")
 
+$([ "${BACKUP_EXCLUDE_KEK}" = "true" ] && cat <<'KEKNOTE'
+### Master encryption key (KEK) recovery
+
+This backup excluded the master encryption key (`APP_ENCRYPTION_KEY`). Encrypted
+database values cannot be opened without that key.
+
+During restore, install.sh will prompt for the original 64-character hex KEK.
+Keep the offline copy of that key with this backup. Do not generate a new key:
+a new key cannot unwrap the data-encryption keys stored in `app.encryption_keys`.
+KEKNOTE
+)
+
 ### Step 4: Verify
 
 After restore completes, the script will start all application services automatically.
@@ -790,7 +842,7 @@ encrypt_file() {
   local password="$2"
   local output_file="${input_file}.gpg"
   
-  gpg --symmetric --cipher-algo AES256 --batch --yes \
+  gpg --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 --batch --yes \
     --passphrase "${password}" \
     --output "${output_file}" \
     "${input_file}" || return 1
@@ -819,6 +871,21 @@ format_bytes() {
 main() {
   local start_time
   start_time=$(date +%s)
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --exclude-kek)
+        BACKUP_EXCLUDE_KEK="true"
+        shift
+        ;;
+      *)
+        shift
+        ;;
+    esac
+  done
+  if [[ "${BACKUP_EXCLUDE_KEK}" != "true" ]]; then
+    BACKUP_EXCLUDE_KEK="false"
+  fi
   
   # Check required commands
   command -v podman >/dev/null 2>&1 || { err "podman not found"; exit 1; }
@@ -836,6 +903,12 @@ main() {
   esac
   
   load_env
+
+  if encryption_keys_initialized && [[ "${BACKUP_ENCRYPT}" != "true" ]] && [[ "${BACKUP_EXCLUDE_KEK}" != "true" ]]; then
+    err "database encryption is initialized. An unencrypted backup would store the master key next to the encrypted data."
+    err "Encrypt the backup, or pass --exclude-kek / BACKUP_EXCLUDE_KEK=true and keep the KEK offline."
+    exit 3
+  fi
 
   local app_version
   app_version=$(get_release_version)

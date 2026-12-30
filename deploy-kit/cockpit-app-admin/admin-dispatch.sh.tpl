@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Version: 0.28.12
+# Version: 0.29.21
 # Purpose: Dispatcher for application admin tools Cockpit package.
 # Routes commands from the Cockpit UI to the appropriate deployment scripts.
 # The {{DEPLOYMENT_DIR}} placeholder is replaced during install.sh with the
 # actual deployment directory path.
 # Cockpit package; filename: admin-dispatch.sh
 # File: admin-dispatch.sh
+#
+# Changes in v0.29.21:
+# - encryption-status, encryption-rotate, and encryption-export-kek run rotate-encryption-key.sh.
 #
 # Changes in v0.28.12:
 # - health-action forwards an optional fourth argument (log line count) to admin-health-action.sh.
@@ -131,6 +134,15 @@ case "$CMD" in
   health-action)
     exec "${SCRIPTS_DIR}/admin/admin-health-action.sh" "${DEPLOYMENT_DIR}" "$@"
     ;;
+  encryption-status)
+    exec "${SCRIPTS_DIR}/admin/rotate-encryption-key.sh" "${DEPLOYMENT_DIR}" --status
+    ;;
+  encryption-rotate)
+    exec "${SCRIPTS_DIR}/admin/rotate-encryption-key.sh" "${DEPLOYMENT_DIR}" --mode "${1:-}"
+    ;;
+  encryption-export-kek)
+    exec "${SCRIPTS_DIR}/admin/rotate-encryption-key.sh" "${DEPLOYMENT_DIR}" --export-kek
+    ;;
   verify-sudo)
     IFS= read -r -t 2 SUDO_PASSWORD 2>/dev/null || SUDO_PASSWORD=""
     if [[ -n "${SUDO_PASSWORD}" ]] && printf '%s\n' "${SUDO_PASSWORD}" | sudo -S -k true 2>/dev/null; then
@@ -141,7 +153,7 @@ case "$CMD" in
     ;;
   *)
     echo "ERROR: Unknown command: ${CMD}" >&2
-    echo "Available commands: backup-create, backup-estimate, backup-verify, get-defaults, admin-set-password, env-load, env-apply, env-regen-cert, disk-status, disk-cleanup, disk-storage-apply, health-status, health-host-privileged, health-secrets, health-action, verify-sudo" >&2
+    echo "Available commands: backup-create, backup-estimate, backup-verify, get-defaults, admin-set-password, env-load, env-apply, env-regen-cert, disk-status, disk-cleanup, disk-storage-apply, health-status, health-host-privileged, health-secrets, health-action, encryption-status, encryption-rotate, encryption-export-kek, verify-sudo" >&2
     exit 1
     ;;
 esac

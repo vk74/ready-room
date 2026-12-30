@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.14
+# Version: 0.29.21
 # Purpose: Shared template rendering functions for application deploy and update processes.
 # Deployment file: render-templates.sh
 # Logic: Sourced by install.sh and apply-update.sh. Provides functions to render quadlet templates,
@@ -17,6 +17,9 @@
 #   APP_QUADLET_DIR — path to ~/.config/containers/systemd/
 #   APP_STATE_DIR   — path to config/state/ directory
 #   TLS_DIR         — path to config/tls/ directory
+#
+# Changes in v0.29.21:
+# - Add APP_ENCRYPTION_KEY_SECRET_NAME to deploy_render_template_file() keys and to deploy_is_system_locked_env_key().
 #
 # Changes in v0.28.14:
 # - Add deploy_is_system_locked_env_key() and deploy_sync_system_env_keys_from_template() so system-owned constants in config/app.env stay aligned with env/app.template.env across updates while user-configurable keys keep their instance values.
@@ -306,6 +309,7 @@ deploy_render_template_file() {
     APP_PROXY_IMAGE APP_FE_IMAGE APP_BE_IMAGE APP_DB_IMAGE APP_STATE_IMAGE APP_WORKER_IMAGE APP_FS_IMAGE
     APP_NETWORK APP_NETWORK_SUBNET APP_NETWORK_GATEWAY APP_TRUSTED_PROXY_CIDRS APP_BE_PORT APP_FE_PORT APP_DB_PORT APP_VALKEY_PORT APP_VALKEY_SECRET_NAME
     APP_FS_S3_PORT APP_FS_BUCKET APP_FS_SECRET_NAME APP_FS_ACCESS_KEY APP_FS_SECRET_KEY
+    APP_ENCRYPTION_KEY_SECRET_NAME
     APP_CORS_ORIGINS
     APP_POSTGRES_DB APP_POSTGRES_USER APP_POSTGRES_PASSWORD APP_DB_PASSWORD APP_ADMIN_DB_USERNAME APP_ADMIN_DB_PASSWORD APP_SEED_DEMO_DATA
     APP_GITHUB_TOKEN APP_INSTALL_REPO
@@ -437,7 +441,7 @@ deploy_render_quadlets() {
 # follow the installed release. Returns 0 for a locked key and 1 otherwise.
 deploy_is_system_locked_env_key() {
   case "${1:-}" in
-    APP_NETWORK|APP_NETWORK_SUBNET|APP_NETWORK_GATEWAY|APP_BE_PORT|APP_FE_PORT|APP_DB_PORT|APP_VALKEY_PORT|APP_VALKEY_SECRET_NAME|APP_FS_S3_PORT|APP_FS_BUCKET|APP_FS_SECRET_NAME|APP_POSTGRES_DB|APP_POSTGRES_USER|APP_INSTALL_REPO)
+    APP_NETWORK|APP_NETWORK_SUBNET|APP_NETWORK_GATEWAY|APP_BE_PORT|APP_FE_PORT|APP_DB_PORT|APP_VALKEY_PORT|APP_VALKEY_SECRET_NAME|APP_FS_S3_PORT|APP_FS_BUCKET|APP_FS_SECRET_NAME|APP_ENCRYPTION_KEY_SECRET_NAME|APP_POSTGRES_DB|APP_POSTGRES_USER|APP_INSTALL_REPO)
       return 0
       ;;
     *)
