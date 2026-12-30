@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # Change a service request's status, preserving assignment and the work fields this command does not set.
 # File: work-requests-status.sh
+#
+# Changes in v0.29.20:
+# - Writable statuses are new, in_progress, paused, and resolved. reopened is gone.
+#   resolved to closed is auto-close or BPMN only. Reopen is POST /reopen or
+#   PATCH in_progress from resolved. The payload check accepts the eight stored statuses.
 #
 # Changes in v0.29.8:
 # - --actual-effort-minutes writes actual_effort_minutes. The payload check uses the effort minute keys.
@@ -25,11 +30,14 @@ usage() {
 Usage: work-requests-status.sh <request_uuid> <status> [--pause-reason <reason>]
        [--actual-effort-minutes <N>] [--work-notes "<text>"]
 
-status: new, in_progress, paused, resolved, reopened, closed.
+status: new, in_progress, paused, resolved.
 When status is paused, pause_reason is required unless the request is already paused
 and still has a reason. Allowed reasons: awaiting_requester, awaiting_third_party, scheduled, other.
 --actual-effort-minutes is an integer >= 0. --work-notes replaces work_notes. Omit it to keep the current notes.
 Assignment and kb_article_id are taken from the current row.
+resolved to closed is not a work-tab PATCH. Use auto-close or the linked process.
+Reopen a resolved request with work-requests-reopen.sh, or PATCH in_progress when can_execute_work is true.
+Drop with work-requests-drop.sh.
 EOF
   exit 1
 }
@@ -109,7 +117,7 @@ assert_work_payload() {
   printf '%s' "$1" | jq -e '
     def uuid: test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     (.priority | type) == "number" and .priority >= 1 and .priority <= 5 and .priority == (.priority | floor)
-    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "reopened" or .status == "closed")
+    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "closed" or .status == "cancelled" or .status == "dropped" or .status == "failed")
     and (if .status == "paused" then
           (.pause_reason == "awaiting_requester" or .pause_reason == "awaiting_third_party" or .pause_reason == "scheduled" or .pause_reason == "other")
         else true end)
@@ -142,8 +150,11 @@ STATUS="$(trim "$2")"
 shift 2
 is_uuid "$REQUEST_ID" || die "not a UUID: $REQUEST_ID"
 case "$STATUS" in
-  new|in_progress|paused|resolved|reopened|closed) ;;
-  *) die "status must be one of: new, in_progress, paused, resolved, reopened, closed" ;;
+  new|in_progress|paused|resolved) ;;
+  closed) die "resolved to closed is auto-close or BPMN only; do not PATCH closed" ;;
+  dropped) die "drop with work-requests-drop.sh --reason" ;;
+  reopened) die "there is no reopened status; use work-requests-reopen.sh" ;;
+  *) die "status must be one of: new, in_progress, paused, resolved" ;;
 esac
 
 PAUSE_REASON=""

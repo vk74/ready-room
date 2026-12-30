@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.13
+# version: 0.29.20
 # Cancel a service request when the caller is the requester or the beneficiary.
 # File: work-requests-cancel.sh
+#
+# Changes in v0.29.20:
+# - Cancel is refused on resolved, closed, cancelled, dropped, and failed.
 #
 # Changes in v0.28.13:
 # - Resolve role-request.sh through role-basic instead of role-auth.
@@ -22,7 +25,7 @@ Usage: work-requests-cancel.sh <request_uuid>
 
 Only the requester (requester_user_id) or the beneficiary (requested_for_user_id)
 may cancel. The request must still be open: status must not be resolved, closed,
-cancelled, or failed. Read can_cancel on the request first; it is true only in
+cancelled, dropped, or failed. Read can_cancel on the request first; it is true only in
 that case. A caller who is not a party receives WORK-ERR-002. A party cancelling
 a terminal status receives VAL-ERR-400.
 EOF

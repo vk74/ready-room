@@ -1,10 +1,18 @@
 # Work acceptances API contract
 
 <!--
-version: 0.29.8
+version: 0.29.20
 Short description: Acceptance endpoint contract for role-work-acceptances.
 File: api-contract.md
-Last release: 0.29.8
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- PATCH accepts assignedUserId and claim. A changed assignedGroupId is 403 WORK_AC-ERR-002.
+- Split capabilities. can_edit_attachments stays assignee plus attachments:update:all.
+- Claim race WORK_AC-ERR-005, group membership WORK-ERR-009, and waiting-token assignment sync.
+- Status is new or complete. There is no in_progress and no actualStartAt.
+- An unassigned group member may claim and decide in one PATCH. HTTP cancelled is WORK_AC-ERR-006. A short reject note is WORK_AC-ERR-007.
+- can_view_history is work:acceptances:history:read or service support with work:module:access. History is GET /api/work/history through role-basic history-list.sh.
 
 Changes in v0.29.8:
 - PATCH keys use wbsPath, the execution window, and actual start. There is no billing code and no effort field.
@@ -49,11 +57,13 @@ List rows are `data.acceptances`. Pagination keys are camelCase. Row fields are 
 
 ## Permissions and the decision gate
 
-`can_manage` is true for `work:acceptances:update:all`, or for `work:acceptances:update:own` when the caller is `assigned_user_id` or a member of `assigned_group_id`.
+`can_execute` is true for `work:acceptances:update:all`, or for `work:acceptances:update:own` when the caller is `assigned_user_id`. `can_manage` equals `can_execute`. Group membership alone does not execute.
 
-`role.work.admin` holds `work:acceptances:update:all`. That grant sets `can_manage` true on every acceptance, including one assigned to someone else. This is the administrative decision override. The same role holds `work:acceptances:attachments:update:all`, so `can_edit_attachments` is true while the acceptance is not `complete`.
+`role.work.admin` holds `work:acceptances:update:all`. That grant sets `can_execute` true on every open acceptance, including one assigned to someone else. This is the administrative decision override. The same role holds `work:acceptances:attachments:update:all`, so `can_edit_attachments` is true while the acceptance is not `complete`.
 
-`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:acceptances:update:all`. They stay read-only: `can_manage` is false unless the caller is also the assigned user or a member of the assigned group. They can edit attachments only in that assigned case, and only while the acceptance is open. `work:requests:work:update:all` does not set `can_manage`. Deciding in the read-only case returns `WORK_AC-ERR-002`.
+`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:acceptances:update:all`. They stay read-only for the decision: `can_execute` is false unless the caller is the assigned user. They can edit attachments only when they are the assignee, and only while the acceptance is open. `work:requests:work:update:all` does not set `can_execute`. Deciding in the read-only case returns `WORK_AC-ERR-002`.
+
+`assigned_group_id` is immutable. A changed `assignedGroupId` is `403 WORK_AC-ERR-002`. User assignment requires an assigned group. A direct-user acceptance (no group) can be decided by the assignee or admin; claim, unassign, and user handoff stay unavailable.
 
 `work:acceptances:read:all` (admin, coordinator, practice manager, auditor) lists and reads every acceptance. `role.users.registered` holds `read:own`, `update:own`, attachment read, and `attachments:update:own`.
 
@@ -63,12 +73,14 @@ Detail `data.capabilities`:
 
 | Flag | Rule |
 | --- | --- |
-| `can_manage` | `work:acceptances:update:all`, or `update:own` plus assignee or assigned-group member |
+| `can_manage` / `can_execute` | Open, and `work:acceptances:update:all`, or `update:own` plus the assignee |
+| `can_assign_user` | Open, an assigned group, and `update:all`, or `update:own` and the assignee or assigned-group owner |
+| `can_claim` | Open, unassigned, an assigned group, and a group member with `update:own` or `update:all` |
+| `can_unassign` | Open, an assignee and an assigned group, and `update:all`, or `update:own` and the assignee or assigned-group owner |
 | `can_view_attachments` | `work:acceptances:attachments:read`, `attachments:update:all`, or service support with `work:module:access` |
-| `can_edit_attachments` | Status is not `complete`, and `attachments:update:all`, or `attachments:update:own` and the caller is the assignee or an assigned-group member |
+| `can_edit_attachments` | Status is not `complete`, and `attachments:update:all`, or `attachments:update:own` and the caller is the assignee |
 | `can_view_related` | `work:acceptances:related:read`, or service support with `work:module:access` |
-| `can_view_history` | `work:acceptances:history:read`, `history:export`, or service support with `work:module:access` |
-| `can_export_history` | `work:acceptances:history:export`, or service owner, technical owner, or dispatcher with `work:module:access` |
+| `can_view_history` | `work:acceptances:history:read`, or service support with `work:module:access` |
 
 `can_view_related` false replaces `related_items` with `[]` and `related_items_total` with `0`. When the flag is true, related rows the caller cannot read are removed before the window.
 
@@ -78,9 +90,9 @@ Detail `data.capabilities`:
 
 Script: `work-acceptances-list.sh`.
 
-Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `status` (`new`, `in_progress`, `complete`), `assignee`, `assignedUserId`, `assignedGroupId`, `page`, `itemsPerPage`, `sortBy`, `sortDesc`. There is no `language` query and no `paused` status.
+Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `status` (`new`, `complete`), `assignee`, `assignedUserId`, `assignedGroupId`, `page`, `itemsPerPage`, `sortBy`, `sortDesc`. There is no `language` query, no `in_progress`, and no `paused` status.
 
-`sortBy`: `created_at`, `acceptance_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`.
+`sortBy`: `created_at`, `acceptance_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`. An unknown key sorts by `created_at`.
 
 Success `WORK_AC-SUC-001`. List rows include `can_manage` and do not include `capabilities`.
 
@@ -92,17 +104,19 @@ The row includes `process_token_id`, `acceptance_notes`, `rejection_notes`, `out
 
 ### `PATCH /api/work/activities/acceptances/:id`
 
-Script: `work-acceptances-update.sh`. Allowed when `can_manage` is true, including the `role.work.admin` override. Sending `attachmentFileIds` also requires `can_edit_attachments`.
+Script: `work-acceptances-update.sh`. A decision needs `can_execute`, including the `role.work.admin` override. Assignment uses `can_assign_user`, `can_claim`, or `can_unassign`. Sending `attachmentFileIds` also requires `can_edit_attachments`.
 
 ```json
 {"status": "complete", "outcome": "accepted", "acceptanceNotes": "Delivered as requested."}
 ```
 
-`status`: `new`, `in_progress`, `complete`. `paused` is rejected.
+`status`: `new`, `complete`. `in_progress` and `paused` are rejected.
 
-`complete` requires `outcome` `accepted` or `rejected`. `rejected` requires `rejectionNotes` of at least 10 characters. Completing as `accepted` stores `rejection_notes` as null. Completing as `rejected` stores `acceptance_notes` as null.
+`complete` requires `outcome` `accepted` or `rejected`. `rejected` requires `rejectionNotes` of at least 10 characters (`WORK_AC-ERR-007`). Completing as `accepted` stores `rejection_notes` as null. Completing as `rejected` stores `acceptance_notes` as null. HTTP `cancelled` is `WORK_AC-ERR-006`. An unassigned group member with `can_claim` may send `status: complete` in the same PATCH; the server claims the row and records the decision.
 
-Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
+Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `predecessorIds`. There is no `actualStartAt`.
+
+Assignment keys: `assignedUserId`, `claim`. Omitted keys stay unchanged. `""` or JSON null clears the user. `claim: true` marks a 1-click self-claim and requires `assignedUserId` of the caller. Do not send a different `assignedGroupId`. The new user must be an active member of the assigned group (`400 WORK-ERR-009`). A lost claim race is `409 WORK_AC-ERR-005`. If `process_token_id` names a waiting token, the PATCH copies the new assignee onto that token.
 
 Omit `attachmentFileIds` to keep files. A present array, including `[]`, replaces the set. The script warns when that key is present.
 
@@ -133,24 +147,27 @@ Parent requester files: `fs-files-list.sh service_request <parent_request_id>`. 
 
 ### History
 
-`role-basic` calls `GET /api/work/history` and `GET /api/work/history/export`.
+`role-basic` calls `GET /api/work/history`.
 
 - `history-list.sh --entity-type acceptance --entity-id <acceptance_uuid>`
-- `history-export.sh --entity-type acceptance --entity-id <acceptance_uuid> --output <file>`
 
-Requires `can_view_history` or `can_export_history`. A hidden acceptance is `WORK_AC-ERR-001`. A visible acceptance with the flag false is `AZN-ERR-403`. List success is `WORK-SUC-006`.
+Requires `can_view_history`. A hidden acceptance is `WORK_AC-ERR-001`. A visible acceptance with the flag false is `AZN-ERR-403`. List success is `WORK-SUC-006`.
 
 ## Error handling
 
 | Code | What to do |
 | --- | --- |
 | `AUT-ERR-401` | The wrapper re-authenticates once. If it persists, check `API_KEY` and `BASE_URL`. |
-| `AZN-ERR-403` | The row is visible but `can_view_history` or `can_export_history` is false. |
+| `AZN-ERR-403` | The row is visible but `can_view_history` is false. |
 | `REQ-ERR-001` | The body could not be bound. Send `Content-Type: application/json` and camelCase keys. |
 | `VAL-ERR-001` / `VAL-ERR-400` | A field is missing or not in the allowed set. `paused`, or a rejection note shorter than 10 characters, is this case. |
 | `WORK_AC-ERR-001` | Acceptance id does not exist or is not visible. |
-| `WORK_AC-ERR-002` | `can_manage` is false, or `attachmentFileIds` was sent without `can_edit_attachments`. Admin `update:all` is the override. Coordinator, practice manager, and auditor are not, unless assigned. |
+| `WORK_AC-ERR-002` | The write capability is false, `assignedGroupId` changed, or `attachmentFileIds` was sent without `can_edit_attachments`. Admin `update:all` is the decision override. Coordinator, practice manager, and auditor are not, unless they are the assignee. |
 | `WORK_AC-ERR-003` | The acceptance is already complete. Reload. Do not retry. |
+| `WORK_AC-ERR-005` | Lost claim race (`409`). Reload. Do not retry the same claim. |
+| `WORK_AC-ERR-006` | HTTP completion used outcome `cancelled`. |
+| `WORK_AC-ERR-007` | Reject note shorter than 10 characters. |
+| `WORK-ERR-009` | Assigned user is not an active member of the assigned group (`400`). |
 | `SYS-ERR-500` | Server failure. Retry once, then stop. |
 
 ## Non-goals

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.20
 # Add requester files on a service request without dropping the current set.
 # File: work-requests-requester-attachments-add.sh
+#
+# Changes in v0.29.20:
+# - Requester-file edits stop at resolved, closed, cancelled, dropped, and failed.
 #
 # Changes in v0.28.18:
 # - Initial script: GET /api/fs for entity_type=service_request, union active file ids, then PATCH attachmentFileIds.
@@ -28,7 +31,7 @@ with {"attachmentFileIds": [...]} (camelCase). Order is preserved. Duplicates
 are dropped with a case-insensitive comparison. Success code WORK-SUC-003.
 
 The caller needs capabilities.can_edit_requester_attachments. The request must
-be open: status must not be resolved, closed, cancelled, or failed.
+be open: status must not be resolved, closed, cancelled, dropped, or failed.
 A body that lists attachmentFileIds replaces the set. Use this script to add
 without dropping current files. An empty array is not sent by this script.
 EOF

@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # Destructive-safe PATCH of service-request work fields. Reads the current row, merges the caller's patch, and sends the full overwrite set.
 # File: work-requests-update-work.sh
+#
+# Changes in v0.29.20:
+# - patch.json may include claim. A 1-click claim also sets assigned_user_id to the caller.
+#   Prefer work-requests-assign.sh --claim for that path.
+# - Payload status check accepts the eight stored statuses and rejects reopened.
+#   resolved to closed is not a work-tab write. Drop uses drop_reason of at least 10 characters.
 #
 # Changes in v0.29.8:
 # - Effort keys are estimated_effort_minutes and actual_effort_minutes.
@@ -37,7 +43,9 @@ patch.json is a JSON object of snake_case work fields merged over the current ro
   kb_article_id, watch_list, estimated_effort_minutes, actual_effort_minutes,
   wbs_path, wbs_billing_code, phase, work_stream,
   execution_calendar_window_start_at, execution_calendar_window_end_at, actual_start_at,
-  support_attachment_file_ids.
+  support_attachment_file_ids, claim.
+claim, when true, marks a 1-click self-claim. The patch must also set assigned_user_id
+to the calling bot. Prefer work-requests-assign.sh --claim for that path.
 Omitted assigned_group_id, assigned_user_id, work_notes, and kb_article_id are filled from the current request.
 Omitting kb_article_id from both the patch and --kb-article keeps the current article.
 --kb-article <uuid> sets kb_article_id. --kb-article none, or an empty value, sets kb_article_id to null.
@@ -56,7 +64,10 @@ Use work-requests-support-attachments-add.sh or work-requests-support-attachment
 to add or remove files without listing every remaining id.
 work_notes, when a string, must be at most 4000 characters.
 status paused requires pause_reason: awaiting_requester, awaiting_third_party, scheduled, or other.
-priority is 1..5. status: new, in_progress, paused, resolved, reopened, closed.
+priority is 1..5. Writable status: new, in_progress, paused, resolved, dropped.
+A drop needs drop_reason of at least 10 characters. Prefer work-requests-drop.sh.
+resolved to closed is auto-close or BPMN only. Reopen is work-requests-reopen.sh
+or PATCH in_progress from resolved.
 EOF
   exit 1
 }
@@ -138,7 +149,7 @@ assert_work_payload() {
   printf '%s' "$1" | jq -e '
     def uuid: test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     (.priority | type) == "number" and .priority >= 1 and .priority <= 5 and .priority == (.priority | floor)
-    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "reopened" or .status == "closed")
+    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "closed" or .status == "cancelled" or .status == "dropped" or .status == "failed")
     and (if .status == "paused" then
           (.pause_reason == "awaiting_requester" or .pause_reason == "awaiting_third_party" or .pause_reason == "scheduled" or .pause_reason == "other")
         else true end)
@@ -157,6 +168,7 @@ assert_work_payload() {
     and ((has("actual_start_at") | not) or .actual_start_at == null or ((.actual_start_at | type) == "string" and .actual_start_at != ""))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
     and ((has("support_attachment_file_ids") | not) or .support_attachment_file_ids == null or ((.support_attachment_file_ids | type) == "array" and all(.support_attachment_file_ids[]; type == "string" and uuid)))
+    and ((has("claim") | not) or (.claim | type) == "boolean")
   ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, work_notes at most 4000 characters, watch_list, support_attachment_file_ids)"
 }
 

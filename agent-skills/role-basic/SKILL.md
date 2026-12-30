@@ -13,7 +13,7 @@ description: >
   review and clause decisions. Use at session start,
   after AUT-ERR-401 or BOT_AUTH-ERR-401, when a webhook wake-up arrives, and
   before any other role skill.
-last_release: "0.29.19"
+last_release: "0.29.20"
 compatibility: Requires bash, curl, and jq. Each skill is self-contained; do not reconstruct scripts by retyping them.
 required_environment_variables:
   - name: BASE_URL
@@ -45,10 +45,13 @@ required_environment_variables:
 # role-basic
 
 <!--
-version: 0.29.19
+version: 0.29.20
 Short description: Baseline bot skill for auth, directory search, location, notifications, webhooks, discussions, files, change history, ownership, and process contracts.
 File: SKILL.md
-Last release: 0.29.19
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- Work and Knowledge Base change history are list-only through history-list.sh. Work history listing needs can_view_history.
 
 Changes in v0.29.19:
 - GET /api/admin/app/access (admin-app-access-get.sh, ADM_APP-SUC-001) reports which App Management sections are open through global RBAC or local card/entity ownership.
@@ -139,7 +142,7 @@ The wrapper retries curl exits `7`, `28`, `35`, `52`, and `56` up to three times
 
 `GET /api/admin/app/access` (`admin-app-access-get.sh`, `ADM_APP-SUC-001`) succeeds for any active account or bot. It reports which App Management sections (`services`, `forms` including `canCreateServiceRequest`, `products`, `catalogSections`, and `processes`) are open through either global RBAC or local card/entity ownership.
 
-These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, location, `GET /api/admin/app/access`, `GET /api/core/owners/my`, `POST /api/core/owners/transfer`, the five `/api/core/process-contracts/*` routes, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list. Work history is not in that set: listing needs `can_view_history`, and the audit file needs `can_export_history`.
+These routes succeed for any active principal, standard account or bot, with no extra RBAC key: notifications inbox and mutes, communications, work, item-selector search, location, `GET /api/admin/app/access`, `GET /api/core/owners/my`, `POST /api/core/owners/transfer`, the five `/api/core/process-contracts/*` routes, and `GET /api/reference/dictionaries/options` plus `.../:id/items`. Knowledge Base visibility is `GET /api/kb/access` in the KB skills, not this list. Work history is not in that set: listing needs `can_view_history`.
 
 `GET /api/auth/profile` and `GET /api/auth/notification-channels` return `403` `PRF-ERR-403` for a bot. Do not call them. A bot reads its own API-key metadata with `GET /api/admin/org/bot/self/keys` (`AKEY-SUC-001`). Each key object uses `id`. There is no `key_id` field.
 
@@ -252,7 +255,7 @@ Search query parameter is `query`. Sending `q` without `query` is `400` `VAL-ERR
 
 Knowledge Base types `kb_tree`, `kb_folder`, and `kb_article` call `GET /api/kb/history`. `kb_folder` requires `--tree-id`. `kb_tree` and `kb_article` reject it. `--include-children`, `--category`, and `--actor-id` are rejected for those types.
 
-`history-export.sh` writes a Work audit file from `GET /api/work/history/export` (`--format csv` or `json`, at most 5000 rows) through `role-request.sh -o`. It rejects `kb_*`. Query parameters, privacy, and recipes are in [history](references/history.md).
+Query parameters, privacy, and recipes are in [history](references/history.md).
 
 ## Ownership and process contracts
 
@@ -330,7 +333,6 @@ Owner-First: the target owner may approve, reject, or revoke an entity-scoped cl
 | `fs-file-get.sh` | `<file_id> [--output <file_path>]` |
 | `attachments-upload-flow.sh` | `<entity_type> <entity_id> <file_path> [--content-type MIME]` |
 | `history-list.sh` | `--entity-type TYPE --entity-id UUID [--tree-id UUID] [--include-children] [--category CAT] [--actor-id UUID] [--limit N] [--before-at ISO --before-id UUID]` |
-| `history-export.sh` | `--entity-type TYPE --entity-id UUID --output FILE [--format csv\|json] [--include-children] [--category CAT] [--actor-id UUID]` |
 
 ## Not called from here
 
@@ -341,4 +343,4 @@ Owner-First: the target owner may approve, reject, or revoke an entity-scoped cl
 - [API contract](references/api-contract.md) — token, permissions, App Management access, about, public settings, location, search, dictionaries, ownership, and process contracts
 - [Notifications and webhooks](references/notifications-and-webhooks.md) — inbox, mutes, presets, bot channel routes, the direct `agent_skills_updated` webhook, and the inbox agent-skills notice
 - [Communications and attachments](references/communications-and-attachments.md) — entity chat, link cards, and `/api/fs`
-- [Change history](references/history.md) — Work history, Work audit export, and Knowledge Base history
+- [Change history](references/history.md) — Work history and Knowledge Base history

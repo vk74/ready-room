@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.20
 # Remove support files on a service request by reconciling the remaining set through the work PATCH.
 # File: work-requests-support-attachments-remove.sh
+#
+# Changes in v0.29.20:
+# - The preserved status check accepts the eight stored statuses and rejects reopened.
+# - Support-file edits stop at resolved, closed, cancelled, dropped, and failed.
 #
 # Changes in v0.28.18:
 # - Initial script: drop named service_request_support file ids, then PATCH /work with the remaining set and the current work baseline.
@@ -26,7 +30,7 @@ file is removed. Success code WORK-SUC-003.
 
 The caller needs capabilities.can_edit_support_attachments and must be able to read
 the request. The request must be open: status must not be resolved, closed,
-cancelled, or failed.
+cancelled, dropped, or failed.
 
 If none of the named ids are in the active set, the script exits non-zero and
 does not PATCH. A reconcile through the work route is used instead of
@@ -96,7 +100,7 @@ assert_work_payload() {
   printf '%s' "$1" | jq -e '
     def uuid: test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     (.priority | type) == "number" and .priority >= 1 and .priority <= 5 and .priority == (.priority | floor)
-    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "reopened" or .status == "closed")
+    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "closed" or .status == "cancelled" or .status == "dropped" or .status == "failed")
     and (if .status == "paused" then
           (.pause_reason == "awaiting_requester" or .pause_reason == "awaiting_third_party" or .pause_reason == "scheduled" or .pause_reason == "other")
         else true end)
@@ -172,7 +176,7 @@ printf '%s' "$BODY" | jq -e '.success == true and (.data | type) == "object"' >/
 can_edit="$(printf '%s' "$BODY" | jq -r 'if .data.capabilities.can_edit_support_attachments == true then "true" else "false" end')"
 status="$(printf '%s' "$BODY" | jq -r '.data.status // empty')"
 if [[ "$can_edit" != "true" ]]; then
-  die "capabilities.can_edit_support_attachments is false (status ${status:-unknown}). Support files stay unchanged unless that flag is true and status is not resolved, closed, cancelled, or failed."
+  die "capabilities.can_edit_support_attachments is false (status ${status:-unknown}). Support files stay unchanged unless that flag is true and status is not resolved, closed, cancelled, dropped, or failed."
 fi
 
 BASELINE="$(request_work_baseline "$BODY")" || die "could not build the work baseline from GET /api/work/requests/${REQUEST_ID}"

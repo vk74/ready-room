@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # List approvals (GET /api/work/activities/approvals).
 # File: work-approvals-list.sh
+#
+# Changes in v0.29.20:
+# - --status accepts new and complete only. Sort keys drop actual_start_at.
 #
 # Changes in v0.29.8:
 # - Usage names the planning sort keys. An unknown key is still sent through;
@@ -23,7 +26,7 @@ die() {
 usage() {
   cat >&2 <<'EOF'
 Usage: work-approvals-list.sh [--scope assigned|team|unassigned|all]
-       [--search "<text>"] [--status new|in_progress|paused|complete]...
+       [--search "<text>"] [--status new|complete]...
        [--assignee all|me|unassigned|user] [--assigned-user-id <uuid>]
        [--assigned-group-id <uuid>] [--language english|russian]
        [--page N] [--items-per-page N] [--sort-by <key>] [--sort-desc [true|false]]
@@ -31,7 +34,7 @@ Usage: work-approvals-list.sh [--scope assigned|team|unassigned|all]
 Repeat --status to match any listed value. Search must be at least 2 characters.
 sort-by: created_at, approval_number, title, status, assignee, group, completed_at,
 parent, wbs_path, phase, work_stream, execution_calendar_window_start_at,
-execution_calendar_window_end_at, actual_start_at.
+execution_calendar_window_end_at.
 An unknown key sorts as created_at.
 EOF
   exit 1
@@ -164,8 +167,8 @@ fi
 if [[ ${#STATUSES[@]} -gt 0 ]]; then
   for item in "${STATUSES[@]}"; do
     case "$item" in
-      new|in_progress|paused|complete) ;;
-      *) die "status must be one of: new, in_progress, paused, complete" ;;
+      new|complete) ;;
+      *) die "status must be one of: new, complete" ;;
     esac
   done
 fi

@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # Assign a service request's group, user, and priority without clearing the fields you leave out.
 # File: work-requests-assign.sh
+#
+# Changes in v0.29.20:
+# - --claim assigns the caller and sends claim true. The caller id comes from
+#   GET /api/admin/org/bot/self/keys because GET /api/auth/profile is 403 for a bot.
+# - --unassign clears the assigned user. --user-id none still does the same.
+# - The preserved status check accepts the eight stored statuses and rejects reopened.
 #
 # Changes in v0.29.8:
 # - The merged work payload checks estimated_effort_minutes and actual_effort_minutes.
@@ -24,10 +30,12 @@ die() {
 usage() {
   cat >&2 <<'EOF'
 Usage: work-requests-assign.sh <request_uuid> [--group-id <uuid>|none]
-       [--user-id <uuid>|none] [--priority 1..5]
+       [--user-id <uuid>|none] [--unassign] [--claim] [--priority 1..5]
 
 At least one flag is required.
---group-id none and --user-id none store null. Omitting a flag keeps the current value.
+--group-id none and --user-id none store null. --unassign is the same as --user-id none.
+--claim assigns the calling bot and sends claim true. It cannot be combined with --unassign
+or with --user-id of a different account. Omitting a flag keeps the current value.
 Other work fields, including kb_article_id, are sent from the current row so this PATCH does not clear them.
 EOF
   exit 1
@@ -82,6 +90,22 @@ fetch_request() {
   printf '%s' "$body"
 }
 
+# GET /api/auth/profile is 403 for a bot. Self keys carry bot_user_id.
+resolve_caller_user_id() {
+  local body uid
+  body="$(bash "$AUTH_REQUEST_SCRIPT" GET "/api/admin/org/bot/self/keys")" || {
+    printf '%s\n' "$body"
+    die "failed to read bot_user_id from GET /api/admin/org/bot/self/keys"
+  }
+  uid="$(printf '%s' "$body" | jq -r '
+    if .success != true then empty
+    else ([.data.keys[]?.bot_user_id] | map(select(type == "string" and . != "")) | unique | .[0] // empty)
+    end
+  ')" || die "could not parse bot_user_id"
+  is_uuid "$uid" || die "bot_user_id is missing from GET /api/admin/org/bot/self/keys"
+  printf '%s' "$uid"
+}
+
 # GET detail returns the assigned group as data.group_id. The PATCH key is
 # assigned_group_id. Copy group_id into the baseline so an omitted group is kept.
 request_work_baseline() {
@@ -108,7 +132,7 @@ assert_work_payload() {
   printf '%s' "$1" | jq -e '
     def uuid: test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     (.priority | type) == "number" and .priority >= 1 and .priority <= 5 and .priority == (.priority | floor)
-    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "reopened" or .status == "closed")
+    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "closed" or .status == "cancelled" or .status == "dropped" or .status == "failed")
     and (if .status == "paused" then
           (.pause_reason == "awaiting_requester" or .pause_reason == "awaiting_third_party" or .pause_reason == "scheduled" or .pause_reason == "other")
         else true end)
@@ -119,6 +143,7 @@ assert_work_payload() {
     and ((has("estimated_effort_minutes") | not) or .estimated_effort_minutes == null or ((.estimated_effort_minutes | type) == "number" and .estimated_effort_minutes >= 0 and .estimated_effort_minutes == (.estimated_effort_minutes | floor)))
     and ((has("actual_effort_minutes") | not) or .actual_effort_minutes == null or ((.actual_effort_minutes | type) == "number" and .actual_effort_minutes >= 0 and .actual_effort_minutes == (.actual_effort_minutes | floor)))
     and ((has("watch_list") | not) or ((.watch_list | type) == "array" and all(.watch_list[]; type == "string" and uuid)))
+    and ((has("claim") | not) or (.claim | type) == "boolean")
   ' >/dev/null || die "merged work payload is invalid (priority 1..5, status, pause_reason when paused, assignment, watch_list)"
 }
 
@@ -145,6 +170,8 @@ GROUP_VALUE=""
 USER_MODE="keep"
 USER_VALUE=""
 PRIORITY=""
+CLAIM="0"
+UNASSIGN="0"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -168,7 +195,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -gt 0 ]] || die "missing value after --user-id"
       raw="$(trim "$1")"
       lowered="$(printf '%s' "$raw" | tr '[:upper:]' '[:lower:]')"
-      if [[ "$lowered" == "none" ]]; then
+      if [[ "$lowered" == "none" || -z "$raw" ]]; then
         USER_MODE="set"
         USER_VALUE=""
       else
@@ -176,6 +203,14 @@ while [[ $# -gt 0 ]]; do
         USER_MODE="set"
         USER_VALUE="$raw"
       fi
+      ;;
+    --unassign)
+      UNASSIGN="1"
+      USER_MODE="set"
+      USER_VALUE=""
+      ;;
+    --claim)
+      CLAIM="1"
       ;;
     --priority)
       shift
@@ -188,11 +223,25 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-[[ "$GROUP_MODE" == "set" || "$USER_MODE" == "set" || -n "$PRIORITY" ]] || usage
+[[ "$GROUP_MODE" == "set" || "$USER_MODE" == "set" || -n "$PRIORITY" || "$CLAIM" == "1" ]] || usage
+if [[ "$CLAIM" == "1" && "$UNASSIGN" == "1" ]]; then
+  die "--claim cannot be combined with --unassign"
+fi
+if [[ "$CLAIM" == "1" && "$USER_MODE" == "set" && -z "$USER_VALUE" ]]; then
+  die "--claim cannot be combined with --user-id none"
+fi
 
 require_jq
 resolve_auth
 trap cleanup EXIT
+if [[ "$CLAIM" == "1" ]]; then
+  CALLER_ID="$(resolve_caller_user_id)"
+  if [[ "$USER_MODE" == "set" && -n "$USER_VALUE" && "$USER_VALUE" != "$CALLER_ID" ]]; then
+    die "--claim assigns the calling bot; --user-id must be that bot or omitted"
+  fi
+  USER_MODE="set"
+  USER_VALUE="$CALLER_ID"
+fi
 BODY="$(fetch_request "$REQUEST_ID")" || die "failed to read request ${REQUEST_ID}"
 BASELINE="$(request_work_baseline "$BODY")" || die "could not build the work baseline from GET /api/work/requests/${REQUEST_ID}"
 OVERLAY="$(jq -n \
@@ -201,9 +250,11 @@ OVERLAY="$(jq -n \
   --arg user_mode "$USER_MODE" \
   --arg user_value "$USER_VALUE" \
   --arg priority "$PRIORITY" \
+  --arg claim "$CLAIM" \
   '{}
    | if $group_mode == "set" then .assigned_group_id = (if $group_value == "" then null else $group_value end) else . end
    | if $user_mode == "set" then .assigned_user_id = (if $user_value == "" then null else $user_value end) else . end
-   | if $priority != "" then .priority = ($priority | tonumber) else . end')" || die "could not build the assignment overlay"
+   | if $priority != "" then .priority = ($priority | tonumber) else . end
+   | if $claim == "1" then .claim = true else . end')" || die "could not build the assignment overlay"
 MERGED="$(jq -nc --argjson base "$BASELINE" --argjson overlay "$OVERLAY" '$base * $overlay')" || die "could not merge the assignment"
 send_work "$REQUEST_ID" "$MERGED"

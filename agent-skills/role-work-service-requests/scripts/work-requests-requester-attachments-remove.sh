@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.28.18
+# version: 0.29.20
 # Remove requester files on a service request by reconciling the remaining set.
 # File: work-requests-requester-attachments-remove.sh
+#
+# Changes in v0.29.20:
+# - Requester-file edits stop at resolved, closed, cancelled, dropped, and failed.
 #
 # Changes in v0.28.18:
 # - Initial script: GET /api/fs for entity_type=service_request, drop the named ids, then PATCH attachmentFileIds.
@@ -23,7 +26,7 @@ ids that remain: {"attachmentFileIds": [...]} (camelCase). Success code
 WORK-SUC-003. The array may be empty when the last file is removed.
 
 The caller needs capabilities.can_edit_requester_attachments. The request must
-be open: status must not be resolved, closed, cancelled, or failed.
+be open: status must not be resolved, closed, cancelled, dropped, or failed.
 
 If none of the named ids are in the active set, the script exits non-zero and
 does not PATCH. A reconcile is used instead of DELETE /api/fs/:id because the

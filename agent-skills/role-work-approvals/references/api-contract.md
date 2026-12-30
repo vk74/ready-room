@@ -1,10 +1,17 @@
 # Work approvals API contract
 
 <!--
-version: 0.29.19
+version: 0.29.20
 Short description: Approval endpoint contract for role-work-approvals.
 File: api-contract.md
-Last release: 0.29.19
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- PATCH accepts assignedUserId and claim. A changed assignedGroupId is 403 WORK_AP-ERR-002.
+- Split capabilities, in-group handoff, claim race WORK_AP-ERR-005, group membership WORK-ERR-009, and waiting-token assignment sync.
+- Status is new or complete. There is no in_progress, paused, pauseReason, or actualStartAt.
+- An unassigned group member may claim and decide in one PATCH. HTTP cancelled is WORK_AP-ERR-006. A short reject note is WORK_AP-ERR-007.
+- can_view_history is work:approvals:history:read or service support with work:module:access. History is GET /api/work/history through role-basic history-list.sh.
 
 Changes in v0.29.19:
 - Document parent_kind process_contract, parent_number, parent_status, data.contract_summary, null service_order and process_token_id, transactional contractDecisionHook on PATCH, and PRC-ERR-* codes.
@@ -52,11 +59,13 @@ List rows are `data.approvals`. Pagination keys are camelCase. Row fields are sn
 
 ## Permissions and the decision gate
 
-`can_manage` is true for `work:approvals:update:all`, or for `work:approvals:update:own` when the caller is `assigned_user_id` or a member of `assigned_group_id`.
+`can_execute` is true for `work:approvals:update:all`, or for `work:approvals:update:own` when the caller is `assigned_user_id`. `can_manage` equals `can_execute`. Group membership alone does not execute.
 
-`role.work.admin` holds `work:approvals:update:all`. That grant sets `can_manage` true on every approval, including one assigned to someone else. This is the administrative decision override.
+`role.work.admin` holds `work:approvals:update:all`. That grant sets `can_execute` true on every open approval, including one assigned to someone else. This is the administrative decision override.
 
-`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:approvals:update:all`. They stay read-only: `can_manage` is false unless the caller is also the assigned user or a member of the assigned group. `work:requests:work:update:all` does not set `can_manage`. Deciding in that case returns `WORK_AP-ERR-002`.
+`role.work.serviceCoordinator`, `role.work.servicePracticeManager`, and `role.work.auditor` do not hold `work:approvals:update:all`. They stay read-only for the decision: `can_execute` is false unless the caller is the assigned user. `work:requests:work:update:all` does not set `can_execute`. Deciding in that case returns `WORK_AP-ERR-002`.
+
+`assigned_group_id` is immutable. A changed `assignedGroupId` is `403 WORK_AP-ERR-002`. User assignment requires an assigned group. A direct-user approval (no group) can be decided by the assignee or admin; claim, unassign, and user handoff stay unavailable. A `process_contract` approval uses the same assignment rules.
 
 `work:approvals:read:all` (admin, coordinator, practice manager, auditor) lists and reads every approval. `role.users.registered` holds `read:own`, `update:own`, and `parent:read`.
 
@@ -68,11 +77,13 @@ Detail `data.capabilities`:
 
 | Flag | Rule |
 | --- | --- |
-| `can_manage` | `work:approvals:update:all`, or `update:own` plus assignee or assigned-group member |
+| `can_manage` / `can_execute` | Open, and `work:approvals:update:all`, or `update:own` plus the assignee |
+| `can_assign_user` | Open, an assigned group, and `update:all`, or `update:own` and the assignee or assigned-group owner |
+| `can_claim` | Open, unassigned, an assigned group, and a group member with `update:own` or `update:all` |
+| `can_unassign` | Open, an assignee and an assigned group, and `update:all`, or `update:own` and the assignee or assigned-group owner |
 | `can_view_parent` | `work:approvals:parent:read`, or service support with `work:module:access` |
 | `can_view_related` | `work:approvals:related:read`, or service support with `work:module:access` |
-| `can_view_history` | `work:approvals:history:read`, `history:export`, or service support with `work:module:access` |
-| `can_export_history` | `work:approvals:history:export`, or service owner, technical owner, or dispatcher with `work:module:access` |
+| `can_view_history` | `work:approvals:history:read`, or service support with `work:module:access` |
 
 `can_view_parent` false sets `service_order` to null. `can_view_related` false replaces `related_items` with `[]` and `related_items_total` with `0`. When the flag is true, related rows the caller cannot read are removed before the window.
 
@@ -84,9 +95,9 @@ Approvals have no `/api/fs` entity type. There is no attachment script on this s
 
 Script: `work-approvals-list.sh`.
 
-Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `status` (`new`, `in_progress`, `paused`, `complete`), `assignee`, `assignedUserId`, `assignedGroupId`, `language` (`english`, `russian`), `page`, `itemsPerPage`, `sortBy`, `sortDesc`.
+Query: `scope` (`assigned`, `team`, `unassigned`, `all`), `search`, repeated `status` (`new`, `complete`), `assignee`, `assignedUserId`, `assignedGroupId`, `language` (`english`, `russian`), `page`, `itemsPerPage`, `sortBy`, `sortDesc`.
 
-`sortBy`: `created_at`, `approval_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`, `actual_start_at`. An unknown key sorts by `created_at`.
+`sortBy`: `created_at`, `approval_number`, `title`, `status`, `assignee`, `group`, `completed_at`, `parent`, `wbs_path`, `phase`, `work_stream`, `execution_calendar_window_start_at`, `execution_calendar_window_end_at`. An unknown key sorts by `created_at`.
 
 Success `WORK_AP-SUC-001`. List rows include `can_manage` and do not include `capabilities`.
 
@@ -124,23 +135,23 @@ When `parent_kind` is `process_contract`, `service_order` is null. Detail adds `
 
 `contract_summary` is loaded whenever `parent_kind` is `process_contract`. It is not cleared when `can_view_parent` is false. Read the full review before deciding.
 
-The approval row also includes `process_token_id`, `parent_number`, `parent_status`, `approval_notes`, `rejection_notes`, `outcome`, `pause_reason`, WBS and schedule fields, and `can_manage`.
+The approval row also includes `process_token_id`, `parent_number`, `parent_status`, `approval_notes`, `rejection_notes`, `outcome`, WBS and schedule fields, and `can_manage`. There is no `pause_reason` and no `actual_start_at`.
 
 ### `PATCH /api/work/activities/approvals/:id`
 
-Script: `work-approvals-update.sh`. Allowed when `can_manage` is true, including the `role.work.admin` override.
+Script: `work-approvals-update.sh`. A decision needs `can_execute`, including the `role.work.admin` override. Assignment uses `can_assign_user`, `can_claim`, or `can_unassign`.
 
 ```json
 {"status": "complete", "outcome": "approved", "approvalNotes": "Matches the request."}
 ```
 
-`status`: `new`, `in_progress`, `paused`, `complete`.
+`status`: `new`, `complete`. There is no `in_progress` and no `paused`.
 
-`paused` requires `pauseReason`: `more_info_required`, `awaiting_additional_approver`, `awaiting_cab`, or `deferred`.
+`complete` requires `outcome` `approved` or `rejected`. `rejected` requires `rejectionNotes` of at least 10 characters (`WORK_AP-ERR-007`). Completing as `approved` stores `rejection_notes` as null. Completing as `rejected` stores `approval_notes` as null. HTTP `cancelled` is `WORK_AP-ERR-006`. An unassigned group member with `can_claim` may send `status: complete` in the same PATCH; the server claims the row and records the decision.
 
-`complete` requires `outcome` `approved` or `rejected`. `rejected` requires `rejectionNotes` of at least 10 characters. Completing as `approved` stores `rejection_notes` as null. Completing as `rejected` stores `approval_notes` as null.
+Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `predecessorIds`.
 
-Schedule keys: `description`, `wbsPath`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
+Assignment keys: `assignedUserId`, `claim`. Omitted keys stay unchanged. `""` or JSON null clears the user. `claim: true` marks a 1-click self-claim and requires `assignedUserId` of the caller. Do not send a different `assignedGroupId`. The new user must be an active member of the assigned group (`400 WORK-ERR-009`). A lost claim race is `409 WORK_AP-ERR-005`. If `process_token_id` names a waiting token, the PATCH copies the new assignee onto that token.
 
 Success `WORK_AP-SUC-003`.
 
@@ -167,24 +178,27 @@ When `parent_kind` is `process_contract` and the PATCH sets `status` to `complet
 
 ### History
 
-`role-basic` calls `GET /api/work/history` and `GET /api/work/history/export`.
+`role-basic` calls `GET /api/work/history`.
 
 - `history-list.sh --entity-type approval --entity-id <approval_uuid>`
-- `history-export.sh --entity-type approval --entity-id <approval_uuid> --output <file>`
 
-Requires `can_view_history` or `can_export_history`. A hidden approval is `WORK_AP-ERR-001`. A visible approval with the flag false is `AZN-ERR-403`. List success is `WORK-SUC-006`.
+Requires `can_view_history`. A hidden approval is `WORK_AP-ERR-001`. A visible approval with the flag false is `AZN-ERR-403`. List success is `WORK-SUC-006`.
 
 ## Error handling
 
 | Code | What to do |
 | --- | --- |
 | `AUT-ERR-401` | The wrapper re-authenticates once. If it persists, check `API_KEY` and `BASE_URL`. |
-| `AZN-ERR-403` | The row is visible but `can_view_history` or `can_export_history` is false. |
+| `AZN-ERR-403` | The row is visible but `can_view_history` is false. |
 | `REQ-ERR-001` | The body could not be bound. Send `Content-Type: application/json` and camelCase keys. |
 | `VAL-ERR-001` / `VAL-ERR-400` | A field is missing or not in the allowed set. A rejection note shorter than 10 characters is this case. |
 | `WORK_AP-ERR-001` | Approval id does not exist or is not visible. |
-| `WORK_AP-ERR-002` | `can_manage` is false. Coordinator, practice manager, and auditor do not override this unless they are assigned. `role.work.admin` does. |
+| `WORK_AP-ERR-002` | The write capability is false, or `assignedGroupId` changed. Coordinator, practice manager, and auditor do not decide unless they are the assignee. `role.work.admin` does. |
 | `WORK_AP-ERR-003` | The approval is already complete. Reload. Do not retry. |
+| `WORK_AP-ERR-005` | Lost claim race (`409`). Reload. Do not retry the same claim. |
+| `WORK_AP-ERR-006` | HTTP completion used outcome `cancelled`. |
+| `WORK_AP-ERR-007` | Reject note shorter than 10 characters. |
+| `WORK-ERR-009` | Assigned user is not an active member of the assigned group (`400`). |
 | `PRC-ERR-002` | Completing a process-contract approval: the actor cannot decide the clause. |
 | `PRC-ERR-004` | Completing a process-contract reject: the note is shorter than 10 characters. |
 | `PRC-ERR-005` | Completing a process-contract approve that requires an override. Use the role-basic clause approve script with `--override`. |

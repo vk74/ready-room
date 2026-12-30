@@ -5,7 +5,7 @@ description: >
   them. Use when updating status, outcome, time, WBS or schedule fields, a
   knowledge-base article link, or attachments on a manual_task, including
   adding or removing files and completion that resumes a waiting process token.
-last_release: "0.29.8"
+last_release: "0.29.20"
 compatibility: Requires curl, jq, and network access to the running instance. Self-contained — auth helper scripts are vendored in scripts/_lib when the skill pack is built (set REQUEST_SCRIPT to override).
 required_environment_variables:
   - name: BASE_URL
@@ -33,10 +33,18 @@ required_environment_variables:
 # role-work-manual-activities
 
 <!--
-version: 0.29.8
+version: 0.29.20
 Short description: Manual-task list, read, update, attachments, capabilities, and history.
 File: SKILL.md
-Last release: 0.29.8
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- Document work_notes, assignment PATCH keys, claim, split ManualTaskCapabilities, 409 WORK_MT-ERR-005, and 400 WORK-ERR-009.
+- can_manage equals can_execute. Group membership no longer executes; a peer claims first.
+- work-manual-tasks-update.sh accepts --assigned-group, --assigned-user, --claim, and --work-notes.
+- HTTP cannot complete as cancelled (WORK_MT-ERR-006). skipped and failed require outcomeNotes of at least 10 characters (WORK_MT-ERR-007).
+- Reverse transitions in_progress or paused to new are forbidden. --outcome-notes writes outcomeNotes.
+- can_view_history is work:manual_tasks:history:read or service support with work:module:access. History is the role-basic list feed.
 
 Changes in v0.29.8:
 - PATCH keys use effort minutes, WBS path, WBS billing code, the execution window, and actual start.
@@ -72,10 +80,10 @@ Run the scripts that ship in this skill directory. Do not recreate them by writi
 
 | Role | Manual-task grants that matter here |
 | --- | --- |
-| `role.work.admin` | Every `work:manual_tasks:*` grant, including `update:all` |
-| `role.work.serviceCoordinator` | `read:all`, `update:all`, attachment read and `attachments:update:all`, related read, history read and export |
-| `role.work.servicePracticeManager` | The coordinator grants on this practice, plus `delete:all` |
-| `role.work.auditor` | `read:all`, attachment read, related read, history read and export. No update grant |
+| `role.work.admin` | Every `work:manual_tasks:*` grant, including `execute:all`, `update:all`, and `assign:all` |
+| `role.work.serviceCoordinator` | `read:all`, `update:all`, `assign:all`, work-notes read and `update:all`, attachment read and `attachments:update:all`, related read, history read. No `execute:all` |
+| `role.work.servicePracticeManager` | The coordinator grants on this practice, plus `delete:all`. No `execute:all` |
+| `role.work.auditor` | `read:all`, attachment read, related read, history read. No update grant |
 | `role.users.registered` | `read:own`, `update:own`, attachment read and `attachments:update:own`, history read |
 
 Service roles are relationships on the parent service, not a permission group: service owner, technical owner, dispatcher, support tier 1, 2, or 3, and (on a service request) the parent assignee, the fulfillment group, and that group's owner. Company head is not a read or manage bypass. The requester, the beneficiary, and a request watcher are not readers of the task.
@@ -90,18 +98,25 @@ Without that grant, a task is visible when the bot is the assignee, a member of 
 
 ## data.capabilities
 
-`GET /api/work/activities/manual-tasks/:id` returns `data.capabilities` and mirrors `can_manage` onto `data.can_manage`. List rows carry `can_manage` only. The six flags:
+`GET /api/work/activities/manual-tasks/:id` returns `data.capabilities` and mirrors `can_manage` onto `data.can_manage`. List rows carry `can_manage` only. `can_manage` equals `can_execute`.
 
 | Flag | When it is true |
 | --- | --- |
-| `can_manage` | `work:manual_tasks:update:all`, or `update:own` and the row fact below |
+| `can_manage` / `can_execute` | The task is open, and `work:manual_tasks:execute:all`, or `update:own` and the bot is the assignee |
+| `can_edit_planning` | Open, and `update:all`, or `update:own` and the assignee, assigned-group owner, or service manager |
+| `can_view_work_notes` | Notes read, notes `update:all`, or task support with `work:module:access` |
+| `can_edit_work_notes` | Open, and notes `update:all`, or notes `update:own` and task support |
+| `can_assign` | Open, and `assign:all`, or `update:own` and the assignee, assigned-group owner, or service manager |
+| `can_claim` | Open, unassigned, an assigned group, and the bot is a group member with `update:own` or `assign:all`; or `can_assign` while not already the assignee |
+| `can_unassign` | Open, an assignee, an assigned group, and `can_assign` or the assignee with `update:own` or `execute:all` |
 | `can_view_attachments` | Attachment read, attachment `update:all`, or service support with `work:module:access` |
-| `can_edit_attachments` | The task is not `complete`, and the bot holds attachment `update:all`, or attachment `update:own` and the row fact |
+| `can_edit_attachments` | Open, and attachment `update:all`, or attachment `update:own` and task support (assignee, group member, group owner, or parent service support) |
 | `can_view_related` | `work:manual_tasks:related:read`, or service support with `work:module:access` |
-| `can_view_history` | History read, history export, or service support with `work:module:access` |
-| `can_export_history` | `work:manual_tasks:history:export`, or the bot is the service owner, technical owner, or dispatcher and holds `work:module:access` |
+| `can_view_history` | `work:manual_tasks:history:read`, or service support with `work:module:access` |
 
-The row fact is: assignee, member of the assigned group, owner of that group, or a service-support relationship on the parent (parent assignee, fulfillment group or its owner, service owner, technical owner, dispatcher, support tier). Coordinator and practice manager hold `update:all`, so `can_manage` is true on every task. An auditor does not. `can_manage` stays false unless `update:own` (from `role.users.registered`) and the row fact are both true. A false `can_manage` PATCH returns `WORK_MT-ERR-002`. A PATCH that sends `attachmentFileIds` while `can_edit_attachments` is false returns the same code.
+Task support is the assignee, assigned-group member, assigned-group owner, or parent service support. Coordinator and practice manager hold `update:all` and `assign:all`, so they can plan and assign. They do not hold `execute:all`, so `can_execute` is true only when they are the assignee. An auditor does not update. A PATCH with every write flag false returns `WORK_MT-ERR-002`. A PATCH that sends `attachmentFileIds` while `can_edit_attachments` is false returns the same code.
+
+When `can_view_work_notes` is false, list and detail set `work_notes` to null.
 
 `can_view_related` false clears `related_items` to `[]` and `related_items_total` to `0`. When the flag is true, the server still drops related rows the bot cannot read before the 30-item window.
 
@@ -113,11 +128,15 @@ Request JSON is camelCase. Response JSON is snake_case. Do not copy response key
 | --- | --- |
 | `new`, `in_progress` | none |
 | `paused` | `pauseReason`: `awaiting_requester`, `awaiting_third_party`, `awaiting_parts`, `scheduled` |
-| `complete` | `outcome`: `succeeded`, `cancelled`, `failed`, `skipped` |
+| `complete` | HTTP `outcome`: `succeeded`, `failed`, `skipped`. `cancelled` is BPMN or cascade only (`WORK_MT-ERR-006`). |
+
+`in_progress` or `paused` cannot return to `new`. `succeeded` and `failed` require Start work first (`in_progress` or `paused`). `skipped` is allowed from `new`, `in_progress`, and `paused`. `skipped` and `failed` require `outcomeNotes` of at least 10 characters (`WORK_MT-ERR-007`).
 
 When `time_tracking.require_actual_on_close` is true, `complete` with `outcome` `succeeded` requires `actualEffortMinutes`. Read that flag from `GET /api/core/settings` (`AdminApp.Practices`). This skill does not wrap that settings call; `role-work-service-requests` script `work-practices-settings-get.sh` does.
 
-Optional fields: `description`, `kbArticleId`, `estimatedEffortMinutes`, `actualEffortMinutes`, `wbsPath`, `wbsBillingCode`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`.
+Optional fields: `description`, `kbArticleId`, `estimatedEffortMinutes`, `actualEffortMinutes`, `wbsPath`, `wbsBillingCode`, `phase`, `workStream`, `executionCalendarWindowStartAt`, `executionCalendarWindowEndAt`, `actualStartAt`, `predecessorIds`, `assignedGroupId`, `assignedUserId`, `claim`, `workNotes`, `outcomeNotes`.
+
+`workNotes` is at most 4000 runes. `--work-notes clear` sends `""`, which stores null. A 1-click claim sends `assignedUserId` of the caller and `"claim": true` (`work-manual-tasks-update.sh --claim`). Clearing the assignee returns the task to the group. When group or user assignment changes and both are set, the user must be an active member of that group or the server returns `400 WORK-ERR-009`. A lost claim race is `409 WORK_MT-ERR-005`. When `process_token_id` is set and that token is still `waiting`, the same PATCH copies the new assignment onto the token.
 
 List and detail rows return `kb_article_id`, `kb_article_short_id`, `kb_article_title`, and `kb_article_tree_id`. The PATCH key is camelCase `kbArticleId`. Omit it to leave the article unchanged. A UUID sets it. `""` stores null. JSON `null` is omitted and does not clear the link.
 
@@ -139,12 +158,11 @@ The add and remove scripts `GET /api/fs` and then `PATCH` `{"attachmentFileIds":
 
 ## History
 
-Read history only when `can_view_history` is true. Export only when `can_export_history` is true. Both scripts are `role-basic`:
+Read history only when `can_view_history` is true. The list is `role-basic`:
 
 - `role-basic/scripts/history-list.sh --entity-type manual_task --entity-id <task_uuid>`
-- `role-basic/scripts/history-export.sh --entity-type manual_task --entity-id <task_uuid> --output <file>`
 
-A hidden task returns `WORK_MT-ERR-001`. A visible task with the flag false returns `AZN-ERR-403`.
+A hidden task returns `WORK_MT-ERR-001`. A visible task with the flag false returns `AZN-ERR-403`. When `can_view_work_notes` is false, history strips `work_notes` from changes and snapshots, and drops an update whose only change was `work_notes`.
 
 ## Completion lock
 
@@ -173,7 +191,7 @@ Every JSON body script sends `Content-Type: application/json`. Credentials are r
 
 - `scripts/work-manual-tasks-list.sh [--scope assigned|team|unassigned|all] [--search "<text>"] [--status <status>]... [--assignee all|me|unassigned|user] [--assigned-user-id <uuid>] [--assigned-group-id <uuid>] [--page N] [--items-per-page N] [--sort-by <key>] [--sort-desc [true|false]]`
 - `scripts/work-manual-tasks-get.sh <task_uuid>`
-- `scripts/work-manual-tasks-update.sh <task_uuid> [<payload.json>] [--kb-article <uuid>|none]`
+- `scripts/work-manual-tasks-update.sh <task_uuid> [<payload.json>] [--kb-article <uuid>|none] [--assigned-group <uuid>|clear] [--assigned-user <uuid>|clear] [--claim] [--work-notes <text>|clear] [--outcome-notes <text>]`
 - `scripts/work-manual-tasks-attachments-add.sh <task_uuid> <file_uuid> [<file_uuid>...]`
 - `scripts/work-manual-tasks-attachments-remove.sh <task_uuid> <file_uuid> [<file_uuid>...]`
 

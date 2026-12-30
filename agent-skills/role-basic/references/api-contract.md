@@ -1,10 +1,13 @@
 # API contract — authentication, instance, settings, directory, dictionaries
 
 <!--
-version: 0.29.19
+version: 0.29.20
 Short description: Token exchange, permissions, about, public settings, location, item-selector search, ownership, process contracts, and reference dictionaries for role-basic.
 File: api-contract.md
-Last release: 0.29.19
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- Change history is GET /api/work/history and GET /api/kb/history, wrapped by history-list.sh. The contract lives in history.md.
 
 Changes in v0.29.19:
 - GET /api/admin/app/access (ADM_APP-SUC-001) reports services.canViewSection, forms.canViewSection, forms.canCreateServiceRequest, and products.canViewSection. Bots without a global role.adminApp.* role call this probe before role-admin-app-{services,forms,products}-*.
@@ -28,7 +31,7 @@ Changes in v0.28.13:
 
 Reference for `role-basic` auth, instance, settings, location, directory search, and dictionaries. JSON APIs use one envelope. Protected calls go through `scripts/role-request.sh`.
 
-Change history (`GET /api/work/history`, `GET /api/work/history/export`, `GET /api/kb/history`) is wrapped by `history-list.sh` and `history-export.sh`. Parameters, privacy, the raw export body, and error codes are in [history](history.md). This file does not repeat that contract. Entity chat and `/api/fs`, including `service_request_support` and the reconcile rule, are in [communications and attachments](communications-and-attachments.md).
+Change history (`GET /api/work/history`, `GET /api/kb/history`) is wrapped by `history-list.sh`. Parameters, privacy, and error codes are in [history](history.md). This file does not repeat that contract. Entity chat and `/api/fs`, including `service_request_support` and the reconcile rule, are in [communications and attachments](communications-and-attachments.md).
 
 ## Envelope
 

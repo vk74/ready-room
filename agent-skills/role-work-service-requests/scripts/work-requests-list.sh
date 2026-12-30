@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # List service requests visible to the caller (GET /api/work/requests).
 # File: work-requests-list.sh
+#
+# Changes in v0.29.20:
+# - --status accepts dropped and rejects reopened. Stored statuses are new,
+#   in_progress, paused, resolved, closed, cancelled, dropped, and failed.
 #
 # Changes in v0.29.8:
 # - sort-by allows effort minutes, activity and total effort, WBS, phase, work
@@ -199,8 +203,8 @@ fi
 if [[ ${#STATUSES[@]} -gt 0 ]]; then
   for item in "${STATUSES[@]}"; do
     case "$item" in
-      new|in_progress|paused|resolved|reopened|closed|cancelled|failed) ;;
-      *) die "status must be one of: new, in_progress, paused, resolved, reopened, closed, cancelled, failed" ;;
+      new|in_progress|paused|resolved|closed|cancelled|dropped|failed) ;;
+      *) die "status must be one of: new, in_progress, paused, resolved, closed, cancelled, dropped, failed" ;;
     esac
   done
 fi

@@ -1,16 +1,19 @@
 # Change history — Work and Knowledge Base
 
 <!--
-version: 0.28.18
-Short description: Unified history list and Work audit export for role-basic.
+version: 0.29.20
+Short description: Unified history list for Work items and Knowledge Base nodes in role-basic.
 File: history.md
-Last release: 0.28.18
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- Work and Knowledge Base history are list-only. history-list.sh reads GET /api/work/history and GET /api/kb/history. can_view_history is history:read or support.
 
 Changes in v0.28.18:
 - Contract for GET /api/work/history, GET /api/work/history/export, and GET /api/kb/history, plus the history-list.sh and history-export.sh playbook.
 -->
 
-`history-list.sh` reads one page. `history-export.sh` downloads a Work audit file. Both call `scripts/role-request.sh`. The export body is not a `{success,code,data}` envelope; list calls are.
+`history-list.sh` reads one page. It calls `scripts/role-request.sh`. List calls use the `{success,code,data}` envelope.
 
 `--entity-type` picks the route. Do not send Work filters to Knowledge Base, or a tree id to Work.
 
@@ -125,49 +128,6 @@ Activity history (`manual_task`, `approval`, `acceptance`) does not include serv
 
 A hidden item is 404, not 403. 403 means the caller can see the item and still lacks history.
 
-## Work history export
-
-`GET /api/work/history/export`
-
-Script:
-
-```bash
-bash scripts/history-export.sh \
-  --entity-type service_request \
-  --entity-id "$REQUEST_ID" \
-  --output "./sr-history.csv" \
-  --format csv \
-  --include-children
-```
-
-The same filters as the list, plus `format`. There is no `limit` and no cursor. The server returns at most 5000 events.
-
-| Query | Rule |
-| --- | --- |
-| `format` | `csv` (default) or `json` |
-| `include_children` | Same rule as the list. Only `service_request` |
-| `category` | Same allow-list. Omitted is stored as `all` in the JSON document |
-| `actor_id` | Optional UUID |
-
-Success is HTTP 200 with the file bytes, not `WORK-SUC-006`.
-
-| Format | `Content-Type` | Body |
-| --- | --- | --- |
-| `csv` | `text/csv; charset=utf-8` | UTF-8 BOM, header row, then one row per event. No `truncated` column |
-| `json` | `application/json; charset=utf-8` | One object. `truncated` is `true` when the cap of 5000 dropped older events |
-
-`Content-Disposition` is `attachment` with a server filename. The script writes the path you passed to `--output`. It does not rename the file to the header name. Stdout on success is `{"path","format","bytes"}`.
-
-JSON document fields: `exported_at`, `entity_type`, `entity_id`, `entity_number`, `include_children`, `category`, `truncated`, `events`. `events` uses the same event shape as the list.
-
-CSV columns, in order: `occurred_at_utc`, `event_id`, `object_version`, `entity_type`, `entity_number`, `event_type`, `operation`, `actor_name`, `actor_username`, `actor_type`, `automated`, `summary_changes`, `outcome`, `notes`, `chain_id`, `cause_event_id`, `trace_id`.
-
-The export is gated by `can_export_history`. A caller with only `can_view_history` can list and receives `403` `AZN-ERR-403` on export. A missing or hidden item uses the same 404 codes as the list. `VAL-ERR-001`, `REQ-ERR-001`, `AUT-ERR-401`, and `SYS-ERR-500` match the list.
-
-Errors before the first body byte use the JSON envelope. `history-export.sh` asks `role-request.sh` to write the body to a temporary file. On a non-zero exit it prints that file when it is a JSON object, deletes it, and leaves `--output` untouched. A JSON export is accepted only when the saved object has `events`. A CSV export must be non-empty.
-
-Knowledge Base history has no export route. `history-export.sh` rejects `kb_tree`, `kb_folder`, and `kb_article` before any HTTP call.
-
 ## Knowledge Base history
 
 `GET /api/kb/history`
@@ -256,22 +216,6 @@ bash scripts/history-list.sh \
   --include-children \
   --before-at "$CURSOR_AT" \
   --before-id "$CURSOR_ID"
-```
-
-Audit file. CSV is the default. JSON sets `truncated` when the 5000-row cap applied. Both require `can_export_history`.
-
-```bash
-bash scripts/history-export.sh \
-  --entity-type service_request \
-  --entity-id "$REQUEST_ID" \
-  --include-children \
-  --output "./sr-history.csv"
-
-bash scripts/history-export.sh \
-  --entity-type manual_task \
-  --entity-id "$TASK_ID" \
-  --format json \
-  --output "./task-history.json"
 ```
 
 A Knowledge Base article page:

@@ -1,10 +1,14 @@
 # evi Agent Skills
 
 <!--
-version: 0.29.19
+version: 0.29.20
 Short description: Index of vendor-neutral agent skills.
 File: README.md
-Last release: 0.29.19
+Last release: 0.29.20
+
+Changes in v0.29.20:
+- Unified Work and Knowledge Base history is history-list.sh. The role-basic table row, Work composition, endpoint index, and smoke checklist no longer name a Work history export.
+- Skill table last_release is 0.29.20 for role-basic and the four role-work-* queue skills.
 
 Changes in v0.29.19:
 - Skill table lists 38 skills. The former products specialist skill is gone. Sixteen skills are at 0.29.19: role-basic, the three remaining products skills, both services skills, both forms skills, the five role-admin-app-processes-* skills, role-reference-events, role-reference-currencies-auditor, and role-work-approvals.
@@ -188,7 +192,7 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 
 | Skill | Last release | Description |
 |-------|--------------|-------------|
-| [role-basic](role-basic/SKILL.md) | 0.29.19 | Bot API-key exchange, per-bot JWT cache, directory search (`core-search-users.sh --only-bots`), reference dictionaries, notifications inbox and mutes (`NTF-ERR-007` when a webhook is on without in-app), discussion channels, link unfurls, moderation delete `--reason`, `ch-XXXXXX` read, 14-glyph reactions, `/api/fs` including `service_request_support`, unified history (`history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work), `GET /api/admin/app/access` (`admin-app-access-get.sh`, including `processes` and `catalogSections`), Ownership transfer (`/api/core/owners/*`), and process-contract review and clause decisions (`/api/core/process-contracts/*`) |
+| [role-basic](role-basic/SKILL.md) | 0.29.20 | Bot API-key exchange, per-bot JWT cache, directory search (`core-search-users.sh --only-bots`), reference dictionaries, notifications inbox and mutes (`NTF-ERR-007` when a webhook is on without in-app), discussion channels, link unfurls, moderation delete `--reason`, `ch-XXXXXX` read, 14-glyph reactions, `/api/fs` including `service_request_support`, unified history (`history-list.sh` for Work and Knowledge Base), `GET /api/admin/app/access` (`admin-app-access-get.sh`, including `processes` and `catalogSections`), Ownership transfer (`/api/core/owners/*`), and process-contract review and clause decisions (`/api/core/process-contracts/*`) |
 | [role-chats](role-chats/SKILL.md) | 0.29.14 | Communications participation: 1:1 and group direct messages, channel discover, join, leave, and shelf order, threads, subscriptions, mute, search, unread, presence and typing, entity discussions, and moderator or auditor reads. Channel create, owner transfer, delete, ACL, and Communications settings stay in `role-chats-admin`. Message edit, delete, pin, reaction, read, and `comm_message` files stay in `role-basic` |
 | [role-chats-admin](role-chats-admin/SKILL.md) | 0.29.14 | Channel creation, owner transfer, deletion, `comm_channel` Visibility ACL, and `Communications`, `Communications.Moderation`, and `Communications.Fs.Quotas` settings |
 | [role-catalog](role-catalog/SKILL.md) | 0.29.16 | Consumer catalog: sections, products, product lines, services, offerings and forms, prices, VAT, and service orders, including a deferred draft for `service_order` attachments. Any active account. Six routes need `location_id` |
@@ -207,10 +211,10 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 | [role-admin-app-processes-operator](role-admin-app-processes-operator/SKILL.md) | 0.29.19 | Runtime instance control when `can_operate_instances` is true (`update:all`, process owner, or staff local `operator`): start, cancel, and incident-token retry. Instance reads stay in the auditor skill |
 | [role-admin-app-processes-owner](role-admin-app-processes-owner/SKILL.md) | 0.29.19 | Owner and `update:all` lifecycle: rename, publish (`active` or `pending_approval`), pause, resume, withdraw, bulk status, role assignment, assign-owner, and delete a process with zero instances. Local owner or the matching global grant |
 | [role-admin-app-processes-admin](role-admin-app-processes-admin/SKILL.md) | 0.29.19 | Global `role.adminApp.processesAdmin`: create a process and delete selected or all instances. Compose with the other four process skills, `role-reference-events`, and `role-basic` |
-| [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.29.14 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
-| [role-work-manual-activities](role-work-manual-activities/SKILL.md) | 0.29.8 | Work manual tasks: queues, detail, status and outcome, time tracking, WBS and schedule, KB link, and attachment add and remove |
-| [role-work-approvals](role-work-approvals/SKILL.md) | 0.29.19 | Work approvals: queues, detail with the service-order snapshot or `contract_summary` when `parent_kind` is `process_contract`, and decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`). Completing a `process_contract` approval runs the contract decision hook in the same transaction |
-| [role-work-acceptances](role-work-acceptances/SKILL.md) | 0.29.8 | Work acceptances: queues, detail, decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`), and attachment add and remove |
+| [role-work-service-requests](role-work-service-requests/SKILL.md) | 0.29.20 | Work service requests: queues, detail, work-tab updates, assignment, status, watchers, escalation, requester cancel, requester and support attachment reconcile, and `GET /api/work/access` |
+| [role-work-manual-activities](role-work-manual-activities/SKILL.md) | 0.29.20 | Work manual tasks: queues, detail, status and outcome, time tracking, WBS and schedule, KB link, and attachment add and remove |
+| [role-work-approvals](role-work-approvals/SKILL.md) | 0.29.20 | Work approvals: queues, detail with the service-order snapshot or `contract_summary` when `parent_kind` is `process_contract`, and decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`). Completing a `process_contract` approval runs the contract decision hook in the same transaction |
+| [role-work-acceptances](role-work-acceptances/SKILL.md) | 0.29.20 | Work acceptances: queues, detail, decisions when `can_manage` is true (assigned user, assigned-group member, or `role.work.admin`), and attachment add and remove |
 | [role-work-admin](role-work-admin/SKILL.md) | 0.29.16 | Bulk delete of service requests, manual tasks, approvals, and acceptances, plus `Work.Visibility`, `Work.Retention`, and `Work.Fs.Quotas`, for `role.work.admin` and `role.work.servicePracticeManager` |
 | [role-admin-org-users](role-admin-org-users/SKILL.md) | 0.29.12 | Standard accounts and bots: list, read, create, update, delete, password reset, bulk edit, user-group membership, and user and bot history. Bot create and update accept `is_staff`; `true` outside the system organization is `ADM_ORG-ERR-048`. For `role.adminOrg.userHelpdesk`, `role.adminOrg.userAdmin`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
 | [role-admin-org-groups](role-admin-org-groups/SKILL.md) | 0.29.12 | Groups: list, read, create, update, delete, members, owner change, candidate search, and group history. For `role.adminOrg.groupOperator`, `role.adminOrg.auditor`, and `role.adminOrg.admin` |
@@ -229,18 +233,18 @@ This directory lives at the repository root (`agent-skills/`) so hosts can point
 
 Each skill's `SKILL.md` frontmatter includes `last_release` — the evi app
 release when that skill was last updated. Bump it whenever the skill changes
-ship with an evi release. The catalog is 38 skills. Sixteen are at `0.29.19`:
-`role-basic`, `role-admin-app-products-auditor`, `role-admin-app-products-editor`,
+ship with an evi release. The catalog is 38 skills. Five are at `0.29.20`:
+`role-basic`, `role-work-service-requests`, `role-work-manual-activities`,
+`role-work-approvals`, and `role-work-acceptances`. Fourteen stay at `0.29.19`:
+`role-admin-app-products-auditor`, `role-admin-app-products-editor`,
 `role-admin-app-products-admin`, both `role-admin-app-services-*` skills,
 both `role-admin-app-forms-*` skills, the five `role-admin-app-processes-*` skills,
-`role-reference-events`, `role-reference-currencies-auditor`, and
-`role-work-approvals`. Seven stay at `0.29.18`: the other seven `role-reference-*`
-skills. Three stay at `0.29.16`: `role-catalog`, `role-work-admin`, and
-`role-admin-org-admin`. Five stay at `0.29.14`: `role-chats`, `role-chats-admin`,
-`role-kb-reader`, `role-kb-author`, and `role-work-service-requests`. Three are
-at `0.29.12`: `role-kb-admin`, `role-admin-org-users`, and `role-admin-org-groups`.
-Two Work queue skills are at `0.29.8`: `role-work-manual-activities` and
-`role-work-acceptances`. Two stay at `0.29.7`:
+`role-reference-events`, and `role-reference-currencies-auditor`. Seven stay at
+`0.29.18`: the other seven `role-reference-*` skills. Three stay at `0.29.16`:
+`role-catalog`, `role-work-admin`, and `role-admin-org-admin`. Four stay at
+`0.29.14`: `role-chats`, `role-chats-admin`, `role-kb-reader`, and
+`role-kb-author`. Three are at `0.29.12`: `role-kb-admin`,
+`role-admin-org-users`, and `role-admin-org-groups`. Two stay at `0.29.7`:
 `role-admin-org-organizations` and `role-admin-org-api-keys`.
 
 More skills will be added here as separate directories.
@@ -406,8 +410,8 @@ Install the skills a persona needs. Work routes, discussion, directory search, a
 
 - **`role.users.registered` (requester / beneficiary)**: `role-basic` + `role-work-service-requests` (+ `role-work-acceptances` when needed)
 - **Service support, dispatcher, and owners** (`owner`, `technical_owner`, `dispatcher`, `support_tier1` .. `support_tier3`) and activity assignees: `role-basic` + `role-work-service-requests` + the needed `role-work-manual-activities`, `role-work-approvals`, and `role-work-acceptances`
-- **`role.work.serviceCoordinator`**: `role-basic` + `role-work-service-requests` + `role-work-manual-activities` (+ `role-work-approvals` and `role-work-acceptances` for read-only oversight and history export). This set has no `role-work-admin`: no bulk delete, no `Work.*` settings writes, no `work:requests:cancel:all`, and no approval or acceptance decision override
-- **`role.work.auditor`**: `role-basic` + all four `role-work-*` queue skills. Read-only across all queues. Reads both the `requester` and `internal` service-request chats. Exports history with `role-basic` `history-export.sh`. Reads standard `Work.*` settings with `role-work-service-requests` `work-practices-settings-get.sh`. This set has no `role-work-admin`
+- **`role.work.serviceCoordinator`**: `role-basic` + `role-work-service-requests` + `role-work-manual-activities` (+ `role-work-approvals` and `role-work-acceptances` for read-only oversight and history read). This set has no `role-work-admin`: no bulk delete, no `Work.*` settings writes, no `work:requests:cancel:all`, and no approval or acceptance decision override
+- **`role.work.auditor`**: `role-basic` + all four `role-work-*` queue skills. Read-only across all queues. Reads both the `requester` and `internal` service-request chats. Reads history with `role-basic` `history-list.sh`. Reads standard `Work.*` settings with `role-work-service-requests` `work-practices-settings-get.sh`. This set has no `role-work-admin`
 - **`role.work.servicePracticeManager`**: the coordinator set + `role-work-admin`. That adds the four bulk deletes and `Work.*` settings. Approval and acceptance decision override and `work:requests:cancel:all` stay with `role.work.admin`
 - **`role.work.admin`**: `role-basic` + all four `role-work-*` queue skills + `role-work-admin`. Holds all 66 `work:*` permissions, including approval and acceptance decision override, `work:requests:cancel:all`, and `work:requests:attachments_requester:update:all`
 - **`role.adminApp.servicesAuditor`**: `role-basic` + `role-admin-app-services-auditor` (strictly design-time)
@@ -477,7 +481,6 @@ One row per route. The skill column is the directory that wraps it.
 | `PATCH /api/work/activities/acceptances/:id` | `role-work-acceptances` |
 | `POST /api/work/activities/acceptances/delete` | `role-work-admin` |
 | `GET /api/work/history` | `role-basic` |
-| `GET /api/work/history/export` | `role-basic` |
 | `GET /api/kb/history` | `role-basic` |
 | `GET /api/communications/entity/:entityType/:entityId/channels/:channelKey` | `role-basic` |
 | `POST /api/communications/entity/:entityType/:entityId/channels/:channelKey/messages` | `role-basic` |
@@ -493,7 +496,7 @@ One row per route. The skill column is the directory that wraps it.
 
 Hub participation, channel governance, and Communications settings are in the Chats endpoint index. The message command rows above stay in `role-basic`.
 
-Requester and support attachment reconcile uses the add and remove helpers in `role-work-service-requests`. Preserve-and-add on a manual task or an acceptance lists files through `role-basic`, then PATCHes the activity in its own skill. Message files use `entity_type` `comm_message` on the same skill. Unified history is `role-basic`: `history-list.sh` for Work and Knowledge Base, `history-export.sh` for Work.
+Requester and support attachment reconcile uses the add and remove helpers in `role-work-service-requests`. Preserve-and-add on a manual task or an acceptance lists files through `role-basic`, then PATCHes the activity in its own skill. Message files use `entity_type` `comm_message` on the same skill. Unified history is `role-basic`: `history-list.sh` for Work and Knowledge Base.
 
 ### Admin Processes role composition
 
@@ -861,39 +864,38 @@ Later packs add skills for unregistered bots, and dedicated admin skills for `ad
 37. Verify work approvals with `role-work-approvals/scripts/work-approvals-list.sh`.
 38. Verify work acceptances with `role-work-acceptances/scripts/work-acceptances-list.sh`.
 39. Verify Work history with `role-basic/scripts/history-list.sh --entity-type service_request --entity-id <request_uuid>`.
-40. Verify Work history export with `role-basic/scripts/history-export.sh --entity-type service_request --entity-id <request_uuid> --output work-history.csv`.
-41. Verify role-work-admin settings read with `role-work-admin/scripts/work-settings-get.sh`.
-42. Verify discussion with `role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester`.
-43. Verify directory search with `role-basic/scripts/core-search-users.sh <query>`.
-44. Verify admin-org users with `role-admin-org-users/scripts/org-users-list.sh`.
-45. Verify admin-org groups with `role-admin-org-groups/scripts/org-groups-list.sh`.
-46. Verify admin-org organizations with `role-admin-org-organizations/scripts/org-organizations-list.sh`.
-47. Verify admin-org API keys with `role-admin-org-api-keys/scripts/org-api-keys-list.sh`.
-48. Verify admin-org settings with `role-admin-org-admin/scripts/org-settings-get.sh` (`adminOrg:settings:read:all`).
-49. Verify Chats direct messages with `role-chats/scripts/chats-participants-list.sh --account-type standard`, then `role-chats/scripts/chats-direct-open.sh <target_user_id>` and `role-chats/scripts/chats-message-post.sh <conversation_id> --body "..."`.
-50. Verify Chats discover, threads, subscriptions, and search with `role-chats/scripts/chats-channels-discover.sh --include-archived`, `role-chats/scripts/chats-thread-get.sh <conversation_id> <root_message_uuid>`, `role-chats/scripts/chats-subscriptions-add.sh channel <channel_uuid>`, and `role-chats/scripts/chats-messages-search.sh --query "<text>" --include-archived`.
-51. Verify Communications settings with `role-chats-admin/scripts/chats-settings-get.sh` (`comms:settings:read:all` or `settings:read:common`). Public create flags stay on `role-basic/scripts/core-public-settings-get.sh`.
-52. Verify channel create and owner transfer with `role-chats-admin/scripts/chats-channel-create.sh --topic "<topic>"`, then `role-chats-admin/scripts/chats-channel-change-owner.sh <conversation_id> <new_owner_uuid>`.
-53. Verify channel ACL with `role-chats-admin/scripts/chats-channel-acl-fetch.sh <channel_uuid> read`. Resolve `ch-XXXXXX` through `role-chats/scripts/chats-conversation-get.sh` and use `data.conversation.id`.
-54. Delete a channel only with `role-chats-admin/scripts/chats-channel-delete.sh <conversation_id> --confirm`.
-55. Verify location with `role-basic/scripts/auth-location-get.sh`. When `data.location` is null, list regions with `role-basic/scripts/auth-location-regions.sh` and set one with `role-basic/scripts/auth-location-update.sh <region_item_uuid>`.
-56. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
-57. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
-58. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
-59. Verify tax list with `role-reference-tax-auditor/scripts/reference-tax-regions-list.sh`.
-60. Verify currencies list with `role-reference-currencies-auditor/scripts/reference-currencies-list.sh`.
-61. Verify pricelists list with `role-reference-pricing-auditor/scripts/reference-pricelists-list.sh`.
-62. Verify dictionaries list, sources, and editor with `role-reference-dictionaries-auditor/scripts/reference-dictionaries-list.sh`, `role-reference-dictionaries-auditor/scripts/reference-dictionary-sources-list.sh`, and `role-reference-dictionaries-auditor/scripts/reference-dictionary-editor-get.sh --id <dictionary_uuid>`.
-63. Safe dry and destructive checks: `role-reference-tax-admin/scripts/reference-tax-region-update.sh` refuses to run without `--replace-all`; tax binding delete, currency delete, price-list delete, price-list item delete, and dictionary delete require `--confirm`. Prefer `role-reference-tax-admin/scripts/reference-tax-region-upsert.sh` for a partial binding edit.
-64. Verify Admin Processes section visibility with `role-basic/scripts/admin-app-access-get.sh`. Open Admin Processes when `data.processes.canViewSection` is true. The same probe reports `catalogSections`.
-65. Verify process list, get, roles, and capabilities with `role-admin-app-processes-auditor/scripts/admin-processes-list.sh`, `admin-processes-get.sh <process_uuid>`, and `admin-processes-roles-get.sh <process_uuid>`. A local `viewer` has `can_read_instances` false; instance list then returns `403 AZN-ERR-403`.
-66. Verify draft authoring with `role-admin-app-processes-designer/scripts/admin-processes-draft-ensure.sh <process_uuid>` and `admin-processes-draft-save.sh`, then preview the contract with `role-admin-app-processes-auditor/scripts/admin-processes-version-contract-get.sh <version_uuid>`. A draft has `contract.status` `"draft"`.
-67. Verify publish with `role-admin-app-processes-owner/scripts/admin-processes-version-publish.sh <version_uuid>`. Immediate publish is `ADM_PRS-SUC-020`. External approvals park the version as `pending_approval` (`ADM_PRS-SUC-038`). Withdraw that pending version with `admin-processes-version-withdraw.sh <version_uuid> --confirm`.
-68. Verify Events Library list and detail with `role-reference-events/scripts/reference-events-list.sh` and `role-reference-events/scripts/reference-event-get.sh <event_type>`.
-69. Verify owned entities and process-contract ownership with `role-basic/scripts/owners-my-list.sh` and `role-basic/scripts/process-contracts-ownership-list.sh`. Review one version with `role-basic/scripts/process-contracts-review-get.sh <version_uuid>`.
-70. Verify a `process_contract` Work approval with `role-work-approvals/scripts/work-approvals-get.sh <approval_uuid>`. Detail includes `data.contract_summary` and a null `service_order`. Review `data.contract_summary.version_id` with `role-basic/scripts/process-contracts-review-get.sh` before deciding.
-71. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
-72. Optional: force an expired token and verify auto re-auth on next request.
+40. Verify role-work-admin settings read with `role-work-admin/scripts/work-settings-get.sh`.
+41. Verify discussion with `role-basic/scripts/chat-channel-get.sh service_request <request_uuid> requester`.
+42. Verify directory search with `role-basic/scripts/core-search-users.sh <query>`.
+43. Verify admin-org users with `role-admin-org-users/scripts/org-users-list.sh`.
+44. Verify admin-org groups with `role-admin-org-groups/scripts/org-groups-list.sh`.
+45. Verify admin-org organizations with `role-admin-org-organizations/scripts/org-organizations-list.sh`.
+46. Verify admin-org API keys with `role-admin-org-api-keys/scripts/org-api-keys-list.sh`.
+47. Verify admin-org settings with `role-admin-org-admin/scripts/org-settings-get.sh` (`adminOrg:settings:read:all`).
+48. Verify Chats direct messages with `role-chats/scripts/chats-participants-list.sh --account-type standard`, then `role-chats/scripts/chats-direct-open.sh <target_user_id>` and `role-chats/scripts/chats-message-post.sh <conversation_id> --body "..."`.
+49. Verify Chats discover, threads, subscriptions, and search with `role-chats/scripts/chats-channels-discover.sh --include-archived`, `role-chats/scripts/chats-thread-get.sh <conversation_id> <root_message_uuid>`, `role-chats/scripts/chats-subscriptions-add.sh channel <channel_uuid>`, and `role-chats/scripts/chats-messages-search.sh --query "<text>" --include-archived`.
+50. Verify Communications settings with `role-chats-admin/scripts/chats-settings-get.sh` (`comms:settings:read:all` or `settings:read:common`). Public create flags stay on `role-basic/scripts/core-public-settings-get.sh`.
+51. Verify channel create and owner transfer with `role-chats-admin/scripts/chats-channel-create.sh --topic "<topic>"`, then `role-chats-admin/scripts/chats-channel-change-owner.sh <conversation_id> <new_owner_uuid>`.
+52. Verify channel ACL with `role-chats-admin/scripts/chats-channel-acl-fetch.sh <channel_uuid> read`. Resolve `ch-XXXXXX` through `role-chats/scripts/chats-conversation-get.sh` and use `data.conversation.id`.
+53. Delete a channel only with `role-chats-admin/scripts/chats-channel-delete.sh <conversation_id> --confirm`.
+54. Verify location with `role-basic/scripts/auth-location-get.sh`. When `data.location` is null, list regions with `role-basic/scripts/auth-location-regions.sh` and set one with `role-basic/scripts/auth-location-update.sh <region_item_uuid>`.
+55. Verify catalog init with `role-catalog/scripts/catalog-init.sh`.
+56. Verify a section with `role-catalog/scripts/catalog-section-content.sh <section_uuid>`.
+57. Verify offerings with `role-catalog/scripts/catalog-service-offerings.sh <service_id>`. A deferred order is `role-catalog/scripts/catalog-order-create.sh <service_id> <offering_uuid> --answers-file <answers.json> --defer-submit`, then `role-basic/scripts/attachments-upload-flow.sh service_order <order_uuid> <file>`, then `role-catalog/scripts/catalog-order-submit.sh <order_uuid>`. Abort with `role-catalog/scripts/catalog-order-draft-delete.sh <order_uuid>`.
+58. Verify tax list with `role-reference-tax-auditor/scripts/reference-tax-regions-list.sh`.
+59. Verify currencies list with `role-reference-currencies-auditor/scripts/reference-currencies-list.sh`.
+60. Verify pricelists list with `role-reference-pricing-auditor/scripts/reference-pricelists-list.sh`.
+61. Verify dictionaries list, sources, and editor with `role-reference-dictionaries-auditor/scripts/reference-dictionaries-list.sh`, `role-reference-dictionaries-auditor/scripts/reference-dictionary-sources-list.sh`, and `role-reference-dictionaries-auditor/scripts/reference-dictionary-editor-get.sh --id <dictionary_uuid>`.
+62. Safe dry and destructive checks: `role-reference-tax-admin/scripts/reference-tax-region-update.sh` refuses to run without `--replace-all`; tax binding delete, currency delete, price-list delete, price-list item delete, and dictionary delete require `--confirm`. Prefer `role-reference-tax-admin/scripts/reference-tax-region-upsert.sh` for a partial binding edit.
+63. Verify Admin Processes section visibility with `role-basic/scripts/admin-app-access-get.sh`. Open Admin Processes when `data.processes.canViewSection` is true. The same probe reports `catalogSections`.
+64. Verify process list, get, roles, and capabilities with `role-admin-app-processes-auditor/scripts/admin-processes-list.sh`, `admin-processes-get.sh <process_uuid>`, and `admin-processes-roles-get.sh <process_uuid>`. A local `viewer` has `can_read_instances` false; instance list then returns `403 AZN-ERR-403`.
+65. Verify draft authoring with `role-admin-app-processes-designer/scripts/admin-processes-draft-ensure.sh <process_uuid>` and `admin-processes-draft-save.sh`, then preview the contract with `role-admin-app-processes-auditor/scripts/admin-processes-version-contract-get.sh <version_uuid>`. A draft has `contract.status` `"draft"`.
+66. Verify publish with `role-admin-app-processes-owner/scripts/admin-processes-version-publish.sh <version_uuid>`. Immediate publish is `ADM_PRS-SUC-020`. External approvals park the version as `pending_approval` (`ADM_PRS-SUC-038`). Withdraw that pending version with `admin-processes-version-withdraw.sh <version_uuid> --confirm`.
+67. Verify Events Library list and detail with `role-reference-events/scripts/reference-events-list.sh` and `role-reference-events/scripts/reference-event-get.sh <event_type>`.
+68. Verify owned entities and process-contract ownership with `role-basic/scripts/owners-my-list.sh` and `role-basic/scripts/process-contracts-ownership-list.sh`. Review one version with `role-basic/scripts/process-contracts-review-get.sh <version_uuid>`.
+69. Verify a `process_contract` Work approval with `role-work-approvals/scripts/work-approvals-get.sh <approval_uuid>`. Detail includes `data.contract_summary` and a null `service_order`. Review `data.contract_summary.version_id` with `role-basic/scripts/process-contracts-review-get.sh` before deciding.
+70. After skill changes: run `bash agent-skills/tools/sync-lib.sh --check` and `bash agent-skills/tools/check-skills.sh`, and verify `dist/*.sha256` manifests match regenerated bundles. Do not reconstruct scripts; install from download or `dist/`.
+71. Optional: force an expired token and verify auto re-auth on next request.
 
 ## Directory layout
 

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# version: 0.29.8
+# version: 0.29.20
 # Add watchers to a service request without dropping the current watch list, and keep the other work fields.
 # File: work-requests-watchers-add.sh
+#
+# Changes in v0.29.20:
+# - The preserved status check accepts the eight stored statuses and rejects reopened.
 #
 # Changes in v0.29.8:
 # - The merged work payload checks estimated_effort_minutes and actual_effort_minutes.
@@ -108,7 +111,7 @@ assert_work_payload() {
   printf '%s' "$1" | jq -e '
     def uuid: test("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     (.priority | type) == "number" and .priority >= 1 and .priority <= 5 and .priority == (.priority | floor)
-    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "reopened" or .status == "closed")
+    and (.status == "new" or .status == "in_progress" or .status == "paused" or .status == "resolved" or .status == "closed" or .status == "cancelled" or .status == "dropped" or .status == "failed")
     and (if .status == "paused" then
           (.pause_reason == "awaiting_requester" or .pause_reason == "awaiting_third_party" or .pause_reason == "scheduled" or .pause_reason == "other")
         else true end)
