@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.22
 # Purpose: Phase 5/5 of an application update: restart db, start services, verify health, prune replaced images, and finalize the update. Takes APP_HOME as $1.
 # File: update-5-start-and-verify.sh
+#
+# Changes in v0.29.22:
+# - verify_encryption_post_start checks that app.instance.pulse_private_key is no longer stored as non-empty plaintext.
 #
 # Changes in v0.29.21:
 # - After verify_health, verify_encryption_post_start polls the database for up to 15 seconds until app.encryption_keys has exactly one active data key and confidential settings, webhook secrets, and the instance Ed25519 private key are no longer stored as non-empty plaintext.
@@ -141,13 +144,13 @@ verify_encryption_post_start() {
                 AND secret_value NOT LIKE 'enc:%'
           )
           UNION ALL
-          SELECT 'plaintext instance ed25519_private_key remains'
+          SELECT 'plaintext instance pulse_private_key remains'
           WHERE EXISTS (
               SELECT 1 FROM app.instance
               WHERE id = 1
-                AND ed25519_private_key IS NOT NULL
-                AND btrim(ed25519_private_key) <> ''
-                AND ed25519_private_key NOT LIKE 'enc:%'
+                AND pulse_private_key IS NOT NULL
+                AND btrim(pulse_private_key) <> ''
+                AND pulse_private_key NOT LIKE 'enc:%'
           )
       ) problems;
     " 2>&1) || exit_code=$?

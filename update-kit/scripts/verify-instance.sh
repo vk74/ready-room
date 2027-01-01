@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.22
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, encryption-key format and
@@ -9,6 +9,9 @@
 #   clean or warnings are explicitly allowed. Schema drift against the
 #   reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.29.22:
+# - Dangling envelope key-reference check reads app.instance.pulse_private_key.
 #
 # Changes in v0.29.21:
 # - Dry-run render defaults APP_ENCRYPTION_KEY_SECRET_NAME to encryption_key so
@@ -1095,10 +1098,10 @@ SELECT DISTINCT kid FROM (
   WHERE channel_type = 'webhook'::app.notification_channel_type
     AND secret_value ~ '^enc:v[12]:k[0-9]+:'
   UNION
-  SELECT (regexp_match(ed25519_private_key, '^enc:v[12]:k([0-9]+):'))[1]
+  SELECT (regexp_match(pulse_private_key, '^enc:v[12]:k([0-9]+):'))[1]
   FROM app.instance
   WHERE id = 1
-    AND ed25519_private_key ~ '^enc:v[12]:k[0-9]+:'
+    AND pulse_private_key ~ '^enc:v[12]:k[0-9]+:'
 ) refs
 WHERE kid IS NOT NULL
   AND NOT EXISTS (

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.22
 # Purpose: Report, rotate, and export the application master encryption key (KEK)
 #          and data-encryption keys (DEK) for a deployment directory.
 # File: rotate-encryption-key.sh
 # Logic:
 # - --status prints one JSON object with key ids, fingerprint match, secret presence,
 #   previous-KEK presence, and plaintext counts for confidential settings, webhook
-#   secrets, and the instance Ed25519 private key.
+#   secrets, and the instance ML-DSA-87 private key seed.
 # - --mode kek rotates the master key, restarts be and worker, verifies wrapped DEK
 #   fingerprints, then clears APP_ENCRYPTION_KEY_PREVIOUS.
 # - --mode dek stages and activates a new data key through /app/api --stage-dek and
@@ -15,6 +15,10 @@
 # - --mode all runs KEK rotation, then DEK rotation, then prints the post-incident checklist.
 # - --export-kek requires root or a sudo password on stdin, logs an audit line, and
 #   prints JSON with the current KEK.
+#
+# Changes in v0.29.22:
+# - --status counts plaintext app.instance.pulse_private_key and reports
+#   plaintext_counts.pulse_private_key.
 #
 # Changes in v0.29.21:
 # - Initial encryption-key status, KEK/DEK rotation, and sudo-gated KEK export.
@@ -301,7 +305,7 @@ emit_status() {
     fi
     plain_settings="$(psql_scalar "SELECT COUNT(*) FROM app.app_settings WHERE confidentiality = true AND jsonb_typeof(value) = 'string' AND (value #>> '{}') <> '' AND (value #>> '{}') NOT LIKE 'enc:%'")"
     plain_webhooks="$(psql_scalar "SELECT COUNT(*) FROM app.user_notification_channels WHERE channel_type = 'webhook' AND secret_value IS NOT NULL AND btrim(secret_value) <> '' AND secret_value NOT LIKE 'enc:%'")"
-    plain_instance="$(psql_scalar "SELECT COUNT(*) FROM app.instance WHERE ed25519_private_key IS NOT NULL AND btrim(ed25519_private_key) <> '' AND ed25519_private_key NOT LIKE 'enc:%'")"
+    plain_instance="$(psql_scalar "SELECT COUNT(*) FROM app.instance WHERE pulse_private_key IS NOT NULL AND btrim(pulse_private_key) <> '' AND pulse_private_key NOT LIKE 'enc:%'")"
   fi
   [[ "${plain_settings}" =~ ^[0-9]+$ ]] || plain_settings="0"
   [[ "${plain_webhooks}" =~ ^[0-9]+$ ]] || plain_webhooks="0"
@@ -322,7 +326,7 @@ emit_status() {
     --argjson retired_count "${retired_count}" \
     --argjson plaintext_app_settings "${plain_settings}" \
     --argjson plaintext_webhook_secrets "${plain_webhooks}" \
-    --argjson plaintext_ed25519_private_key "${plain_instance}" \
+    --argjson plaintext_pulse_private_key "${plain_instance}" \
     '{
       status: $status,
       kek_present: $kek_present,
@@ -338,7 +342,7 @@ emit_status() {
       plaintext_counts: {
         app_settings: $plaintext_app_settings,
         webhook_secrets: $plaintext_webhook_secrets,
-        ed25519_private_key: $plaintext_ed25519_private_key
+        pulse_private_key: $plaintext_pulse_private_key
       }
     }'
 }

@@ -1,6 +1,9 @@
-/* Version: 0.29.21
+/* Version: 0.29.22
  * Purpose: Table tests for encryption-status normalization, alert banners, and rotation action descriptors.
  * File: helper.encryption.status.test.js
+ *
+ * Changes in v0.29.22:
+ * - Fixtures use plaintext_counts.pulse_private_key.
  *
  * Changes in v0.29.21:
  * - Covers normalizeEncryptionStatus, deriveEncryptionAlerts, and encryptionRotateActions.
@@ -35,7 +38,7 @@ function status(overrides) {
     plaintext_counts: {
       app_settings: 0,
       webhook_secrets: 0,
-      ed25519_private_key: 0
+      pulse_private_key: 0
     }
   }, overrides || {});
 }
@@ -82,7 +85,7 @@ test('deriveEncryptionAlerts is error when missing_secret', function () {
 
 test('deriveEncryptionAlerts warns when plaintext_counts are greater than zero', function () {
   var alerts = deriveEncryptionAlerts(normalizeEncryptionStatus(status({
-    plaintext_counts: { app_settings: 1, webhook_secrets: 0, ed25519_private_key: 0 }
+    plaintext_counts: { app_settings: 1, webhook_secrets: 0, pulse_private_key: 0 }
   })));
   assert.equal(alerts.level, 'warning');
   assert.equal(alerts.alerts[0].code, 'plaintext_counts');

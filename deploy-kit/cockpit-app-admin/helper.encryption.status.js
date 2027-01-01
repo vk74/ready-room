@@ -1,9 +1,12 @@
-/* Version: 0.29.21
+/* Version: 0.29.22
  * Purpose: Pure encryption-status helpers for the Cockpit Password Management panel.
  * Normalizes the rotate-encryption-key.sh --status JSON, derives warning and
  * blocker banners, and describes the three rotation actions. No host calls.
  * Classic browser script; Node tests read it through module.exports.
  * File: helper.encryption.status.js
+ *
+ * Changes in v0.29.22:
+ * - plaintextTotal and normalizeEncryptionStatus read plaintext_counts.pulse_private_key.
  *
  * Changes in v0.29.21:
  * - normalizeEncryptionStatus maps key ids, fingerprint prefix, secret presence, and plaintext counts.
@@ -34,7 +37,7 @@ function asKeyId(value) {
 
 function plaintextTotal(counts) {
   var src = counts && typeof counts === 'object' ? counts : {};
-  return asCount(src.app_settings) + asCount(src.webhook_secrets) + asCount(src.ed25519_private_key);
+  return asCount(src.app_settings) + asCount(src.webhook_secrets) + asCount(src.pulse_private_key);
 }
 
 /* normalizeEncryptionStatus maps a raw --status payload onto a stable object. */
@@ -60,7 +63,7 @@ function normalizeEncryptionStatus(raw) {
     plaintext_counts: {
       app_settings: asCount(counts.app_settings),
       webhook_secrets: asCount(counts.webhook_secrets),
-      ed25519_private_key: asCount(counts.ed25519_private_key)
+      pulse_private_key: asCount(counts.pulse_private_key)
     },
     plaintext_total: plaintextTotal(counts)
   };
