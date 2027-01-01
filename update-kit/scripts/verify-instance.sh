@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.22
+# Version: 0.29.23
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, encryption-key format and
@@ -9,6 +9,11 @@
 #   clean or warnings are explicitly allowed. Schema drift against the
 #   reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.29.23:
+# - Dangling envelope key-reference check reads app.instance.pulse_private_key
+#   when that column exists and ed25519_private_key on pre-0.29.22 databases.
+#   The instance branch is omitted when neither column exists.
 #
 # Changes in v0.29.22:
 # - Dangling envelope key-reference check reads app.instance.pulse_private_key.
@@ -968,6 +973,11 @@ check_encryption_keys() {
   local dangling=""
   local exists_raw=""
   local table_raw=""
+  local instance_cols=""
+  local instance_col=""
+  local instance_key_col=""
+  local has_pulse_private_key=0
+  local has_ed25519_private_key=0
 
   printf 'checking encryption keys...\n'
 
@@ -1085,7 +1095,33 @@ check_encryption_keys() {
     add_finding "WARNING" "stale_previous_encryption_key" "config/app.secrets.env:APP_ENCRYPTION_KEY_PREVIOUS" "APP_ENCRYPTION_KEY_PREVIOUS is set, but every data key fingerprint already matches APP_ENCRYPTION_KEY"
   fi
 
-  if ! dangling="$(psql_query "
+  # PostgreSQL resolves column names at parse time, so the dangling query
+  # cannot mention a missing column. Detect the live instance private-key
+  # column first: pulse_private_key after m_0.29.22, otherwise
+  # ed25519_private_key on pre-0.29.22 databases.
+  if ! instance_cols="$(psql_query "SELECT column_name FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'instance' AND column_name IN ('pulse_private_key', 'ed25519_private_key')")"; then
+    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+    DB_REACHABLE=0
+    return 0
+  fi
+  while IFS= read -r instance_col; do
+    instance_col="$(printf '%s' "$instance_col" | tr -d '[:space:]')"
+    [[ -z "$instance_col" ]] && continue
+    if [[ "$instance_col" == "pulse_private_key" ]]; then
+      has_pulse_private_key=1
+    elif [[ "$instance_col" == "ed25519_private_key" ]]; then
+      has_ed25519_private_key=1
+    fi
+  done <<< "$instance_cols"
+  # Assign only the two literal names. Never interpolate a catalog value.
+  if [[ "$has_pulse_private_key" -eq 1 ]]; then
+    instance_key_col="pulse_private_key"
+  elif [[ "$has_ed25519_private_key" -eq 1 ]]; then
+    instance_key_col="ed25519_private_key"
+  fi
+
+  if [[ -n "$instance_key_col" ]]; then
+    if ! dangling="$(psql_query "
 SELECT DISTINCT kid FROM (
   SELECT (regexp_match(value #>> '{}', '^enc:v[12]:k([0-9]+):'))[1] AS kid
   FROM app.app_settings
@@ -1098,10 +1134,10 @@ SELECT DISTINCT kid FROM (
   WHERE channel_type = 'webhook'::app.notification_channel_type
     AND secret_value ~ '^enc:v[12]:k[0-9]+:'
   UNION
-  SELECT (regexp_match(pulse_private_key, '^enc:v[12]:k([0-9]+):'))[1]
+  SELECT (regexp_match(${instance_key_col}, '^enc:v[12]:k([0-9]+):'))[1]
   FROM app.instance
   WHERE id = 1
-    AND pulse_private_key ~ '^enc:v[12]:k[0-9]+:'
+    AND ${instance_key_col} ~ '^enc:v[12]:k[0-9]+:'
 ) refs
 WHERE kid IS NOT NULL
   AND NOT EXISTS (
@@ -1110,9 +1146,35 @@ WHERE kid IS NOT NULL
   )
 ORDER BY 1
 ")"; then
-    add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
-    DB_REACHABLE=0
-    return 0
+      add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+      DB_REACHABLE=0
+      return 0
+    fi
+  else
+    if ! dangling="$(psql_query "
+SELECT DISTINCT kid FROM (
+  SELECT (regexp_match(value #>> '{}', '^enc:v[12]:k([0-9]+):'))[1] AS kid
+  FROM app.app_settings
+  WHERE confidentiality = true
+    AND jsonb_typeof(value) = 'string'
+    AND (value #>> '{}') ~ '^enc:v[12]:k[0-9]+:'
+  UNION
+  SELECT (regexp_match(secret_value, '^enc:v[12]:k([0-9]+):'))[1]
+  FROM app.user_notification_channels
+  WHERE channel_type = 'webhook'::app.notification_channel_type
+    AND secret_value ~ '^enc:v[12]:k[0-9]+:'
+) refs
+WHERE kid IS NOT NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM app.encryption_keys k
+    WHERE k.purpose = 'data' AND k.key_id = refs.kid::integer
+  )
+ORDER BY 1
+")"; then
+      add_finding "BLOCKER" "db_unreachable" "${DB_CONTAINER}" "Database container ${DB_CONTAINER} is not running or cannot be queried"
+      DB_REACHABLE=0
+      return 0
+    fi
   fi
   while IFS= read -r kid; do
     kid="$(printf '%s' "$kid" | tr -d '[:space:]')"
