@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.27
 # Purpose: Estimate backup size and compression time for application backup.
 # Deployment file: backup-estimate.sh
+#
+# Changes in v0.29.27:
+# - The APP_FS_IMAGE fallback is seaweedfs:4.60, matching deploy-kit/env/app.template.env.
 #
 # Changes in v0.29.24:
 # - jwt_bytes sums the HS512 keyring jwt_secret.json and, when present, the legacy jwt_private_key.pem.
@@ -118,7 +121,7 @@ load_env() {
   # Set defaults
   APP_STATE_IMAGE="${APP_STATE_IMAGE:-docker.io/valkey/valkey:8-alpine}"
   APP_WORKER_IMAGE="${APP_WORKER_IMAGE:-}"
-  APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.17}"
+  APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.60}"
   APP_FE_IMAGE="${APP_FE_IMAGE:-}"
   APP_BE_IMAGE="${APP_BE_IMAGE:-}"
   APP_DB_IMAGE="${APP_DB_IMAGE:-}"

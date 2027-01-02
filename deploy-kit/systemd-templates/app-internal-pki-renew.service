@@ -1,0 +1,17 @@
+# Version: 0.29.27
+# Purpose: Systemd user service for scheduled renewal of the internal PKI.
+# Deployment file: app-internal-pki-renew.service
+# Logic: Runs renew-internal-pki.sh, which renews service certificates close to
+#        expiry and restarts the active containers that use them.
+#        {{DEPLOYMENT_DIR}} is replaced by install.sh or update phase 4 with the actual path.
+#
+# Changes in v0.29.27:
+# - Initial oneshot service that runs scripts/tls/renew-internal-pki.sh.
+#
+
+[Unit]
+Description=internal PKI renewal
+
+[Service]
+Type=oneshot
+ExecStart={{DEPLOYMENT_DIR}}/scripts/tls/renew-internal-pki.sh {{DEPLOYMENT_DIR}}

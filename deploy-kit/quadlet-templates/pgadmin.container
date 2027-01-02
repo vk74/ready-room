@@ -1,10 +1,13 @@
-# Version: 0.29.26
+# Version: 0.29.27
 # Purpose: Podman Quadlet container unit for pgAdmin 4.
 # Deployment file: pgadmin.container
 # Logic: Runs pgAdmin web interface, connected to internal network.
 #        Enabled only if APP_PGADMIN_ENABLED=true.
 #        Bind address from APP_PGADMIN_HOST (0.0.0.0 = access from any computer on port APP_PGADMIN_PORT).
 #        No [Install] section: the unit is not started at boot. Cockpit starts it on demand.
+#
+# Changes in v0.29.27:
+# - PGADMIN_REPLACE_SERVERS_ON_STARTUP=True reloads servers.json on every start, so an existing pgAdmin configuration picks up the internal mTLS settings.
 #
 # Changes in v0.29.26:
 # - Mount the internal CA and pgadmin key pair as Podman secrets owned by the pgadmin user (uid 5050).
@@ -98,7 +101,13 @@ PodmanArgs=--secret=internal_pgadmin_key,type=mount,target=/run/secrets/internal
 # matching be and worker. Mutual TLS already authenticates both ends of the connection.
 Environment="PGADMIN_CONFIG_SHARED_STORAGE=[{'name': 'internal-tls', 'path': '/run/secrets', 'restricted_access': True}]"
 
-# Mount pre-configured servers.json for db connection (loaded on first launch only)
+# The entrypoint runs "setup.py load-servers --replace" on every startup, even when
+# pgadmin4.db already exists. Enabling pgAdmin on any existing install therefore gets
+# the current TLS settings without manual edits. The value must be exactly "True".
+# Server definitions added or edited in the pgAdmin UI are replaced on the next start.
+Environment=PGADMIN_REPLACE_SERVERS_ON_STARTUP=True
+
+# Mount pre-configured servers.json for db connection (replaces the server list on every launch)
 Volume={{APP_STATE_DIR}}/pgadmin/servers.json:/pgadmin4/servers.json:ro,Z
 
 # Persistent storage for pgAdmin data (sessions, config db, user files)

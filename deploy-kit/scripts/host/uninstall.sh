@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.26
+# Version: 0.29.27
 # Purpose: Full uninstall of application: containers, volumes, secrets, images, state, config, quadlets, cockpit panels, UFW rules, sysctl, apt packages.
 # File: uninstall.sh
 # Backend script, called from install.sh (option 5) or evi-reconfigure.sh. Can be run standalone.
 # Logic: Single confirmation (type 'yes'), stop services, remove podman resources, remove dirs (config/ with sudo for pgadmin data), quadlets, systemd reload,
 #        then sudo block: cockpit panels, UFW rules by number for ports 80/443/9090/5445, sysctl, apt remove. Prints instruction to run rm -rf ~/evi.
+#
+# Changes in v0.29.27:
+# - Stop and remove the app-internal-pki-renew systemd user timer and service.
 #
 # Changes in v0.29.26:
 # - Remove the internal_* Podman secrets of the internal PKI. Their source files in config/state/internal-pki go away with the config directory.
@@ -222,6 +225,12 @@ main() {
   systemctl --user stop disk-monitor.service 2>/dev/null || true
   rm -f "${HOME}/.config/systemd/user/disk-monitor.timer" "${HOME}/.config/systemd/user/disk-monitor.service" 2>/dev/null || true
   printf "  %s disk monitor removed\n" "${SYM_OK}"
+
+  log "removing internal PKI renewal timer..."
+  systemctl --user disable --now app-internal-pki-renew.timer 2>/dev/null || true
+  systemctl --user stop app-internal-pki-renew.service 2>/dev/null || true
+  rm -f "${HOME}/.config/systemd/user/app-internal-pki-renew.timer" "${HOME}/.config/systemd/user/app-internal-pki-renew.service" 2>/dev/null || true
+  printf "  %s internal PKI renewal timer removed\n" "${SYM_OK}"
 
   log "removing containers..."
   for c in db state fs be fe reverse-proxy worker pgadmin; do

@@ -1,8 +1,11 @@
 <!--
-  version: 0.28.17
+  version: 0.29.27
   Third-party license notices for software included in or distributed with evi.
   Lists direct runtime, toolchain, infrastructure, and host dependencies with SPDX license groups.
   File: THIRD-PARTY-NOTICES.md
+
+  Changes in v0.29.27:
+  - SeaweedFS is v4.60.
 
   Changes in v0.28.17:
   - Caddy is v2.11 and pgAdmin 4 is v9.19.
@@ -197,7 +200,7 @@ Full text: https://www.apache.org/licenses/LICENSE-2.0.txt
 - **apache2-utils** — Copyright (c) The Apache Software Foundation — https://httpd.apache.org
 - **santhosh-tekuri/jsonschema v6.0.2** — Copyright (c) 2017 Santhosh Kumar Tekuri — https://github.com/santhosh-tekuri/jsonschema
 - **aws-sdk-go-v2 v1.43.0** — Copyright (c) Amazon.com, Inc. or its affiliates — https://github.com/aws/aws-sdk-go-v2
-- **SeaweedFS v4.17** — Copyright (c) Chris Lu and contributors — https://github.com/seaweedfs/seaweedfs
+- **SeaweedFS v4.60** — Copyright (c) Chris Lu and contributors — https://github.com/seaweedfs/seaweedfs
 - **crc-32** — Copyright (c) 2014-present SheetJS LLC — https://github.com/SheetJS/js-crc32
 - **readdir-glob** — Copyright (c) 2020 Yann Armelin — https://github.com/Yqnn/node-readdir-glob
 

@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.22
+# Version: 0.29.27
 # Purpose: Phase 5/5 of an application update: restart db, start services, verify health, prune replaced images, and finalize the update. Takes APP_HOME as $1.
 # File: update-5-start-and-verify.sh
+#
+# Changes in v0.29.27:
+# - After start_services and a successful verify_health, remove the internal-pki/.restart-pending marker left by renew-internal-pki.sh.
 #
 # Changes in v0.29.22:
 # - verify_encryption_post_start checks that app.instance.pulse_private_key is no longer stored as non-empty plaintext.
@@ -421,6 +424,9 @@ set +e
 restart_db || exit 1
 start_services
 verify_health || exit 1
+# start_services ignores start errors, so verify_health confirms the start.
+# The whole stack now runs with the current internal PKI secrets.
+rm -f "${APP_STATE_DIR:-${CONFIG_DIR}/state}/internal-pki/.restart-pending" 2>/dev/null || true
 verify_encryption_post_start || exit 1
 
 # Load replaced image refs before deleting the list, then drop the snapshot.

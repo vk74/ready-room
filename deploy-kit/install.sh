@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.29.26
+# Version: 0.29.27
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,11 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.29.27:
+# - deploy_install_disk_monitor also installs and enables app-internal-pki-renew.timer, which renews internal PKI certificates daily. A kit synchronized from an older backup without that template gets only disk-monitor.timer.
+# - Wiping an installation before restore disables app-internal-pki-renew.timer and stops app-internal-pki-renew.service.
+# - deploy_up, do_apply_restart, and __cockpit_apply_restart remove the internal-pki/.restart-pending marker once every service is active after the restart.
 #
 # Changes in v0.29.26:
 # - deploy_prepare_internal_pki generates or renews the internal PKI in config/state/internal-pki and registers the internal_* Podman secrets before services start. Deploy runs it after the image pull; apply and restart, the Cockpit apply entry point, and restore run it too and pull a missing backend image.
@@ -4097,8 +4102,8 @@ load_deploy_env() {
   export APP_FS_VOLUME_MAX="${APP_FS_VOLUME_MAX_GB:-}"
 }
 
-# Install/update evi-disk-monitor systemd user timer+service from templates.
-# Replaces {{DEPLOYMENT_DIR}} and enables the timer.
+# Install/update the disk-monitor and app-internal-pki-renew systemd user timers and
+# services from templates. Replaces {{DEPLOYMENT_DIR}} and enables the timers.
 deploy_install_disk_monitor() {
   local systemd_user_dir="${HOME}/.config/systemd/user"
   local tpl_dir="${SCRIPT_DIR}/systemd-templates"
@@ -4106,7 +4111,7 @@ deploy_install_disk_monitor() {
     return 0
   fi
   mkdir -p "${systemd_user_dir}"
-  for unit_name in disk-monitor.service disk-monitor.timer; do
+  for unit_name in disk-monitor.service disk-monitor.timer app-internal-pki-renew.service app-internal-pki-renew.timer; do
     local tpl="${tpl_dir}/${unit_name}"
     [[ -f "${tpl}" ]] || continue
     local content
@@ -4115,8 +4120,20 @@ deploy_install_disk_monitor() {
     printf "%s\n" "${content}" > "${systemd_user_dir}/${unit_name}"
   done
   chmod +x "${SCRIPTS_DIR}/admin/check-disk-space.sh" 2>/dev/null || true
+
+  # A kit synchronized from a pre-0.29.27 backup has no renewal timer. Enabling
+  # a missing unit fails the whole systemctl call, so disk-monitor is enabled alone.
+  if [[ ! -f "${tpl_dir}/app-internal-pki-renew.timer" ]]; then
+    systemctl --user disable --now app-internal-pki-renew.timer 2>/dev/null || true
+    rm -f "${systemd_user_dir}/app-internal-pki-renew.timer" "${systemd_user_dir}/app-internal-pki-renew.service" 2>/dev/null || true
+    systemctl --user daemon-reload 2>/dev/null || true
+    systemctl --user enable --now disk-monitor.timer 2>/dev/null || true
+    return 0
+  fi
+
+  chmod +x "${SCRIPTS_DIR}/tls/renew-internal-pki.sh" 2>/dev/null || true
   systemctl --user daemon-reload 2>/dev/null || true
-  systemctl --user enable --now disk-monitor.timer 2>/dev/null || true
+  systemctl --user enable --now disk-monitor.timer app-internal-pki-renew.timer 2>/dev/null || true
 }
 
 # Deploy init: ensure dirs, JWT secret, TLS, Caddyfile, Quadlets. All logic in install.sh.
@@ -4645,6 +4662,7 @@ do_apply_restart() {
   done
   log "Service status:"
   local units="db state fs be fe reverse-proxy worker"
+  local all_active=1
   for u in ${units}; do
     local state
     state=$(systemctl --user is-active "${u}" 2>/dev/null || true)
@@ -4652,10 +4670,15 @@ do_apply_restart() {
       printf "  ${GREEN}%-20s${NC} active\n" "${u}:"
     else
       printf "  ${RED}%-20s${NC} %s\n" "${u}:" "${state}"
+      all_active=0
     fi
   done
+  # The whole stack now runs with the current internal PKI secrets.
+  if [[ "${all_active}" -eq 1 ]]; then
+    rm -f "${APP_STATE_DIR:-${CONFIG_DIR}/state}/internal-pki/.restart-pending" 2>/dev/null || true
+  fi
   print_pgadmin_ondemand_status
-  # Refresh disk space monitor (non-fatal)
+  # Refresh disk space monitor and internal PKI renewal timers (non-fatal)
   deploy_install_disk_monitor
 
   echo ""
@@ -4797,6 +4820,8 @@ deploy_up() {
         else
           log "OK: started services."
           up_status="success"
+          # The whole stack now runs with the current internal PKI secrets.
+          rm -f "${APP_STATE_DIR:-${CONFIG_DIR}/state}/internal-pki/.restart-pending" 2>/dev/null || true
           # Capture seed flag from already-loaded env before resetting the file
           local seed_flag="${APP_SEED_DEMO_DATA:-false}"
           seed_flag=$(printf '%s' "${seed_flag}" | tr '[:upper:]' '[:lower:]')
@@ -4814,7 +4839,7 @@ deploy_up() {
     fi
   fi
   
-  # Install disk space monitor (non-fatal)
+  # Install disk space monitor and internal PKI renewal timers (non-fatal)
   deploy_install_disk_monitor
 
   local total_time=$(($(date +%s) - deployment_start))
@@ -5059,6 +5084,12 @@ wipe_existing_installation_for_restore() {
      systemctl --user is-enabled disk-monitor.service >/dev/null 2>&1; then
     systemctl --user disable --now disk-monitor.service 2>/dev/null || true
   fi
+  if systemctl --user is-active app-internal-pki-renew.timer >/dev/null 2>&1 || \
+     systemctl --user is-enabled app-internal-pki-renew.timer >/dev/null 2>&1; then
+    systemctl --user disable --now app-internal-pki-renew.timer 2>/dev/null || true
+  fi
+  # A running oneshot service is "activating", so is-active does not report it.
+  systemctl --user stop app-internal-pki-renew.service 2>/dev/null || true
 
   local c
   for c in reverse-proxy fe be worker fs state db pgadmin; do
@@ -6371,6 +6402,7 @@ if [[ "${1:-}" == "__cockpit_apply_restart" ]]; then
   done
   print_pgadmin_ondemand_status
   if [[ "${_all_ok}" -eq 1 ]]; then
+    rm -f "${APP_STATE_DIR:-${CONFIG_DIR}/state}/internal-pki/.restart-pending" 2>/dev/null || true
     info "configuration applied, all containers active."
     exit 0
   else

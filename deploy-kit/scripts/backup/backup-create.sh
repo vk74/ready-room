@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.25
+# Version: 0.29.27
 # Purpose: Create application app data and containers backup including container images, database, file storage volume, Valkey state store volume, and configuration.
 # Deployment file: backup-create.sh
 # Logic:
@@ -16,6 +16,9 @@
 # - Generates README-RESTORE-STEP-BY-STEP.md with server info
 # - EVI version for README and manifest: from deployment package.json, then repo package.json, fallback to FE image tag
 # - With --exclude-kek and an escrow public key, writes an HPKE-sealed KEK next to the data archive
+#
+# Changes in v0.29.27:
+# - The APP_FS_IMAGE fallback is seaweedfs:4.60, matching deploy-kit/env/app.template.env.
 #
 # Changes in v0.29.25:
 # - --escrow-pub <path-or-b64> / BACKUP_ESCROW_PUB selects an escrow public key. The default is config/escrow/kek_escrow.pub when present.
@@ -246,7 +249,7 @@ load_env() {
   
   APP_STATE_IMAGE="${APP_STATE_IMAGE:-docker.io/valkey/valkey:8-alpine}"
   APP_WORKER_IMAGE="${APP_WORKER_IMAGE:-}"
-  APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.17}"
+  APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.60}"
   APP_POSTGRES_DB="${APP_POSTGRES_DB:-maindb}"
 }
 

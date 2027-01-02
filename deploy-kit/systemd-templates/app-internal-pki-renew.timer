@@ -1,0 +1,21 @@
+# Version: 0.29.27
+# Purpose: Systemd user timer that triggers internal PKI renewal once a day.
+# Deployment file: app-internal-pki-renew.timer
+# Logic: Fires app-internal-pki-renew.service daily at 04:00 with a random delay up
+#        to 15 minutes. Persistent=true catches up a run missed while the host
+#        was off.
+#
+# Changes in v0.29.27:
+# - Initial daily timer for app-internal-pki-renew.service.
+#
+
+[Unit]
+Description=internal PKI renewal timer
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

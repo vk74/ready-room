@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.26
-# Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor. Takes APP_HOME as $1. Does not pull images.
+# Version: 0.29.27
+# Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor and internal PKI renewal timers. Takes APP_HOME as $1. Does not pull images.
 # File: update-4-files-and-config.sh
+#
+# Changes in v0.29.27:
+# - refresh_disk_monitor() also renders app-internal-pki-renew.service and app-internal-pki-renew.timer, makes scripts/tls/renew-internal-pki.sh executable, and enables app-internal-pki-renew.timer.
 #
 # Changes in v0.29.26:
 # - ensure_internal_pki() runs after update_all_image_tags() and before rendering. It generates or renews the internal PKI in config/state/internal-pki with the new backend image and registers the internal_* Podman secrets.
@@ -753,14 +756,14 @@ pull_images() {
   fi
 }
 
-# Install or refresh the disk-monitor user units from the kit templates.
+# Install or refresh the disk-monitor and app-internal-pki-renew user units from the kit templates.
 refresh_disk_monitor() {
   local _dm_tpl_dir="${APP_HOME}/systemd-templates"
   local _dm_user_dir="${HOME}/.config/systemd/user"
   if [[ -d "${_dm_tpl_dir}" ]]; then
     mkdir -p "${_dm_user_dir}"
     local _dm_unit _dm_content
-    for _dm_unit in disk-monitor.service disk-monitor.timer; do
+    for _dm_unit in disk-monitor.service disk-monitor.timer app-internal-pki-renew.service app-internal-pki-renew.timer; do
       if [[ -f "${_dm_tpl_dir}/${_dm_unit}" ]]; then
         _dm_content="$(cat "${_dm_tpl_dir}/${_dm_unit}")"
         _dm_content="${_dm_content//\{\{DEPLOYMENT_DIR\}\}/${APP_HOME}}"
@@ -768,9 +771,15 @@ refresh_disk_monitor() {
       fi
     done
     chmod +x "${APP_HOME}/scripts/admin/check-disk-space.sh" 2>/dev/null || true
+    chmod +x "${APP_HOME}/scripts/tls/renew-internal-pki.sh" 2>/dev/null || true
     systemctl --user daemon-reload 2>/dev/null || true
     systemctl --user enable --now disk-monitor.timer 2>/dev/null || true
     log_tee " ${SYM_OK} disk monitor timer installed"
+    if systemctl --user enable --now app-internal-pki-renew.timer 2>/dev/null; then
+      log_tee " ${SYM_OK} internal PKI renewal timer installed"
+    else
+      log_tee " ${SYM_WARN} could not enable app-internal-pki-renew.timer; internal certificates will not renew automatically"
+    fi
   fi
 }
 

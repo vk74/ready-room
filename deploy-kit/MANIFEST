@@ -1,5 +1,5 @@
 #
-# Version: 0.29.26
+# Version: 0.29.27
 # Purpose: Single source of truth for the files that MUST be present in the
 #   deploy-kit for it to function. Consumed by the release gate
 #   (validate_prerequisites in release.sh) and by kit-archive validation
@@ -8,6 +8,9 @@
 #   Adding a load-bearing file to this kit means adding it here in the same
 #   commit.
 # File: MANIFEST
+#
+# Changes in v0.29.27:
+# - Added deploy-kit/scripts/tls/renew-internal-pki.sh and the app-internal-pki-renew.service and app-internal-pki-renew.timer templates.
 #
 # Changes in v0.29.26:
 # - Added deploy-kit/scripts/tls/gen-internal-pki.sh and deploy-kit/db/pg_hba.conf.
@@ -105,6 +108,7 @@ deploy-kit/scripts/tls/gen-self-signed-tls.sh
 deploy-kit/scripts/tls/import-tls.sh
 deploy-kit/scripts/tls/gen-jwt-hs512-secret.sh
 deploy-kit/scripts/tls/gen-internal-pki.sh
+deploy-kit/scripts/tls/renew-internal-pki.sh
 deploy-kit/scripts/tls/check-certificate.sh
 deploy-kit/scripts/tls/diagnose-ssl.sh
 
@@ -122,7 +126,7 @@ deploy-kit/quadlet-templates/state.volume
 deploy-kit/quadlet-templates/reverse-proxy.container
 deploy-kit/quadlet-templates/pgadmin.container
 
-# reverse-proxy / state / pgadmin / disk-monitor templates
+# reverse-proxy / state / pgadmin / disk-monitor / app-internal-pki-renew templates
 deploy-kit/reverse-proxy/Caddyfile.template
 deploy-kit/reverse-proxy/Caddyfile.site.manual.template
 deploy-kit/reverse-proxy/Caddyfile.site.letsencrypt.template
@@ -131,6 +135,8 @@ deploy-kit/db/pg_hba.conf
 deploy-kit/pgadmin/servers.json.template
 deploy-kit/systemd-templates/disk-monitor.service
 deploy-kit/systemd-templates/disk-monitor.timer
+deploy-kit/systemd-templates/app-internal-pki-renew.service
+deploy-kit/systemd-templates/app-internal-pki-renew.timer
 
 # Cockpit admin panel (install.sh copies these; scripts/host/cockpit-panel-sync.sh installs the package)
 deploy-kit/cockpit-app-admin/manifest.json
