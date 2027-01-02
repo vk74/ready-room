@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.17
+# Version: 0.29.24
 # Purpose: Estimate backup size and compression time for application backup.
 # Deployment file: backup-estimate.sh
+#
+# Changes in v0.29.24:
+# - jwt_bytes sums the HS512 keyring jwt_secret.json and, when present, the legacy jwt_private_key.pem.
 #
 # Changes in v0.28.17:
 # - Default pgAdmin image fallback is docker.io/dpage/pgadmin4:9.19 for local
@@ -296,10 +299,14 @@ main() {
   
   # JWT secrets
   local jwt_bytes=0
-  local jwt_file="${APP_STATE_DIR:-}/secrets/jwt_private_key.pem"
-  if [[ -f "${jwt_file}" ]]; then
-    jwt_bytes=$(get_size_bytes "${jwt_file}")
-  fi
+  local jwt_name jwt_file jwt_size
+  for jwt_name in jwt_secret.json jwt_private_key.pem; do
+    jwt_file="${APP_STATE_DIR:-}/secrets/${jwt_name}"
+    if [[ -f "${jwt_file}" ]]; then
+      jwt_size=$(get_size_bytes "${jwt_file}")
+      jwt_bytes=$((jwt_bytes + jwt_size))
+    fi
+  done
   
   # pgAdmin data
   local pgadmin_data_bytes=0

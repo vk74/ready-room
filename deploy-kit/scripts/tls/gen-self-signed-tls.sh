@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.26.2
+# Version: 0.29.24
 # Purpose: Generate self-signed TLS certificates with proper CA chain for internal deployments.
 # Deployment file: gen-self-signed-tls.sh
 # Logic:
@@ -8,6 +8,12 @@
 # - Generates server certificate signed by CA with proper SAN (cert.pem, key.pem)
 # - Creates client-installable CA certificate (app-tls.crt)
 # - Supports both IP addresses and DNS names
+# - Uses ECDSA P-384 keys and SHA-384 signatures
+#
+# Changes in v0.29.24:
+# - CA and server keys are ECDSA P-384 (secp384r1) and certificates are signed with SHA-384.
+# - CA validity is 730 days and server certificate validity is 365 days.
+# - The CSR configuration drops default_bits, and server keyUsage is digitalSignature only.
 #
 # Changes in v0.26.2:
 # - De-brand runtime paths, filenames, and user-visible product name to application/app.
@@ -30,10 +36,9 @@ set -euo pipefail
 
 # --- Configuration ---
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
-DEFAULT_VALIDITY_DAYS=3650  # 10 years for CA
-SERVER_VALIDITY_DAYS=825    # ~2.25 years for server cert (Apple's limit)
-KEY_SIZE=4096
-CA_KEY_SIZE=4096
+DEFAULT_VALIDITY_DAYS=730   # 2 years for CA
+SERVER_VALIDITY_DAYS=365    # 1 year for server cert
+EC_CURVE=secp384r1          # ECDSA P-384 for CA and server keys
 
 # Colors (disabled if not terminal)
 if [[ -t 1 ]]; then
@@ -77,7 +82,7 @@ Output files:
 Examples:
   ${SCRIPT_NAME} 192.168.3.15 ./tls
   ${SCRIPT_NAME} app.local ./tls --force
-  ${SCRIPT_NAME} myserver.internal ./tls --validity 365
+  ${SCRIPT_NAME} myserver.internal ./tls --validity 180
 EOF
   exit 0
 }
@@ -105,9 +110,8 @@ generate_san_config() {
   
   cat > "${san_file}" <<EOF
 [req]
-default_bits = ${KEY_SIZE}
 prompt = no
-default_md = sha256
+default_md = sha384
 distinguished_name = dn
 req_extensions = req_ext
 
@@ -122,7 +126,7 @@ CN = ${domain}
 [req_ext]
 subjectAltName = @alt_names
 basicConstraints = CA:FALSE
-keyUsage = digitalSignature, keyEncipherment
+keyUsage = digitalSignature
 extendedKeyUsage = serverAuth
 
 [alt_names]
@@ -153,12 +157,12 @@ generate_ca() {
   log "Generating Root CA..."
   
   # Generate CA private key
-  openssl genrsa -out "${ca_key}" ${CA_KEY_SIZE} 2>/dev/null
+  openssl ecparam -name "${EC_CURVE}" -genkey -noout -out "${ca_key}"
   
   # Generate CA certificate
   openssl req -x509 -new -nodes \
     -key "${ca_key}" \
-    -sha256 \
+    -sha384 \
     -days ${DEFAULT_VALIDITY_DAYS} \
     -out "${ca_crt}" \
     -subj "/C=XX/ST=Internal/L=Internal/O=app/OU=app-ca/CN=App Root CA"
@@ -192,7 +196,7 @@ generate_server_cert() {
   cat > "${ext_file}" <<EOF
 authorityKeyIdentifier=keyid,issuer
 basicConstraints=CA:FALSE
-keyUsage = digitalSignature, keyEncipherment
+keyUsage = digitalSignature
 extendedKeyUsage = serverAuth
 EOF
 
@@ -205,11 +209,12 @@ EOF
   sed -n '/\[alt_names\]/,$ p' "${san_config}" | tail -n +2 >> "${ext_file}"
   
   # Generate server private key
-  openssl genrsa -out "${server_key}" ${KEY_SIZE} 2>/dev/null
+  openssl ecparam -name "${EC_CURVE}" -genkey -noout -out "${server_key}"
   
   # Generate CSR
   openssl req -new \
     -key "${server_key}" \
+    -sha384 \
     -out "${server_csr}" \
     -config "${san_config}"
   
@@ -221,7 +226,7 @@ EOF
     -CAcreateserial \
     -out "${server_crt}" \
     -days "${validity}" \
-    -sha256 \
+    -sha384 \
     -extfile "${ext_file}"
   
   # Set permissions

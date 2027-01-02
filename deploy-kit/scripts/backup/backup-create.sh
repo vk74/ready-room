@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Create application app data and containers backup including container images, database, file storage volume, Valkey state store volume, and configuration.
 # Deployment file: backup-create.sh
 # Logic:
@@ -15,6 +15,9 @@
 # - Compresses and optionally encrypts the data archive
 # - Generates README-RESTORE-STEP-BY-STEP.md with server info
 # - EVI version for README and manifest: from deployment package.json, then repo package.json, fallback to FE image tag
+#
+# Changes in v0.29.24:
+# - Back up the HS512 keyring jwt_secret.json and, when present, the legacy jwt_private_key.pem. Both copies get mode 600.
 #
 # Changes in v0.29.21:
 # - Refuse an unencrypted backup when app.encryption_keys has rows unless --exclude-kek / BACKUP_EXCLUDE_KEK=true.
@@ -407,14 +410,20 @@ copy_tls_files() {
   fi
 }
 
-# Copy JWT secrets
+# Copy JWT secrets: the HS512 keyring and a legacy RS256 key left by an upgraded install.
 copy_jwt_secrets() {
   local secrets_dir="$1"
-  local jwt_file="${APP_STATE_DIR:-}/secrets/jwt_private_key.pem"
-  
-  if [[ -f "${jwt_file}" ]]; then
-    mkdir -p "${secrets_dir}"
-    cp "${jwt_file}" "${secrets_dir}/"
+  local name jwt_file
+
+  for name in jwt_secret.json jwt_private_key.pem; do
+    jwt_file="${APP_STATE_DIR:-}/secrets/${name}"
+    if [[ -f "${jwt_file}" ]]; then
+      mkdir -p "${secrets_dir}"
+      cp "${jwt_file}" "${secrets_dir}/"
+    fi
+  done
+  if [[ -d "${secrets_dir}" ]]; then
+    chmod 600 "${secrets_dir}"/*.json 2>/dev/null || true
     chmod 600 "${secrets_dir}"/*.pem 2>/dev/null || true
   fi
 }
@@ -492,7 +501,9 @@ create_manifest() {
   [[ -d "${TLS_DIR}" ]] && tls_enabled="true"
   
   local jwt_enabled="false"
-  [[ -f "${APP_STATE_DIR:-}/secrets/jwt_private_key.pem" ]] && jwt_enabled="true"
+  if [[ -f "${APP_STATE_DIR:-}/secrets/jwt_secret.json" || -f "${APP_STATE_DIR:-}/secrets/jwt_private_key.pem" ]]; then
+    jwt_enabled="true"
+  fi
   
   local ufw_enabled="false"
   if command -v ufw >/dev/null 2>&1 && sudo ufw status 2>/dev/null | grep -q "Status: active"; then

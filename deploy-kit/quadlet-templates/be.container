@@ -1,7 +1,10 @@
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Podman Quadlet container unit for evi backend API.
 # Deployment file: be.container
 # Logic: Runs backend only on internal network; exposed externally via reverse-proxy (Caddy) as /api over HTTPS.
+#
+# Changes in v0.29.24:
+# - The backend reads the HS512 JWT keyring from the mounted Podman secret through JWT_SECRET_PATH (was JWT_PRIVATE_KEY_PATH).
 #
 # Changes in v0.29.21:
 # - Mount the master encryption key from Podman secret {{APP_ENCRYPTION_KEY_SECRET_NAME}} and set APP_ENCRYPTION_KEY_FILE. The KEK is never passed as Environment=.
@@ -122,9 +125,9 @@ Environment=TRUSTED_PROXY_CIDRS={{APP_TRUSTED_PROXY_CIDRS}}
 # Valkey (state) for task queues and settings cache
 Environment=VALKEY_URL=redis://:{{APP_VALKEY_PASSWORD}}@state:{{APP_VALKEY_PORT}}
 
-# JWT private key from Podman secret mounted as file
+# JWT HS512 keyring from Podman secret mounted as file
 PodmanArgs=--secret={{APP_JWT_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_JWT_SECRET_NAME}}
-Environment=JWT_PRIVATE_KEY_PATH=/run/secrets/{{APP_JWT_SECRET_NAME}}
+Environment=JWT_SECRET_PATH=/run/secrets/{{APP_JWT_SECRET_NAME}}
 
 # Master encryption key (KEK) from Podman secret mounted as file
 PodmanArgs=--secret={{APP_ENCRYPTION_KEY_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_ENCRYPTION_KEY_SECRET_NAME}}

@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor. Takes APP_HOME as $1. Does not pull images.
 # File: update-4-files-and-config.sh
+#
+# Changes in v0.29.24:
+# - ensure_jwt_hs512_secret() runs after ensure_encryption_key_and_secret(). It generates jwt_secret.json when the file is absent or lacks current.kid / current.secret, then writes the Podman secret named by APP_JWT_SECRET_NAME (default jwt_secret).
+# - When merge_secrets() retired the RS256 key settings and left APP_JWT_GENERATE_KEY disabled without APP_JWT_SECRET_FILE_PATH, APP_JWT_GENERATE_KEY is set to true.
 #
 # Changes in v0.29.21:
 # - ensure_encryption_key_and_secret() generates a 64-hex KEK only when app.encryption_keys is empty, then writes Podman secret encryption_key. Existing keyring rows with an empty KEK fail closed.
@@ -467,6 +471,91 @@ ensure_encryption_key_and_secret() {
   log_tee " ${SYM_OK} podman secret ${secret_name} updated"
 }
 
+# jwt_hs512_secret_valid returns 0 when $1 is one JSON object with non-empty
+# string values at .current.kid and .current.secret.
+jwt_hs512_secret_valid() {
+  local file="$1"
+  [[ -f "${file}" ]] || return 1
+  jq -se '
+    length == 1 and (.[0] | type == "object" and (.current | type == "object")
+      and (.current.kid | type == "string" and length > 0)
+      and (.current.secret | type == "string" and length > 0))
+  ' "${file}" >/dev/null 2>&1
+}
+
+# ensure_jwt_hs512_secret keeps a valid HS512 keyring or generates a new one,
+# then creates or updates the Podman secret mounted into the backend.
+ensure_jwt_hs512_secret() {
+  local env_file="${CONFIG_DIR}/app.env"
+  local secrets_file="${CONFIG_DIR}/app.secrets.env"
+  local generator="${APP_HOME}/scripts/tls/gen-jwt-hs512-secret.sh"
+  local state_dir=""
+  local secret_file=""
+  local secret_name=""
+
+  log_tee "ensuring JWT HS512 keyring and podman secret..."
+
+  if [[ ! -f "$secrets_file" ]]; then
+    log_tee " ${SYM_FAIL} app.secrets.env not found at ${secrets_file}"
+    exit 1
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    log_tee " ${SYM_FAIL} jq is required to check the JWT keyring"
+    exit 1
+  fi
+
+  set +u
+  if [[ -f "$env_file" ]]; then
+    # shellcheck disable=SC1090
+    source "$env_file"
+  fi
+  # shellcheck disable=SC1090
+  source "$secrets_file"
+  set -u
+
+  state_dir="${APP_STATE_DIR:-${CONFIG_DIR}/state}"
+  secret_file="${state_dir}/secrets/jwt_secret.json"
+  secret_name="${APP_JWT_SECRET_NAME:-jwt_secret}"
+
+  if jwt_hs512_secret_valid "${secret_file}"; then
+    log_tee " ${SYM_OK} keeping existing JWT keyring"
+  else
+    if [[ -f "${secret_file}" ]]; then
+      log_tee " ${SYM_WARN} ${secret_file} is not a valid JWT keyring; generating a new one"
+    fi
+    if [[ ! -f "${generator}" ]]; then
+      log_tee " ${SYM_FAIL} ${generator} not found"
+      exit 1
+    fi
+    if ! bash "${generator}" "${state_dir}/secrets" "jwt_secret.json" >/dev/null; then
+      log_tee " ${SYM_FAIL} failed to generate ${secret_file}"
+      exit 1
+    fi
+    log_tee " ${SYM_OK} generated JWT keyring"
+  fi
+  if ! chmod 600 "${secret_file}"; then
+    log_tee " ${SYM_FAIL} failed to set mode 600 on ${secret_file}"
+    exit 1
+  fi
+
+  # merge_secrets drops the retired RS256 key settings but keeps APP_JWT_GENERATE_KEY=false.
+  # Without a keyring path, install.sh would refuse the next apply and restart.
+  if [[ "${APP_JWT_GENERATE_KEY:-}" != "true" && -z "${APP_JWT_SECRET_FILE_PATH:-}" ]]; then
+    upsert_secret_key "APP_JWT_GENERATE_KEY" "true"
+    APP_JWT_GENERATE_KEY="true"
+    log_tee " ${SYM_OK} set APP_JWT_GENERATE_KEY=true"
+  fi
+
+  if podman secret inspect "${secret_name}" >/dev/null 2>&1; then
+    podman secret rm "${secret_name}" >/dev/null || true
+  fi
+  if ! podman secret create "${secret_name}" "${secret_file}" >/dev/null; then
+    log_tee " ${SYM_FAIL} failed to create podman secret ${secret_name}"
+    exit 1
+  fi
+  log_tee " ${SYM_OK} podman secret ${secret_name} updated"
+}
+
 # --- Load env+secrets, source render-templates.sh, render quadlets and configs ---
 load_env_and_render() {
   log_tee "loading environment and rendering templates..."
@@ -504,7 +593,7 @@ load_env_and_render() {
   export APP_STATE_DIR="${APP_STATE_DIR:-${CONFIG_DIR}/state}"
   export APP_QUADLET_DIR="${APP_QUADLET_DIR:-${HOME}/.config/containers/systemd}"
   # Secret-name defaults live in app.secrets.template.env, not app.template.env.
-  export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
+  export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_secret}"
   export APP_ENCRYPTION_KEY_SECRET_NAME="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
   export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
   # Empty APP_FS_DATA_PATH in the template means "fall back to APP_DATA_PATH".
@@ -661,6 +750,7 @@ replace_update_kit
 merge_env
 merge_secrets
 ensure_encryption_key_and_secret
+ensure_jwt_hs512_secret
 update_all_image_tags
 load_env_and_render || exit 1
 daemon_reload

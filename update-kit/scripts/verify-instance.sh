@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.23
+# Version: 0.29.24
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, encryption-key format and
@@ -9,6 +9,10 @@
 #   clean or warnings are explicitly allowed. Schema drift against the
 #   reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.29.24:
+# - JWT configuration accepts APP_JWT_GENERATE_KEY=true, a non-empty APP_JWT_SECRET_FILE_PATH, or the legacy APP_JWT_PRIVATE_KEY_PEM_* keys of a pre-0.29.24 install.
+# - APP_JWT_SECRET_NAME defaults to jwt_secret. Rendering a pre-0.29.24 kit keeps its jwt_private_key default so the drift check compares equal names.
 #
 # Changes in v0.29.23:
 # - Dangling envelope key-reference check reads app.instance.pulse_private_key
@@ -624,8 +628,9 @@ run_template_render() {
           add_finding "BLOCKER" "missing_secret_or_tls" "config/app.secrets.env:${sec_key}" "Required secret ${sec_key} is empty"
         fi
       done
-      if [[ "${APP_JWT_GENERATE_KEY:-}" == "false" && -z "${APP_JWT_PRIVATE_KEY_PEM_PATH:-}" && -z "${APP_JWT_PRIVATE_KEY_PEM_INLINE:-}" ]]; then
-        add_finding "BLOCKER" "missing_secret_or_tls" "config/app.secrets.env:APP_JWT_PRIVATE_KEY" "APP_JWT_GENERATE_KEY is false but no JWT private key path or inline key is set"
+      # The dry-run copy keeps the legacy RS256 keys of a pre-0.29.24 install.
+      if [[ "${APP_JWT_GENERATE_KEY:-}" == "false" && -z "${APP_JWT_SECRET_FILE_PATH:-}" && -z "${APP_JWT_PRIVATE_KEY_PEM_PATH:-}" && -z "${APP_JWT_PRIVATE_KEY_PEM_INLINE:-}" ]]; then
+        add_finding "BLOCKER" "missing_secret_or_tls" "config/app.secrets.env:APP_JWT_SECRET_FILE_PATH" "APP_JWT_GENERATE_KEY is false but no JWT secret file path is set"
       fi
       if [[ "${APP_TLS_MODE:-}" == "manual" ]]; then
         tls_cert="${APP_TLS_CERT_PATH:-${CONFIG_DIR}/tls/cert.pem}"
@@ -636,7 +641,11 @@ run_template_render() {
       fi
     fi
 
-    export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
+    # The drift check renders the installed kit, whose pre-0.29.24 default differs.
+    if [[ -z "${APP_JWT_SECRET_NAME:-}" ]] && grep -q '^Environment=JWT_PRIVATE_KEY_PATH=' "${kit_dir}/quadlet-templates/be.container" 2>/dev/null; then
+      APP_JWT_SECRET_NAME="jwt_private_key"
+    fi
+    export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_secret}"
     export APP_ENCRYPTION_KEY_SECRET_NAME="${APP_ENCRYPTION_KEY_SECRET_NAME:-encryption_key}"
     export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
     export APP_FS_DATA_PATH="${APP_FS_DATA_PATH:-${APP_DATA_PATH:-}}"

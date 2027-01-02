@@ -1,7 +1,10 @@
-# Version: 0.26.2
+# Version: 0.29.24
 # Purpose: Caddy site block template for Let's Encrypt TLS (ACME).
 # Deployment file: Caddyfile.site.letsencrypt.template
 # Logic: Used by install.sh (deploy) when APP_TLS_MODE=letsencrypt.
+#
+# Changes in v0.29.24:
+# - Accept only TLS 1.3 with the hybrid post-quantum key exchange x25519mlkem768.
 #
 # Changes in v0.26.2:
 # - Rename EVI_* configuration keys and template placeholders to APP_* (EVI_APP_DB_PASSWORD becomes APP_DB_PASSWORD).
@@ -43,6 +46,11 @@
 
 https://{{APP_DOMAIN}}:{{APP_HTTPS_PORT}} {
 	encode zstd gzip
+
+	tls {
+		protocols tls1.3
+		curves x25519mlkem768
+	}
 
 	# Basic security headers
 	header {

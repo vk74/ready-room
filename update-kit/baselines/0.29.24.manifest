@@ -1,6 +1,5 @@
 COLUMN	activity_acceptances.acceptance_notes	11|text|text|YES|
 COLUMN	activity_acceptances.acceptance_number	2|character varying|varchar|NO|
-COLUMN	activity_acceptances.actual_start_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_acceptances.assigned_group_id	7|uuid|uuid|YES|
 COLUMN	activity_acceptances.assigned_user_id	8|uuid|uuid|YES|
 COLUMN	activity_acceptances.completed_at	15|timestamp with time zone|timestamptz|YES|
@@ -15,7 +14,7 @@ COLUMN	activity_acceptances.outcome	10|USER-DEFINED|activity_acceptance_outcome|
 COLUMN	activity_acceptances.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_acceptances.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
 COLUMN	activity_acceptances.phase	20|character varying|varchar|YES|
-COLUMN	activity_acceptances.predecessor_ids	25|ARRAY|_uuid|YES|
+COLUMN	activity_acceptances.predecessor_ids	24|ARRAY|_uuid|YES|
 COLUMN	activity_acceptances.process_token_id	16|uuid|uuid|YES|
 COLUMN	activity_acceptances.rejection_notes	12|text|text|YES|
 COLUMN	activity_acceptances.status	9|USER-DEFINED|activity_acceptance_status|NO|'new'::app.activity_acceptance_status
@@ -23,32 +22,30 @@ COLUMN	activity_acceptances.title	5|character varying|varchar|NO|
 COLUMN	activity_acceptances.updated_at	14|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_acceptances.wbs_path	19|character varying|varchar|YES|
 COLUMN	activity_acceptances.work_stream	21|character varying|varchar|YES|
-COLUMN	activity_approvals.actual_start_at	25|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_approvals.approval_notes	12|text|text|YES|
+COLUMN	activity_approvals.approval_notes	11|text|text|YES|
 COLUMN	activity_approvals.approval_number	2|character varying|varchar|NO|
 COLUMN	activity_approvals.assigned_group_id	7|uuid|uuid|YES|
 COLUMN	activity_approvals.assigned_user_id	8|uuid|uuid|YES|
-COLUMN	activity_approvals.completed_at	16|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_approvals.completed_by	18|uuid|uuid|YES|
-COLUMN	activity_approvals.created_at	14|timestamp with time zone|timestamptz|NO|now()
+COLUMN	activity_approvals.completed_at	15|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_approvals.completed_by	17|uuid|uuid|YES|
+COLUMN	activity_approvals.created_at	13|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_approvals.description	6|text|text|YES|
-COLUMN	activity_approvals.execution_calendar_window_end_at	24|timestamp with time zone|timestamptz|YES|
-COLUMN	activity_approvals.execution_calendar_window_start_at	23|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_approvals.execution_calendar_window_end_at	23|timestamp with time zone|timestamptz|YES|
+COLUMN	activity_approvals.execution_calendar_window_start_at	22|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_approvals.id	1|uuid|uuid|NO|gen_random_uuid()
-COLUMN	activity_approvals.object_version	19|integer|int4|NO|1
+COLUMN	activity_approvals.object_version	18|integer|int4|NO|1
 COLUMN	activity_approvals.outcome	10|USER-DEFINED|activity_approval_outcome|YES|
 COLUMN	activity_approvals.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_approvals.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
-COLUMN	activity_approvals.pause_reason	11|USER-DEFINED|activity_approval_pause_reason|YES|
-COLUMN	activity_approvals.phase	21|character varying|varchar|YES|
-COLUMN	activity_approvals.predecessor_ids	26|ARRAY|_uuid|YES|
-COLUMN	activity_approvals.process_token_id	17|uuid|uuid|YES|
-COLUMN	activity_approvals.rejection_notes	13|text|text|YES|
+COLUMN	activity_approvals.phase	20|character varying|varchar|YES|
+COLUMN	activity_approvals.predecessor_ids	24|ARRAY|_uuid|YES|
+COLUMN	activity_approvals.process_token_id	16|uuid|uuid|YES|
+COLUMN	activity_approvals.rejection_notes	12|text|text|YES|
 COLUMN	activity_approvals.status	9|USER-DEFINED|activity_approval_status|NO|'new'::app.activity_approval_status
 COLUMN	activity_approvals.title	5|character varying|varchar|NO|
-COLUMN	activity_approvals.updated_at	15|timestamp with time zone|timestamptz|NO|now()
-COLUMN	activity_approvals.wbs_path	20|character varying|varchar|YES|
-COLUMN	activity_approvals.work_stream	22|character varying|varchar|YES|
+COLUMN	activity_approvals.updated_at	14|timestamp with time zone|timestamptz|NO|now()
+COLUMN	activity_approvals.wbs_path	19|character varying|varchar|YES|
+COLUMN	activity_approvals.work_stream	21|character varying|varchar|YES|
 COLUMN	activity_manual_tasks.actual_effort_minutes	20|integer|int4|YES|
 COLUMN	activity_manual_tasks.actual_start_at	26|timestamp with time zone|timestamptz|YES|
 COLUMN	activity_manual_tasks.assigned_group_id	8|uuid|uuid|YES|
@@ -64,6 +61,7 @@ COLUMN	activity_manual_tasks.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	activity_manual_tasks.kb_article_id	7|uuid|uuid|YES|
 COLUMN	activity_manual_tasks.object_version	18|integer|int4|NO|1
 COLUMN	activity_manual_tasks.outcome	11|USER-DEFINED|activity_manual_task_outcome|YES|
+COLUMN	activity_manual_tasks.outcome_notes	30|text|text|YES|
 COLUMN	activity_manual_tasks.parent_id	4|uuid|uuid|NO|
 COLUMN	activity_manual_tasks.parent_kind	3|USER-DEFINED|activity_parent_kind|NO|
 COLUMN	activity_manual_tasks.pause_reason	12|USER-DEFINED|activity_manual_task_pause_reason|YES|
@@ -76,6 +74,7 @@ COLUMN	activity_manual_tasks.title	5|character varying|varchar|NO|
 COLUMN	activity_manual_tasks.updated_at	14|timestamp with time zone|timestamptz|NO|now()
 COLUMN	activity_manual_tasks.wbs_billing_code	28|character varying|varchar|YES|
 COLUMN	activity_manual_tasks.wbs_path	21|character varying|varchar|YES|
+COLUMN	activity_manual_tasks.work_notes	29|text|text|YES|
 COLUMN	activity_manual_tasks.work_stream	23|character varying|varchar|YES|
 COLUMN	agreement_acceptances.accepted_at	10|timestamp with time zone|timestamptz|NO|now()
 COLUMN	agreement_acceptances.accepted_by_email	16|character varying|varchar|YES|
@@ -253,6 +252,17 @@ COLUMN	email_log.recipient	3|text|text|NO|
 COLUMN	email_log.smtp_response_code	6|integer|int4|YES|
 COLUMN	email_log.status	5|character varying|varchar|NO|
 COLUMN	email_log.subject	4|text|text|NO|''::text
+COLUMN	encryption_keys.algorithm	4|character varying|varchar|NO|'aes-256-gcm-hkdf'::character varying
+COLUMN	encryption_keys.created_at	8|timestamp with time zone|timestamptz|NO|now()
+COLUMN	encryption_keys.expires_at	7|timestamp with time zone|timestamptz|YES|
+COLUMN	encryption_keys.kek_fingerprint	6|character varying|varchar|NO|
+COLUMN	encryption_keys.key_id	1|integer|int4|NO|
+COLUMN	encryption_keys.purpose	2|character varying|varchar|NO|'data'::character varying
+COLUMN	encryption_keys.retired_at	10|timestamp with time zone|timestamptz|YES|
+COLUMN	encryption_keys.rotated_at	9|timestamp with time zone|timestamptz|YES|
+COLUMN	encryption_keys.status	3|character varying|varchar|NO|
+COLUMN	encryption_keys.updated_at	11|timestamp with time zone|timestamptz|NO|now()
+COLUMN	encryption_keys.wrapped_dek	5|text|text|NO|
 COLUMN	entity_acl.action	4|text|text|NO|
 COLUMN	entity_acl.audience	5|text|text|NO|'custom'::text
 COLUMN	entity_acl.created_at	7|timestamp with time zone|timestamptz|NO|now()
@@ -372,8 +382,6 @@ COLUMN	groups.object_version	14|integer|int4|NO|1
 COLUMN	instance.available_releases	12|jsonb|jsonb|NO|'[]'::jsonb
 COLUMN	instance.bot_skills_auto_notify	40|boolean|bool|NO|false
 COLUMN	instance.deployed_at	5|timestamp with time zone|timestamptz|YES|now()
-COLUMN	instance.ed25519_private_key	15|text|text|YES|
-COLUMN	instance.ed25519_public_key	14|text|text|YES|
 COLUMN	instance.id	1|integer|int4|NO|1
 COLUMN	instance.include_beta	13|boolean|bool|NO|false
 COLUMN	instance.instance_id	4|uuid|uuid|NO|gen_random_uuid()
@@ -397,6 +405,8 @@ COLUMN	instance.license_version	28|character varying|varchar|YES|
 COLUMN	instance.next_registration_retry_at	24|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.organization_name	16|character varying|varchar|YES|
 COLUMN	instance.postgres_version	2|character varying|varchar|NO|
+COLUMN	instance.pulse_private_key	15|text|text|YES|
+COLUMN	instance.pulse_public_key	14|text|text|YES|
 COLUMN	instance.region	17|character varying|varchar|YES|
 COLUMN	instance.registered_at	19|timestamp with time zone|timestamptz|YES|
 COLUMN	instance.registration_retry_count	23|integer|int4|NO|0
@@ -778,6 +788,7 @@ COLUMN	process_tokens.incident_code	8|character varying|varchar|YES|
 COLUMN	process_tokens.incident_detail	9|text|text|YES|
 COLUMN	process_tokens.instance_id	2|uuid|uuid|NO|
 COLUMN	process_tokens.left_at	11|timestamp with time zone|timestamptz|YES|
+COLUMN	process_tokens.race_group_id	18|uuid|uuid|YES|
 COLUMN	process_tokens.result	7|jsonb|jsonb|YES|
 COLUMN	process_tokens.state	6|USER-DEFINED|process_token_state|NO|'ready'::app.process_token_state
 COLUMN	process_tokens.updated_at	12|timestamp with time zone|timestamptz|NO|now()
@@ -1025,6 +1036,7 @@ COLUMN	service_requests.closed_at	22|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.created_at	24|timestamp with time zone|timestamptz|NO|now()
 COLUMN	service_requests.created_by	23|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	service_requests.description	12|character varying|varchar|YES|
+COLUMN	service_requests.drop_reason	43|text|text|YES|
 COLUMN	service_requests.estimated_effort_minutes	29|integer|int4|YES|
 COLUMN	service_requests.execution_calendar_window_end_at	37|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.execution_calendar_window_start_at	36|timestamp with time zone|timestamptz|YES|
@@ -1032,11 +1044,13 @@ COLUMN	service_requests.form_version_id	4|uuid|uuid|NO|
 COLUMN	service_requests.id	1|uuid|uuid|NO|gen_random_uuid()
 COLUMN	service_requests.impact	6|USER-DEFINED|work_item_impact|YES|
 COLUMN	service_requests.kb_article_id	31|uuid|uuid|YES|
+COLUMN	service_requests.last_reopened_at	42|timestamp with time zone|timestamptz|YES|
 COLUMN	service_requests.object_version	28|integer|int4|NO|1
 COLUMN	service_requests.pause_reason	9|USER-DEFINED|work_item_pause_reason|YES|
 COLUMN	service_requests.phase	34|character varying|varchar|YES|
 COLUMN	service_requests.priority	7|smallint|int2|YES|
 COLUMN	service_requests.quantity	13|integer|int4|YES|
+COLUMN	service_requests.reopen_count	41|integer|int4|NO|0
 COLUMN	service_requests.request_number	2|character varying|varchar|NO|
 COLUMN	service_requests.requested_for_user_id	16|uuid|uuid|YES|'00000000-0000-0000-0000-00000000dead'::uuid
 COLUMN	service_requests.requester_user_id	15|uuid|uuid|NO|'00000000-0000-0000-0000-00000000dead'::uuid
@@ -1089,7 +1103,7 @@ COLUMN	user_notification_channels.config	5|jsonb|jsonb|NO|'{}'::jsonb
 COLUMN	user_notification_channels.created_at	7|timestamp with time zone|timestamptz|NO|now()
 COLUMN	user_notification_channels.enabled	4|boolean|bool|NO|false
 COLUMN	user_notification_channels.id	1|uuid|uuid|NO|gen_random_uuid()
-COLUMN	user_notification_channels.secret_value	6|character varying|varchar|YES|
+COLUMN	user_notification_channels.secret_value	6|text|text|YES|
 COLUMN	user_notification_channels.updated_at	8|timestamp with time zone|timestamptz|NO|now()
 COLUMN	user_notification_channels.user_id	2|uuid|uuid|NO|
 COLUMN	user_notification_mutes.created_at	7|timestamp with time zone|timestamptz|NO|now()
@@ -1505,6 +1519,21 @@ CONSTRAINT	email_log.email_log_recipient_not_null	n|NOT NULL recipient
 CONSTRAINT	email_log.email_log_status_not_null	n|NOT NULL status
 CONSTRAINT	email_log.email_log_subject_not_null	n|NOT NULL subject
 CONSTRAINT	email_log.uq_email_log_idempotency	u|UNIQUE (idempotency_key)
+CONSTRAINT	encryption_keys.chk_encryption_keys_algorithm	c|CHECK (algorithm::text = ANY (ARRAY['aes-256-gcm-hkdf'::character varying, 'aes-256-gcm'::character varying, 'xchacha20-poly1305'::character varying]::text[]))
+CONSTRAINT	encryption_keys.chk_encryption_keys_kek_fingerprint_hex	c|CHECK (kek_fingerprint::text ~ '^[0-9a-f]{64}$'::text)
+CONSTRAINT	encryption_keys.chk_encryption_keys_key_id_positive	c|CHECK (key_id > 0)
+CONSTRAINT	encryption_keys.chk_encryption_keys_purpose	c|CHECK (purpose::text = ANY (ARRAY['data'::character varying, 'blind_index'::character varying]::text[]))
+CONSTRAINT	encryption_keys.chk_encryption_keys_status	c|CHECK (status::text = ANY (ARRAY['staged'::character varying, 'active'::character varying, 'retired'::character varying]::text[]))
+CONSTRAINT	encryption_keys.chk_encryption_keys_wrapped_dek_nonempty	c|CHECK (btrim(wrapped_dek) <> ''::text)
+CONSTRAINT	encryption_keys.encryption_keys_algorithm_not_null	n|NOT NULL algorithm
+CONSTRAINT	encryption_keys.encryption_keys_created_at_not_null	n|NOT NULL created_at
+CONSTRAINT	encryption_keys.encryption_keys_kek_fingerprint_not_null	n|NOT NULL kek_fingerprint
+CONSTRAINT	encryption_keys.encryption_keys_key_id_not_null	n|NOT NULL key_id
+CONSTRAINT	encryption_keys.encryption_keys_pkey	p|PRIMARY KEY (key_id)
+CONSTRAINT	encryption_keys.encryption_keys_purpose_not_null	n|NOT NULL purpose
+CONSTRAINT	encryption_keys.encryption_keys_status_not_null	n|NOT NULL status
+CONSTRAINT	encryption_keys.encryption_keys_updated_at_not_null	n|NOT NULL updated_at
+CONSTRAINT	encryption_keys.encryption_keys_wrapped_dek_not_null	n|NOT NULL wrapped_dek
 CONSTRAINT	entity_acl.chk_entity_acl_action	c|CHECK (action = ANY (ARRAY['read'::text, 'update'::text, 'delete'::text]))
 CONSTRAINT	entity_acl.chk_entity_acl_audience	c|CHECK (audience = ANY (ARRAY['custom'::text, 'staff'::text, 'registered'::text, 'public'::text]))
 CONSTRAINT	entity_acl.entity_acl_action_not_null	n|NOT NULL action
@@ -2548,6 +2577,7 @@ CONSTRAINT	service_requests.chk_service_requests_estimated_effort_non_negative	c
 CONSTRAINT	service_requests.chk_service_requests_execution_calendar_window_order	c|CHECK (execution_calendar_window_start_at IS NULL OR execution_calendar_window_end_at IS NULL OR execution_calendar_window_end_at >= execution_calendar_window_start_at)
 CONSTRAINT	service_requests.chk_service_requests_phase_not_blank	c|CHECK (phase IS NULL OR btrim(phase::text) <> ''::text)
 CONSTRAINT	service_requests.chk_service_requests_priority_range	c|CHECK (priority IS NULL OR priority >= 1 AND priority <= 5)
+CONSTRAINT	service_requests.chk_service_requests_reopen_count_nonneg	c|CHECK (reopen_count >= 0)
 CONSTRAINT	service_requests.chk_service_requests_request_number_format	c|CHECK (request_number::text ~ '^sr-[0-9a-z]{6}$'::text)
 CONSTRAINT	service_requests.chk_service_requests_title_not_blank	c|CHECK (btrim(title::text) <> ''::text)
 CONSTRAINT	service_requests.chk_service_requests_wbs_billing_code_not_blank	c|CHECK (wbs_billing_code IS NULL OR btrim(wbs_billing_code::text) <> ''::text)
@@ -2566,6 +2596,7 @@ CONSTRAINT	service_requests.service_requests_id_not_null	n|NOT NULL id
 CONSTRAINT	service_requests.service_requests_kb_article_id_fkey	f|FOREIGN KEY (kb_article_id) REFERENCES app.kb_articles(id) ON DELETE SET NULL
 CONSTRAINT	service_requests.service_requests_object_version_not_null	n|NOT NULL object_version
 CONSTRAINT	service_requests.service_requests_pkey	p|PRIMARY KEY (id)
+CONSTRAINT	service_requests.service_requests_reopen_count_not_null	n|NOT NULL reopen_count
 CONSTRAINT	service_requests.service_requests_request_number_not_null	n|NOT NULL request_number
 CONSTRAINT	service_requests.service_requests_requested_for_user_id_fkey	f|FOREIGN KEY (requested_for_user_id) REFERENCES app.users(user_id) ON DELETE SET DEFAULT
 CONSTRAINT	service_requests.service_requests_requester_user_id_fkey	f|FOREIGN KEY (requester_user_id) REFERENCES app.users(user_id) ON DELETE SET DEFAULT
@@ -2785,10 +2816,9 @@ CONSTRAINT	worker_jobs.worker_jobs_updated_at_not_null	n|NOT NULL updated_at
 ENUM	account_status	active,disabled,requires_user_action,expired,pending,awaiting_activation
 ENUM	account_type	standard,bot,system
 ENUM	activity_acceptance_outcome	accepted,rejected,cancelled
-ENUM	activity_acceptance_status	new,in_progress,complete
+ENUM	activity_acceptance_status	new,complete
 ENUM	activity_approval_outcome	approved,rejected,cancelled
-ENUM	activity_approval_pause_reason	more_info_required,awaiting_additional_approver,awaiting_cab,deferred
-ENUM	activity_approval_status	new,in_progress,paused,complete
+ENUM	activity_approval_status	new,complete
 ENUM	activity_manual_task_outcome	succeeded,cancelled,failed,skipped
 ENUM	activity_manual_task_pause_reason	awaiting_requester,awaiting_third_party,awaiting_parts,scheduled
 ENUM	activity_manual_task_status	new,in_progress,paused,complete
@@ -2842,7 +2872,7 @@ ENUM	work_item_form_version_status	draft,active,retired
 ENUM	work_item_impact	low,medium,high,critical
 ENUM	work_item_pause_reason	awaiting_requester,awaiting_third_party,scheduled,other
 ENUM	work_item_priority	low,medium,high,critical
-ENUM	work_item_status	new,in_progress,paused,resolved,reopened,closed,cancelled,failed
+ENUM	work_item_status	new,in_progress,paused,resolved,closed,cancelled,dropped,failed
 ENUM	work_item_urgency	low,medium,high,critical
 ENUM	worker_job_status	pending,processing,done,failed
 FUNCTION	create_price_list_partition()	trigger|7e0f02d8944114bed5396825788d7e74
@@ -2862,10 +2892,13 @@ FUNCTION	set_migration_output_summary(p_migration_id text, p_summary text)	void|
 FUNCTION	sync_bot_org_membership(root_user_id uuid)	void|adac1d61000efd6632d9ff53e14914ed
 FUNCTION	tgr_activity_acceptances_assign_number()	trigger|5a1194d380a09e725ccb7a0650e88ce8
 FUNCTION	tgr_activity_acceptances_stamp_immutable()	trigger|d8526bdcb4249d46e00f7956b6c9d3e3
+FUNCTION	tgr_activity_acceptances_status_transition()	trigger|b5d0e13138df48723367742241f4e532
 FUNCTION	tgr_activity_approvals_assign_number()	trigger|f453139c47730183e1776a571e086bd2
 FUNCTION	tgr_activity_approvals_stamp_immutable()	trigger|896a5996ec26a243da5baa1a214eeba9
+FUNCTION	tgr_activity_approvals_status_transition()	trigger|b0e9447f85bb9cde6af03d9669bf2434
 FUNCTION	tgr_activity_manual_tasks_assign_number()	trigger|36963871d2f9270c1dfc45ac40905c77
 FUNCTION	tgr_activity_manual_tasks_stamp_immutable()	trigger|f3c49b62c8a5dbc22499a88e41633fbe
+FUNCTION	tgr_activity_manual_tasks_status_transition()	trigger|5aac43ac498ce40e2787a3e3a34b3c06
 FUNCTION	tgr_agreement_acceptances_immutable()	trigger|c2cca40628f21d307a4d371e3bf75ebe
 FUNCTION	tgr_block_staff_owner_demotion()	trigger|cfdc5ad291439659eb01bfeed36ea877
 FUNCTION	tgr_catalog_product_single_placement()	trigger|278d15a1625bc8ae1482d5031a968b5b
@@ -2904,7 +2937,7 @@ FUNCTION	tgr_section_services_demote_service_status()	trigger|b5cf1922448f86dae3
 FUNCTION	tgr_service_requests_answer_lengths()	trigger|32c6a2ea2d69ca01834a63cdfec0c9d5
 FUNCTION	tgr_service_requests_assign_number()	trigger|069a3e938a0ec695995b186c3c492183
 FUNCTION	tgr_service_requests_stamp_immutable()	trigger|b8c23db5d58cc6a85f4a411597c14ab5
-FUNCTION	tgr_service_requests_status_transition()	trigger|d8e0a1503027f45342818a683be6fa9d
+FUNCTION	tgr_service_requests_status_transition()	trigger|744c0ba421279b0f7c54af8a6bdb471a
 FUNCTION	tgr_set_updated_at()	trigger|3b3e675e081055fa5fcf69251b0f0ef6
 FUNCTION	tgr_users_bot_profiles_org_sync()	trigger|fbbbe7c25377f59458b60f53a47c85bd
 FUNCTION	tgr_users_bot_profiles_staff_guard()	trigger|3f818e26d319040a39dc13cb4d3d124f
@@ -2922,8 +2955,8 @@ FUNCTION	validate_kb_translation_language_code()	trigger|3fe862c09f6426753e40fcc
 FUNCTION	validate_module_allowed_languages()	trigger|09591d6a96e7cf8f42e1e6d3c23e9b27
 FUNCTION	validate_regional_settings()	trigger|5148dfd7435b45ae0146ee46eaecc3df
 INDEX	activity_acceptances.activity_acceptances_pkey	CREATE UNIQUE INDEX activity_acceptances_pkey ON app.activity_acceptances USING btree (id)
-INDEX	activity_acceptances.idx_activity_acceptances_assignee_open	CREATE INDEX idx_activity_acceptances_assignee_open ON app.activity_acceptances USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
-INDEX	activity_acceptances.idx_activity_acceptances_group_open	CREATE INDEX idx_activity_acceptances_group_open ON app.activity_acceptances USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_acceptance_status, 'in_progress'::app.activity_acceptance_status]))
+INDEX	activity_acceptances.idx_activity_acceptances_assignee_open	CREATE INDEX idx_activity_acceptances_assignee_open ON app.activity_acceptances USING btree (assigned_user_id, created_at DESC) WHERE (status = 'new'::app.activity_acceptance_status)
+INDEX	activity_acceptances.idx_activity_acceptances_group_open	CREATE INDEX idx_activity_acceptances_group_open ON app.activity_acceptances USING btree (assigned_group_id, created_at DESC) WHERE (status = 'new'::app.activity_acceptance_status)
 INDEX	activity_acceptances.idx_activity_acceptances_parent	CREATE INDEX idx_activity_acceptances_parent ON app.activity_acceptances USING btree (parent_kind, parent_id)
 INDEX	activity_acceptances.idx_activity_acceptances_phase_work_stream	CREATE INDEX idx_activity_acceptances_phase_work_stream ON app.activity_acceptances USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	activity_acceptances.idx_activity_acceptances_status	CREATE INDEX idx_activity_acceptances_status ON app.activity_acceptances USING btree (status)
@@ -2932,8 +2965,8 @@ INDEX	activity_acceptances.idx_activity_acceptances_wbs_path	CREATE INDEX idx_ac
 INDEX	activity_acceptances.uq_activity_acceptances_number	CREATE UNIQUE INDEX uq_activity_acceptances_number ON app.activity_acceptances USING btree (acceptance_number)
 INDEX	activity_acceptances.uq_activity_acceptances_process_token	CREATE UNIQUE INDEX uq_activity_acceptances_process_token ON app.activity_acceptances USING btree (process_token_id) WHERE (process_token_id IS NOT NULL)
 INDEX	activity_approvals.activity_approvals_pkey	CREATE UNIQUE INDEX activity_approvals_pkey ON app.activity_approvals USING btree (id)
-INDEX	activity_approvals.idx_activity_approvals_assignee_open	CREATE INDEX idx_activity_approvals_assignee_open ON app.activity_approvals USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_approval_status, 'in_progress'::app.activity_approval_status, 'paused'::app.activity_approval_status]))
-INDEX	activity_approvals.idx_activity_approvals_group_open	CREATE INDEX idx_activity_approvals_group_open ON app.activity_approvals USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.activity_approval_status, 'in_progress'::app.activity_approval_status, 'paused'::app.activity_approval_status]))
+INDEX	activity_approvals.idx_activity_approvals_assignee_open	CREATE INDEX idx_activity_approvals_assignee_open ON app.activity_approvals USING btree (assigned_user_id, created_at DESC) WHERE (status = 'new'::app.activity_approval_status)
+INDEX	activity_approvals.idx_activity_approvals_group_open	CREATE INDEX idx_activity_approvals_group_open ON app.activity_approvals USING btree (assigned_group_id, created_at DESC) WHERE (status = 'new'::app.activity_approval_status)
 INDEX	activity_approvals.idx_activity_approvals_parent	CREATE INDEX idx_activity_approvals_parent ON app.activity_approvals USING btree (parent_kind, parent_id)
 INDEX	activity_approvals.idx_activity_approvals_phase_work_stream	CREATE INDEX idx_activity_approvals_phase_work_stream ON app.activity_approvals USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	activity_approvals.idx_activity_approvals_status	CREATE INDEX idx_activity_approvals_status ON app.activity_approvals USING btree (status)
@@ -3004,6 +3037,8 @@ INDEX	currencies.currencies_pkey	CREATE UNIQUE INDEX currencies_pkey ON app.curr
 INDEX	email_log.email_log_pkey	CREATE UNIQUE INDEX email_log_pkey ON app.email_log USING btree (id)
 INDEX	email_log.idx_email_log_created_at	CREATE INDEX idx_email_log_created_at ON app.email_log USING btree (created_at)
 INDEX	email_log.uq_email_log_idempotency	CREATE UNIQUE INDEX uq_email_log_idempotency ON app.email_log USING btree (idempotency_key)
+INDEX	encryption_keys.encryption_keys_pkey	CREATE UNIQUE INDEX encryption_keys_pkey ON app.encryption_keys USING btree (key_id)
+INDEX	encryption_keys.uq_encryption_keys_single_active	CREATE UNIQUE INDEX uq_encryption_keys_single_active ON app.encryption_keys USING btree (purpose) WHERE ((status)::text = 'active'::text)
 INDEX	entity_acl.entity_acl_pkey	CREATE UNIQUE INDEX entity_acl_pkey ON app.entity_acl USING btree (id)
 INDEX	entity_acl.idx_entity_acl_entity	CREATE INDEX idx_entity_acl_entity ON app.entity_acl USING btree (entity_type, entity_id)
 INDEX	entity_acl.uq_entity_acl_entity_action	CREATE UNIQUE INDEX uq_entity_acl_entity_action ON app.entity_acl USING btree (entity_type, entity_id, action)
@@ -3184,6 +3219,7 @@ INDEX	process_procedures.process_procedures_pkey	CREATE UNIQUE INDEX process_pro
 INDEX	process_procedures.uq_process_procedures_key	CREATE UNIQUE INDEX uq_process_procedures_key ON app.process_procedures USING btree (procedure_key)
 INDEX	process_procedures.uq_process_procedures_object_action_type	CREATE UNIQUE INDEX uq_process_procedures_object_action_type ON app.process_procedures USING btree (object_key, action, activity_type)
 INDEX	process_tokens.idx_process_tokens_instance	CREATE INDEX idx_process_tokens_instance ON app.process_tokens USING btree (instance_id, arrived_at)
+INDEX	process_tokens.idx_process_tokens_race_group	CREATE INDEX idx_process_tokens_race_group ON app.process_tokens USING btree (instance_id, race_group_id) WHERE ((race_group_id IS NOT NULL) AND (state = ANY (ARRAY['ready'::app.process_token_state, 'waiting'::app.process_token_state])))
 INDEX	process_tokens.idx_process_tokens_ready	CREATE INDEX idx_process_tokens_ready ON app.process_tokens USING btree (arrived_at) WHERE (state = 'ready'::app.process_token_state)
 INDEX	process_tokens.idx_process_tokens_wait_event	CREATE INDEX idx_process_tokens_wait_event ON app.process_tokens USING btree (wait_ref, arrived_at) WHERE ((state = 'waiting'::app.process_token_state) AND ((wait_kind)::text = 'event'::text))
 INDEX	process_tokens.idx_process_tokens_wake_at	CREATE INDEX idx_process_tokens_wake_at ON app.process_tokens USING btree (wake_at) WHERE ((state = 'waiting'::app.process_token_state) AND (wake_at IS NOT NULL))
@@ -3289,12 +3325,13 @@ INDEX	service_groups.idx_service_groups_service_id	CREATE INDEX idx_service_grou
 INDEX	service_groups.service_groups_pkey	CREATE UNIQUE INDEX service_groups_pkey ON app.service_groups USING btree (id)
 INDEX	service_groups.service_groups_service_id_group_id_role_type_key	CREATE UNIQUE INDEX service_groups_service_id_group_id_role_type_key ON app.service_groups USING btree (service_id, group_id, role_type)
 INDEX	service_requests.idx_service_requests_answers	CREATE INDEX idx_service_requests_answers ON app.service_requests USING gin (answers jsonb_path_ops)
-INDEX	service_requests.idx_service_requests_assignee_open	CREATE INDEX idx_service_requests_assignee_open ON app.service_requests USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'reopened'::app.work_item_status, 'paused'::app.work_item_status]))
+INDEX	service_requests.idx_service_requests_assignee_open	CREATE INDEX idx_service_requests_assignee_open ON app.service_requests USING btree (assigned_user_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'paused'::app.work_item_status]))
 INDEX	service_requests.idx_service_requests_form_version	CREATE INDEX idx_service_requests_form_version ON app.service_requests USING btree (form_version_id)
-INDEX	service_requests.idx_service_requests_group_open	CREATE INDEX idx_service_requests_group_open ON app.service_requests USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'reopened'::app.work_item_status, 'paused'::app.work_item_status]))
+INDEX	service_requests.idx_service_requests_group_open	CREATE INDEX idx_service_requests_group_open ON app.service_requests USING btree (assigned_group_id, created_at DESC) WHERE (status = ANY (ARRAY['new'::app.work_item_status, 'in_progress'::app.work_item_status, 'paused'::app.work_item_status]))
 INDEX	service_requests.idx_service_requests_phase_work_stream	CREATE INDEX idx_service_requests_phase_work_stream ON app.service_requests USING btree (phase, work_stream) WHERE ((phase IS NOT NULL) OR (work_stream IS NOT NULL))
 INDEX	service_requests.idx_service_requests_requested_for_created	CREATE INDEX idx_service_requests_requested_for_created ON app.service_requests USING btree (requested_for_user_id, created_at DESC) WHERE (requested_for_user_id IS NOT NULL)
 INDEX	service_requests.idx_service_requests_requester_created	CREATE INDEX idx_service_requests_requester_created ON app.service_requests USING btree (requester_user_id, created_at DESC)
+INDEX	service_requests.idx_service_requests_resolved_autoclose	CREATE INDEX idx_service_requests_resolved_autoclose ON app.service_requests USING btree (resolved_at) WHERE ((status = 'resolved'::app.work_item_status) AND (resolved_at IS NOT NULL))
 INDEX	service_requests.idx_service_requests_service_status	CREATE INDEX idx_service_requests_service_status ON app.service_requests USING btree (service_id, status)
 INDEX	service_requests.idx_service_requests_title_trgm	CREATE INDEX idx_service_requests_title_trgm ON app.service_requests USING gin (lower((title)::text) gin_trgm_ops)
 INDEX	service_requests.idx_service_requests_unsubmitted	CREATE INDEX idx_service_requests_unsubmitted ON app.service_requests USING btree (created_at) WHERE (submitted_at IS NULL)
@@ -3503,7 +3540,6 @@ PERMISSION_KEY	work:acceptances:attachments:read	1
 PERMISSION_KEY	work:acceptances:attachments:update:all	1
 PERMISSION_KEY	work:acceptances:attachments:update:own	1
 PERMISSION_KEY	work:acceptances:delete:all	1
-PERMISSION_KEY	work:acceptances:history:export	1
 PERMISSION_KEY	work:acceptances:history:read	1
 PERMISSION_KEY	work:acceptances:read:all	1
 PERMISSION_KEY	work:acceptances:read:own	1
@@ -3511,7 +3547,6 @@ PERMISSION_KEY	work:acceptances:related:read	1
 PERMISSION_KEY	work:acceptances:update:all	1
 PERMISSION_KEY	work:acceptances:update:own	1
 PERMISSION_KEY	work:approvals:delete:all	1
-PERMISSION_KEY	work:approvals:history:export	1
 PERMISSION_KEY	work:approvals:history:read	1
 PERMISSION_KEY	work:approvals:parent:read	1
 PERMISSION_KEY	work:approvals:read:all	1
@@ -3519,17 +3554,21 @@ PERMISSION_KEY	work:approvals:read:own	1
 PERMISSION_KEY	work:approvals:related:read	1
 PERMISSION_KEY	work:approvals:update:all	1
 PERMISSION_KEY	work:approvals:update:own	1
+PERMISSION_KEY	work:manual_tasks:assign:all	1
 PERMISSION_KEY	work:manual_tasks:attachments:read	1
 PERMISSION_KEY	work:manual_tasks:attachments:update:all	1
 PERMISSION_KEY	work:manual_tasks:attachments:update:own	1
 PERMISSION_KEY	work:manual_tasks:delete:all	1
-PERMISSION_KEY	work:manual_tasks:history:export	1
+PERMISSION_KEY	work:manual_tasks:execute:all	1
 PERMISSION_KEY	work:manual_tasks:history:read	1
 PERMISSION_KEY	work:manual_tasks:read:all	1
 PERMISSION_KEY	work:manual_tasks:read:own	1
 PERMISSION_KEY	work:manual_tasks:related:read	1
 PERMISSION_KEY	work:manual_tasks:update:all	1
 PERMISSION_KEY	work:manual_tasks:update:own	1
+PERMISSION_KEY	work:manual_tasks:work_notes:read	1
+PERMISSION_KEY	work:manual_tasks:work_notes:update:all	1
+PERMISSION_KEY	work:manual_tasks:work_notes:update:own	1
 PERMISSION_KEY	work:module:access	1
 PERMISSION_KEY	work:requests:assign:all	1
 PERMISSION_KEY	work:requests:assign:own	1
@@ -3550,12 +3589,12 @@ PERMISSION_KEY	work:requests:chat_requester:read	1
 PERMISSION_KEY	work:requests:delete:all	1
 PERMISSION_KEY	work:requests:escalate:all	1
 PERMISSION_KEY	work:requests:escalate:own	1
-PERMISSION_KEY	work:requests:history:export	1
 PERMISSION_KEY	work:requests:history:read	1
 PERMISSION_KEY	work:requests:process:read	1
 PERMISSION_KEY	work:requests:read:all	1
 PERMISSION_KEY	work:requests:read:own	1
 PERMISSION_KEY	work:requests:related:read	1
+PERMISSION_KEY	work:requests:work:execute:all	1
 PERMISSION_KEY	work:requests:work:read	1
 PERMISSION_KEY	work:requests:work:update:all	1
 PERMISSION_KEY	work:requests:work:update:own	1
@@ -3618,6 +3657,8 @@ SETTING_KEY	AdminApp.Catalog|allow.public.access|all	true|false|ab678747d1d8d0bc
 SETTING_KEY	AdminApp.Forms|allowed.languages|all	true|false|82b13406fa9ca471014c60e669e04a0d
 SETTING_KEY	AdminApp.Practices|escalation.company_head.policy|all	false|false|156bf01916f28fd9a8a7ce948946095b
 SETTING_KEY	AdminApp.Practices|escalation.practice_manager.policy|all	false|false|4a6a8b0b5543da5103f21444ee3476ef
+SETTING_KEY	AdminApp.Practices|lifecycle.auto_close_after_hours|all	false|false|357cc21172eb43fcd2d387fb1731c1ac
+SETTING_KEY	AdminApp.Practices|lifecycle.auto_close_enabled|all	false|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	AdminApp.Practices|priority.matrix|all	false|false|8e8bc8f9db5192719792bb9621f5302e
 SETTING_KEY	AdminApp.Practices|time_tracking.require_actual_on_close|all	false|false|ab678747d1d8d0bcf93576dfe6bfeede
 SETTING_KEY	AdminApp.Products.Fs.Quotas|entity.max.bytes|all	false|false|c32312b5d0147cb4464f1301a1822bd7
@@ -3802,6 +3843,7 @@ TABLE	comm_messages	r
 TABLE	comm_subscriptions	r
 TABLE	currencies	r
 TABLE	email_log	r
+TABLE	encryption_keys	r
 TABLE	entity_acl	r
 TABLE	entity_acl_groups	r
 TABLE	entity_acl_users	r
@@ -3900,12 +3942,15 @@ TABLE	worker_jobs	r
 TRIGGER	activity_acceptances.tgr_activity_acceptances_assign_number	CREATE TRIGGER tgr_activity_acceptances_assign_number BEFORE INSERT ON app.activity_acceptances FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_acceptances_assign_number()
 TRIGGER	activity_acceptances.tgr_activity_acceptances_set_updated_at	CREATE TRIGGER tgr_activity_acceptances_set_updated_at BEFORE UPDATE ON app.activity_acceptances FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	activity_acceptances.tgr_activity_acceptances_stamp_immutable	CREATE TRIGGER tgr_activity_acceptances_stamp_immutable BEFORE UPDATE ON app.activity_acceptances FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_acceptances_stamp_immutable()
+TRIGGER	activity_acceptances.tgr_activity_acceptances_status_transition	CREATE TRIGGER tgr_activity_acceptances_status_transition BEFORE UPDATE ON app.activity_acceptances FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_acceptances_status_transition()
 TRIGGER	activity_approvals.tgr_activity_approvals_assign_number	CREATE TRIGGER tgr_activity_approvals_assign_number BEFORE INSERT ON app.activity_approvals FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_approvals_assign_number()
 TRIGGER	activity_approvals.tgr_activity_approvals_set_updated_at	CREATE TRIGGER tgr_activity_approvals_set_updated_at BEFORE UPDATE ON app.activity_approvals FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	activity_approvals.tgr_activity_approvals_stamp_immutable	CREATE TRIGGER tgr_activity_approvals_stamp_immutable BEFORE UPDATE ON app.activity_approvals FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_approvals_stamp_immutable()
+TRIGGER	activity_approvals.tgr_activity_approvals_status_transition	CREATE TRIGGER tgr_activity_approvals_status_transition BEFORE UPDATE ON app.activity_approvals FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_approvals_status_transition()
 TRIGGER	activity_manual_tasks.tgr_activity_manual_tasks_assign_number	CREATE TRIGGER tgr_activity_manual_tasks_assign_number BEFORE INSERT ON app.activity_manual_tasks FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_manual_tasks_assign_number()
 TRIGGER	activity_manual_tasks.tgr_activity_manual_tasks_set_updated_at	CREATE TRIGGER tgr_activity_manual_tasks_set_updated_at BEFORE UPDATE ON app.activity_manual_tasks FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	activity_manual_tasks.tgr_activity_manual_tasks_stamp_immutable	CREATE TRIGGER tgr_activity_manual_tasks_stamp_immutable BEFORE UPDATE ON app.activity_manual_tasks FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_manual_tasks_stamp_immutable()
+TRIGGER	activity_manual_tasks.tgr_activity_manual_tasks_status_transition	CREATE TRIGGER tgr_activity_manual_tasks_status_transition BEFORE UPDATE ON app.activity_manual_tasks FOR EACH ROW EXECUTE FUNCTION app.tgr_activity_manual_tasks_status_transition()
 TRIGGER	agreement_acceptances.tgr_agreement_acceptances_immutable	CREATE TRIGGER tgr_agreement_acceptances_immutable BEFORE DELETE OR UPDATE ON app.agreement_acceptances FOR EACH ROW EXECUTE FUNCTION app.tgr_agreement_acceptances_immutable()
 TRIGGER	app_settings.validate_module_allowed_languages_trigger	CREATE TRIGGER validate_module_allowed_languages_trigger BEFORE INSERT OR UPDATE ON app.app_settings FOR EACH ROW WHEN (new.setting_name::text = 'allowed.languages'::text AND new.section_path::text <> 'Application.RegionalSettings'::text) EXECUTE FUNCTION app.validate_module_allowed_languages()
 TRIGGER	app_settings.validate_regional_settings_trigger	CREATE TRIGGER validate_regional_settings_trigger BEFORE INSERT OR UPDATE ON app.app_settings FOR EACH ROW WHEN (new.section_path::text = 'Application.RegionalSettings'::text AND (new.setting_name::text = ANY (ARRAY['current.timezone'::character varying, 'default.language'::character varying, 'languages.scope'::character varying]::text[]))) EXECUTE FUNCTION app.validate_regional_settings()
@@ -3918,6 +3963,7 @@ TRIGGER	comm_conversations.tgr_comm_conversations_assign_channel_number	CREATE T
 TRIGGER	comm_conversations.tgr_comm_conversations_immutable_fields	CREATE TRIGGER tgr_comm_conversations_immutable_fields BEFORE UPDATE ON app.comm_conversations FOR EACH ROW EXECUTE FUNCTION app.tgr_comm_conversations_immutable_fields()
 TRIGGER	comm_conversations.tgr_comm_conversations_set_updated_at	CREATE TRIGGER tgr_comm_conversations_set_updated_at BEFORE UPDATE ON app.comm_conversations FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	comm_messages.tgr_comm_messages_set_updated_at	CREATE TRIGGER tgr_comm_messages_set_updated_at BEFORE UPDATE ON app.comm_messages FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
+TRIGGER	encryption_keys.tgr_encryption_keys_set_updated_at	CREATE TRIGGER tgr_encryption_keys_set_updated_at BEFORE UPDATE ON app.encryption_keys FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	entity_acl.tgr_entity_acl_set_updated_at	CREATE TRIGGER tgr_entity_acl_set_updated_at BEFORE UPDATE ON app.entity_acl FOR EACH ROW EXECUTE FUNCTION app.tgr_set_updated_at()
 TRIGGER	event_object_schemas.tgr_event_object_schemas_guard_delete	CREATE TRIGGER tgr_event_object_schemas_guard_delete BEFORE DELETE ON app.event_object_schemas FOR EACH ROW EXECUTE FUNCTION app.tgr_event_object_schemas_guard_delete()
 TRIGGER	event_outbox.trg_event_outbox_notify	CREATE TRIGGER trg_event_outbox_notify AFTER INSERT ON app.event_outbox FOR EACH ROW EXECUTE FUNCTION app.notify_event_outbox()

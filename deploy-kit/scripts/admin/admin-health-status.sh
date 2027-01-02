@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.28.12
+# Version: 0.29.24
 # Purpose: Print a JSON health snapshot for the admin panel.
 # File: admin-health-status.sh
 # Logic: Default mode reports container state, live probes, host checks, and
@@ -10,6 +10,10 @@
 #        sudo -S grep with that password when the env file is not readable
 #        by the current user. Each container also reports CPU percent, memory,
 #        and a disk usage figure (volume, state directory, or container layer).
+#
+# Changes in v0.29.24:
+# - letsencrypt TLS check falls back to the ACME certificate stored in reverse-proxy (/data/caddy/certificates) when openssl s_client cannot read the peer certificate, as with OpenSSL 3.0 against the x25519mlkem768-only handshake.
+# - letsencrypt TLS check reports fail for an expired certificate and warn when it expires within 14 days, the same as manual mode.
 #
 # Changes in v0.28.12:
 # - Container JSON adds cpu_percent, disk_usage_bytes, and disk_source.
@@ -1029,8 +1033,29 @@ check_tls() {
     meta="$(read_peer_cert "${sclient[@]}")"
     end_raw="$(printf '%s\n' "${meta}" | sed -n 's/^notAfter=//p' | head -1 || true)"
     end_raw="$(trim "${end_raw}")"
+    # reverse-proxy accepts only x25519mlkem768, which OpenSSL < 3.5 cannot
+    # negotiate. Read the certificate Caddy stored for this domain instead.
+    # Caddy lowercases the domain in its storage paths.
+    if [[ -z "${end_raw}" && -n "${domain}" && "${HAVE_PODMAN}" -eq 1 ]]; then
+      meta="$(read_peer_cert podman exec reverse-proxy sh -c 'find /data/caddy/certificates -type f -name "$1.crt" 2>/dev/null | head -n1 | xargs -r cat' _ "$(printf '%s' "${domain}" | tr '[:upper:]' '[:lower:]')")"
+      end_raw="$(printf '%s\n' "${meta}" | sed -n 's/^notAfter=//p' | head -1 || true)"
+      end_raw="$(trim "${end_raw}")"
+    fi
     if [[ -n "${end_raw}" ]]; then
-      append_check "tls_cert" "TLS certificate" "ok" "valid until ${end_raw}" "false"
+      end_epoch="$(epoch_from_openssl_date "${end_raw}")"
+      if [[ ! "${end_epoch}" =~ ^[0-9]+$ ]]; then
+        append_check "tls_cert" "TLS certificate" "fail" "could not parse certificate expiry (${end_raw})" "false"
+        return 0
+      fi
+      now="$(date +%s)"
+      soon="$((now + 14 * 86400))"
+      if [[ "${end_epoch}" -le "${now}" ]]; then
+        append_check "tls_cert" "TLS certificate" "fail" "certificate expired on ${end_raw}" "false"
+      elif [[ "${end_epoch}" -le "${soon}" ]]; then
+        append_check "tls_cert" "TLS certificate" "warn" "certificate expires within 14 days (${end_raw})" "false"
+      else
+        append_check "tls_cert" "TLS certificate" "ok" "valid until ${end_raw}" "false"
+      fi
     else
       append_check "tls_cert" "TLS certificate" "warn" "TLS endpoint 127.0.0.1:${https_port} did not present a certificate" "false"
     fi

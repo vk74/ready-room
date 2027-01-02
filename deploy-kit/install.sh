@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,11 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.29.24:
+# - deploy_prepare_jwt_secret generates the HS512 keyring jwt_secret.json with gen-jwt-hs512-secret.sh, or copies it from APP_JWT_SECRET_FILE_PATH. The default Podman secret name is jwt_secret.
+# - Restore registers jwt_secret.json and generates a fresh keyring when the backup has none. When the kit synchronized from an older backup still expects JWT_PRIVATE_KEY_PATH, restore keeps that release's RS256 key.
+# - Wiping an installation before restore removes both the jwt_secret and the legacy jwt_private_key Podman secrets.
 #
 # Changes in v0.29.21:
 # - Generate, validate, and mount the master encryption key as Podman secret encryption_key. Auto-generation is refused when app.encryption_keys already has rows.
@@ -4070,7 +4075,7 @@ load_deploy_env() {
   else
     export APP_FS_DATA_PATH="${APP_FS_DATA_PATH:-${APP_DATA_PATH:-}}"
   fi
-  export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_private_key}"
+  export APP_JWT_SECRET_NAME="${APP_JWT_SECRET_NAME:-jwt_secret}"
   export APP_ADMIN_DB_USERNAME="${APP_ADMIN_DB_USERNAME:-evidba}"
   export APP_PGADMIN_ENABLED="${APP_PGADMIN_ENABLED:-false}"
   export APP_PGADMIN_IMAGE="${APP_PGADMIN_IMAGE:-docker.io/dpage/pgadmin4:9.19}"
@@ -4166,28 +4171,95 @@ deploy_create_or_update_secret_from_file() {
   podman secret create "${secret_name}" "${file_path}" >/dev/null
 }
 
+# deploy_generate_jwt_secret writes a fresh HS512 keyring to ${APP_STATE_DIR}/secrets/jwt_secret.json.
+deploy_generate_jwt_secret() {
+  local generator="${SCRIPTS_DIR}/tls/gen-jwt-hs512-secret.sh"
+  require_cmd openssl || die "Missing command: openssl"
+  [[ -f "${generator}" ]] || die "missing ${generator}"
+  log "Generating new JWT secret..."
+  chmod +x "${generator}"
+  "${generator}" "${APP_STATE_DIR:-}/secrets" "jwt_secret.json" >/dev/null || die "failed to generate JWT secret"
+  log "OK: JWT secret generated."
+}
+
+# deploy_prepare_jwt_secret generates or copies the HS512 keyring, then registers the Podman secret.
 deploy_prepare_jwt_secret() {
   require_cmd podman || die "Missing command: podman"
-  local target="${APP_STATE_DIR:-}/secrets/jwt_private_key.pem"
+  local target="${APP_STATE_DIR:-}/secrets/jwt_secret.json"
   if [[ "${APP_JWT_GENERATE_KEY:-}" == "true" ]]; then
-    log "Generating new JWT key pair..."
-    require_cmd openssl || die "Missing command: openssl"
-    chmod +x "${SCRIPTS_DIR}/tls/gen-jwt-rs256-keypair.sh"
-    "${SCRIPTS_DIR}/tls/gen-jwt-rs256-keypair.sh" "${APP_STATE_DIR:-}/secrets" "jwt_private_key.pem" >/dev/null
-    log "OK: JWT key pair generated."
-  elif [[ -n "${APP_JWT_PRIVATE_KEY_PEM_PATH:-}" ]]; then
-    log "Using provided JWT key from file..."
-    cp -f "${APP_JWT_PRIVATE_KEY_PEM_PATH:-}" "${target}"
-    chmod 600 "${target}"
-  elif [[ -n "${APP_JWT_PRIVATE_KEY_PEM_INLINE:-}" ]]; then
-    log "Using provided JWT key from inline config..."
-    printf "%s\n" "${APP_JWT_PRIVATE_KEY_PEM_INLINE:-}" > "${target}"
+    deploy_generate_jwt_secret
+  elif [[ -n "${APP_JWT_SECRET_FILE_PATH:-}" ]]; then
+    [[ -f "${APP_JWT_SECRET_FILE_PATH}" ]] || die "JWT secret file not found: ${APP_JWT_SECRET_FILE_PATH}"
+    log "Using provided JWT secret from file..."
+    if [[ ! "${APP_JWT_SECRET_FILE_PATH}" -ef "${target}" ]]; then
+      cp -f "${APP_JWT_SECRET_FILE_PATH}" "${target}"
+    fi
     chmod 600 "${target}"
   else
-    die "JWT key not provided. Set APP_JWT_GENERATE_KEY=true or provide APP_JWT_PRIVATE_KEY_PEM_PATH or APP_JWT_PRIVATE_KEY_PEM_INLINE."
+    die "JWT secret not provided. Set APP_JWT_GENERATE_KEY=true or provide APP_JWT_SECRET_FILE_PATH."
   fi
   deploy_create_or_update_secret_from_file "${APP_JWT_SECRET_NAME:-}" "${target}"
   log "OK: created/updated podman secret ${APP_JWT_SECRET_NAME:-}"
+}
+
+# restore_legacy_jwt_secret registers the RS256 key for a pre-0.29.24 kit that
+# restore_sync_deploy_kit installed. That kit's backend reads JWT_PRIVATE_KEY_PATH
+# and the kit ships its own gen-jwt-rs256-keypair.sh.
+restore_legacy_jwt_secret() {
+  local jwt_key_file="${APP_STATE_DIR:-}/secrets/jwt_private_key.pem"
+  local configured_name=""
+  configured_name="$(_restore_read_env_value "${TARGET_SECRETS}" "APP_JWT_SECRET_NAME")"
+  [[ -n "${configured_name}" ]] || configured_name="$(_restore_read_env_value "${TARGET_ENV}" "APP_JWT_SECRET_NAME")"
+  export APP_JWT_SECRET_NAME="${configured_name:-jwt_private_key}"
+
+  if [[ ! -f "${jwt_key_file}" ]]; then
+    warn "jwt key not found in backup; preparing it from configuration"
+    mkdir -p "${APP_STATE_DIR:-}/secrets"
+    if [[ "${APP_JWT_GENERATE_KEY:-}" == "true" ]]; then
+      require_cmd openssl || die "Missing command: openssl"
+      chmod +x "${SCRIPTS_DIR}/tls/gen-jwt-rs256-keypair.sh"
+      "${SCRIPTS_DIR}/tls/gen-jwt-rs256-keypair.sh" "${APP_STATE_DIR:-}/secrets" "jwt_private_key.pem" >/dev/null
+    elif [[ -n "${APP_JWT_PRIVATE_KEY_PEM_PATH:-}" ]]; then
+      cp -f "${APP_JWT_PRIVATE_KEY_PEM_PATH}" "${jwt_key_file}"
+      chmod 600 "${jwt_key_file}"
+    elif [[ -n "${APP_JWT_PRIVATE_KEY_PEM_INLINE:-}" ]]; then
+      printf "%s\n" "${APP_JWT_PRIVATE_KEY_PEM_INLINE}" > "${jwt_key_file}"
+      chmod 600 "${jwt_key_file}"
+    else
+      die "JWT key not provided. Set APP_JWT_GENERATE_KEY=true or provide APP_JWT_PRIVATE_KEY_PEM_PATH or APP_JWT_PRIVATE_KEY_PEM_INLINE."
+    fi
+  fi
+  deploy_create_or_update_secret_from_file "${APP_JWT_SECRET_NAME}" "${jwt_key_file}"
+  printf "  ${SYM_OK} registered jwt podman secret\n"
+}
+
+# restore_prepare_jwt_secret registers the JWT Podman secret in the format the
+# synchronized deploy kit expects. A backup without jwt_secret.json gets a fresh
+# HS512 keyring unless the restored configuration names its own keyring file.
+restore_prepare_jwt_secret() {
+  if grep -q '^Environment=JWT_PRIVATE_KEY_PATH=' "${TPL_DIR}/be.container" 2>/dev/null; then
+    restore_legacy_jwt_secret
+    return 0
+  fi
+
+  local jwt_key_file="${APP_STATE_DIR:-}/secrets/jwt_secret.json"
+  if [[ ! -f "${jwt_key_file}" ]]; then
+    mkdir -p "${APP_STATE_DIR:-}/secrets"
+    if [[ "${APP_JWT_GENERATE_KEY:-}" != "true" && -n "${APP_JWT_SECRET_FILE_PATH:-}" ]]; then
+      warn "jwt secret not found in backup; preparing it from configuration"
+      deploy_prepare_jwt_secret
+      return 0
+    fi
+    warn "jwt secret not found in backup; generating a new one"
+    deploy_generate_jwt_secret
+    # A pre-0.29.24 configuration may disable generation in favor of a retired RSA key.
+    if [[ "${APP_JWT_GENERATE_KEY:-}" != "true" ]]; then
+      deploy_upsert_secret_key "APP_JWT_GENERATE_KEY" "true"
+      APP_JWT_GENERATE_KEY="true"
+    fi
+  fi
+  deploy_create_or_update_secret_from_file "${APP_JWT_SECRET_NAME:-}" "${jwt_key_file}"
+  printf "  ${SYM_OK} registered jwt podman secret\n"
 }
 
 deploy_prepare_valkey_secret() {
@@ -4964,7 +5036,7 @@ wipe_existing_installation_for_restore() {
     wipe_bind_volume_dir_for_restore "${old_fs_path}" "fs"
   fi
 
-  local _secrets="jwt_private_key fs_credentials valkey_password"
+  local _secrets="jwt_secret jwt_private_key fs_credentials valkey_password"
   [[ -n "${old_jwt_secret}" ]] && _secrets="${_secrets} ${old_jwt_secret}"
   [[ -n "${old_fs_secret}" ]] && _secrets="${_secrets} ${old_fs_secret}"
   [[ -n "${old_valkey_secret}" ]] && _secrets="${_secrets} ${old_valkey_secret}"
@@ -5485,6 +5557,7 @@ execute_restore() {
   if [[ -d "${data_dir}/secrets" ]]; then
     mkdir -p "${jwt_state_dir}"
     cp -f "${data_dir}/secrets"/* "${jwt_state_dir}/" 2>/dev/null || true
+    chmod 600 "${jwt_state_dir}"/*.json 2>/dev/null || true
     chmod 600 "${jwt_state_dir}"/*.pem 2>/dev/null || true
     printf "  ${SYM_OK} restored jwt secrets\n"
   else
@@ -5514,14 +5587,7 @@ execute_restore() {
   restore_validate_or_pick_data_paths
 
   # Steps 11-13: secrets, templates, firewall, daemon-reload.
-  local jwt_key_file="${APP_STATE_DIR:-}/secrets/jwt_private_key.pem"
-  if [[ -f "${jwt_key_file}" ]]; then
-    deploy_create_or_update_secret_from_file "${APP_JWT_SECRET_NAME:-}" "${jwt_key_file}"
-    printf "  ${SYM_OK} registered jwt podman secret\n"
-  else
-    warn "jwt key not found in backup; preparing it from configuration"
-    deploy_prepare_jwt_secret
-  fi
+  restore_prepare_jwt_secret
 
   deploy_prepare_valkey_secret
   printf "  ${SYM_OK} registered valkey podman secret\n"

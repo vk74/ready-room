@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Shared template rendering functions for application deploy and update processes.
 # Deployment file: render-templates.sh
 # Logic: Sourced by install.sh and apply-update.sh. Provides functions to render quadlet templates,
@@ -17,6 +17,9 @@
 #   APP_QUADLET_DIR — path to ~/.config/containers/systemd/
 #   APP_STATE_DIR   — path to config/state/ directory
 #   TLS_DIR         — path to config/tls/ directory
+#
+# Changes in v0.29.24:
+# - deploy_render_caddyfile() adds the global option key_type p384 in letsencrypt mode, so ACME certificates use ECDSA P-384 keys.
 #
 # Changes in v0.29.21:
 # - Add APP_ENCRYPTION_KEY_SECRET_NAME to deploy_render_template_file() keys and to deploy_is_system_locked_env_key().
@@ -354,7 +357,8 @@ deploy_render_caddyfile() {
     export APP_TLS_SITE_BLOCK="${APP_TLS_SITE_BLOCK//\{\{APP_TLS_CERT_IN_CONTAINER\}\}/${APP_TLS_CERT_IN_CONTAINER:-}}"
     export APP_TLS_SITE_BLOCK="${APP_TLS_SITE_BLOCK//\{\{APP_TLS_KEY_IN_CONTAINER\}\}/${APP_TLS_KEY_IN_CONTAINER:-}}"
   else
-    export APP_CADDY_GLOBAL_OPTIONS="email ${APP_ACME_EMAIL:-admin@example.com}"
+    # ACME certificates use ECDSA P-384 keys.
+    export APP_CADDY_GLOBAL_OPTIONS=$'email '"${APP_ACME_EMAIL:-admin@example.com}"$'\n\tkey_type p384'
     export APP_HTTP_REDIRECT_BLOCK="http://${APP_DOMAIN:-}:${APP_HTTP_PORT:-} {
 	redir https://${APP_DOMAIN:-}{uri} permanent
 }"

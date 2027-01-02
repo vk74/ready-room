@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.21
+# Version: 0.29.24
 # Purpose: Full uninstall of application: containers, volumes, secrets, images, state, config, quadlets, cockpit panels, UFW rules, sysctl, apt packages.
 # File: uninstall.sh
 # Backend script, called from install.sh (option 5) or evi-reconfigure.sh. Can be run standalone.
 # Logic: Single confirmation (type 'yes'), stop services, remove podman resources, remove dirs (config/ with sudo for pgadmin data), quadlets, systemd reload,
 #        then sudo block: cockpit panels, UFW rules by number for ports 80/443/9090/5445, sysctl, apt remove. Prints instruction to run rm -rf ~/evi.
+#
+# Changes in v0.29.24:
+# - The default JWT Podman secret is jwt_secret. A leftover legacy jwt_private_key secret is removed when present.
 #
 # Changes in v0.29.21:
 # - Remove the Podman secret named by APP_ENCRYPTION_KEY_SECRET_NAME (fallback encryption_key) together with the JWT, file-storage, and Valkey secrets.
@@ -240,7 +243,7 @@ main() {
   log "reading current env settings for secrets and bind paths..."
   # Read secret names from config/app.env so custom *_SECRET_NAME values are honoured.
   # Missing file keeps the default secret names.
-  local jwt_name="jwt_private_key" fs_name="fs_credentials" valkey_name="valkey_password"
+  local jwt_name="jwt_secret" fs_name="fs_credentials" valkey_name="valkey_password"
   local encryption_name="encryption_key"
   local db_data_path="" fs_data_path=""
   local env_file=""
@@ -266,6 +269,14 @@ main() {
       printf "  %s secret %s (not found or already removed)\n" "${SYM_PENDING}" "${s}"
     fi
   done
+  # Installs upgraded from a pre-0.29.24 release can still hold the RS256 secret.
+  if [[ "${jwt_name}" != "jwt_private_key" ]] && podman secret inspect jwt_private_key >/dev/null 2>&1; then
+    if podman secret rm jwt_private_key 2>/dev/null; then
+      printf "  %s removed secret %s\n" "${SYM_OK}" "jwt_private_key"
+    else
+      printf "  %s secret %s (not found or already removed)\n" "${SYM_PENDING}" "jwt_private_key"
+    fi
+  fi
 
   log "removing external bind directories for DB/FS (if configured)..."
   remove_bind_volume_dir "${db_data_path}" "db" "db volume"

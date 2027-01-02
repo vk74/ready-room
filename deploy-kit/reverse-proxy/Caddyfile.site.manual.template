@@ -1,7 +1,10 @@
-# Version: 0.26.2
+# Version: 0.29.24
 # Purpose: Caddy site block template for manual TLS certificate/key.
 # Deployment file: Caddyfile.site.manual.template
 # Logic: Used by install.sh (deploy) when APP_TLS_MODE=manual.
+#
+# Changes in v0.29.24:
+# - Accept only TLS 1.3 with the hybrid post-quantum key exchange x25519mlkem768.
 #
 # Changes in v0.26.2:
 # - Rename EVI_* configuration keys and template placeholders to APP_* (EVI_APP_DB_PASSWORD becomes APP_DB_PASSWORD).
@@ -53,7 +56,10 @@
 	encode zstd gzip
 
 	# Manual TLS cert/key paths inside container (mounted by Quadlet)
-	tls {{APP_TLS_CERT_IN_CONTAINER}} {{APP_TLS_KEY_IN_CONTAINER}}
+	tls {{APP_TLS_CERT_IN_CONTAINER}} {{APP_TLS_KEY_IN_CONTAINER}} {
+		protocols tls1.3
+		curves x25519mlkem768
+	}
 
 	# Basic security headers
 	# Note: HSTS with preload removed for self-signed certificates to allow Chrome bypass
