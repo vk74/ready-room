@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.25
+# Version: 0.29.26
 # Purpose: Report, rotate, and export the application master encryption key (KEK)
 #          and data-encryption keys (DEK) for a deployment directory.
 # File: rotate-encryption-key.sh
@@ -16,6 +16,9 @@
 # - --export-kek requires root or a sudo password on stdin, logs an audit line, and
 #   prints JSON with the current KEK.
 # - --keygen-escrow, --seal-kek, and --open-kek manage offline HPKE escrow of the KEK.
+#
+# Changes in v0.29.26:
+# - load_runtime_env() returns success when APP_ENCRYPTION_KEY_SECRET_NAME is already set, so --status, --export-kek, and KEK rotation no longer exit 1 under set -e.
 #
 # Changes in v0.29.25:
 # - --status reports expires_at, operations_count, and max_operations of the active data key.
@@ -190,9 +193,13 @@ read_file_key() {
 
 load_runtime_env() {
   APP_POSTGRES_DB="$(read_file_key "${ENV_FILE}" APP_POSTGRES_DB)"
-  [[ -z "${APP_POSTGRES_DB}" ]] && APP_POSTGRES_DB="maindb"
+  if [[ -z "${APP_POSTGRES_DB}" ]]; then
+    APP_POSTGRES_DB="maindb"
+  fi
   APP_ENCRYPTION_KEY_SECRET_NAME="$(read_file_key "${ENV_FILE}" APP_ENCRYPTION_KEY_SECRET_NAME)"
-  [[ -z "${APP_ENCRYPTION_KEY_SECRET_NAME}" ]] && APP_ENCRYPTION_KEY_SECRET_NAME="encryption_key"
+  if [[ -z "${APP_ENCRYPTION_KEY_SECRET_NAME}" ]]; then
+    APP_ENCRYPTION_KEY_SECRET_NAME="encryption_key"
+  fi
 }
 
 authorize_export() {

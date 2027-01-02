@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Full uninstall of application: containers, volumes, secrets, images, state, config, quadlets, cockpit panels, UFW rules, sysctl, apt packages.
 # File: uninstall.sh
 # Backend script, called from install.sh (option 5) or evi-reconfigure.sh. Can be run standalone.
 # Logic: Single confirmation (type 'yes'), stop services, remove podman resources, remove dirs (config/ with sudo for pgadmin data), quadlets, systemd reload,
 #        then sudo block: cockpit panels, UFW rules by number for ports 80/443/9090/5445, sysctl, apt remove. Prints instruction to run rm -rf ~/evi.
+#
+# Changes in v0.29.26:
+# - Remove the internal_* Podman secrets of the internal PKI. Their source files in config/state/internal-pki go away with the config directory.
 #
 # Changes in v0.29.24:
 # - The default JWT Podman secret is jwt_secret. A leftover legacy jwt_private_key secret is removed when present.
@@ -277,6 +280,19 @@ main() {
       printf "  %s secret %s (not found or already removed)\n" "${SYM_PENDING}" "jwt_private_key"
     fi
   fi
+  # Internal PKI secrets registered by scripts/tls/gen-internal-pki.sh.
+  local svc
+  local -a internal_secrets=(internal_ca_crt)
+  for svc in db state fs be worker reverse_proxy pgadmin; do
+    internal_secrets+=("internal_${svc}_crt" "internal_${svc}_key")
+  done
+  for s in "${internal_secrets[@]}"; do
+    if podman secret rm "${s}" 2>/dev/null; then
+      printf "  %s removed secret %s\n" "${SYM_OK}" "${s}"
+    else
+      printf "  %s secret %s (not found or already removed)\n" "${SYM_PENDING}" "${s}"
+    fi
+  done
 
   log "removing external bind directories for DB/FS (if configured)..."
   remove_bind_volume_dir "${db_data_path}" "db" "db volume"

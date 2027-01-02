@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Phase 4/5 of an application update: replace kits, merge env and secrets, update image tags, render templates, reload systemd, and refresh the disk monitor. Takes APP_HOME as $1. Does not pull images.
 # File: update-4-files-and-config.sh
+#
+# Changes in v0.29.26:
+# - ensure_internal_pki() runs after update_all_image_tags() and before rendering. It generates or renews the internal PKI in config/state/internal-pki with the new backend image and registers the internal_* Podman secrets.
 #
 # Changes in v0.29.24:
 # - ensure_jwt_hs512_secret() runs after ensure_encryption_key_and_secret(). It generates jwt_secret.json when the file is absent or lacks current.kid / current.secret, then writes the Podman secret named by APP_JWT_SECRET_NAME (default jwt_secret).
@@ -556,6 +559,36 @@ ensure_jwt_hs512_secret() {
   log_tee " ${SYM_OK} podman secret ${secret_name} updated"
 }
 
+# ensure_internal_pki generates or renews the internal PKI and registers its
+# Podman secrets. It must run after update_all_image_tags: only the new backend
+# image supports --gen-internal-pki. Phase 1 already pulled that image.
+ensure_internal_pki() {
+  local env_file="${CONFIG_DIR}/app.env"
+  local generator="${APP_HOME}/scripts/tls/gen-internal-pki.sh"
+  local state_dir="${APP_STATE_DIR:-${CONFIG_DIR}/state}"
+  local image=""
+  local output=""
+
+  log_tee "ensuring internal PKI and podman secrets..."
+
+  if [[ -f "$env_file" ]]; then
+    image="$(grep '^APP_BE_IMAGE=' "$env_file" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true)"
+  fi
+  if [[ -z "${image}" ]]; then
+    log_tee " ${SYM_FAIL} APP_BE_IMAGE is not set in ${env_file}"
+    exit 1
+  fi
+  if [[ ! -f "${generator}" ]]; then
+    log_tee " ${SYM_FAIL} ${generator} not found"
+    exit 1
+  fi
+  if ! output="$(bash "${generator}" "${state_dir}/internal-pki" "${image}" 2>&1)"; then
+    log_tee " ${SYM_FAIL} failed to prepare internal PKI: ${output}"
+    exit 1
+  fi
+  log_tee " ${SYM_OK} ${output#OK: }"
+}
+
 # --- Load env+secrets, source render-templates.sh, render quadlets and configs ---
 load_env_and_render() {
   log_tee "loading environment and rendering templates..."
@@ -752,6 +785,7 @@ merge_secrets
 ensure_encryption_key_and_secret
 ensure_jwt_hs512_secret
 update_all_image_tags
+ensure_internal_pki
 load_env_and_render || exit 1
 daemon_reload
 refresh_disk_monitor

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Shared template rendering functions for application deploy and update processes.
 # Deployment file: render-templates.sh
 # Logic: Sourced by install.sh and apply-update.sh. Provides functions to render quadlet templates,
@@ -13,10 +13,13 @@
 # Required variables before source (contract):
 #   TPL_DIR         — path to quadlet-templates/ directory
 #   PROXY_DIR       — path to reverse-proxy/ directory (Caddyfile templates)
-#   DEPLOY_KIT_DIR  — path to deploy kit root (for pgadmin template)
+#   DEPLOY_KIT_DIR  — path to deploy kit root (for pgadmin template and db/pg_hba.conf)
 #   APP_QUADLET_DIR — path to ~/.config/containers/systemd/
 #   APP_STATE_DIR   — path to config/state/ directory
 #   TLS_DIR         — path to config/tls/ directory
+#
+# Changes in v0.29.26:
+# - deploy_render_quadlets() copies db/pg_hba.conf to ${APP_STATE_DIR}/db/pg_hba.conf through deploy_install_pg_hba_conf() and fails when the source is missing or cannot be copied.
 #
 # Changes in v0.29.24:
 # - deploy_render_caddyfile() adds the global option key_type p384 in letsencrypt mode, so ACME certificates use ECDSA P-384 keys.
@@ -375,7 +378,24 @@ deploy_render_caddyfile() {
   log "OK: rendered Caddyfile to ${APP_STATE_DIR:-}/reverse-proxy/Caddyfile"
 }
 
+# Copy the PostgreSQL client authentication rules that db.container mounts.
+# The destination is rewritten in place so a running container's bind mount
+# sees the new content. Mode 644 lets the postgres user (uid 999) read it.
+# verify-instance.sh wraps this function to redirect dry-run output.
+deploy_install_pg_hba_conf() {
+  local src="$1" dst="$2"
+  if [[ ! -f "${src}" ]]; then
+    printf 'render-templates.sh: pg_hba.conf not found: %s\n' "${src}" >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "${dst}")" || return 1
+  cp "${src}" "${dst}" || return 1
+  chmod 644 "${dst}" || return 1
+}
+
 deploy_render_quadlets() {
+  # Callers may run this inside an if condition, where set -e does not apply.
+  deploy_install_pg_hba_conf "${DEPLOY_KIT_DIR}/db/pg_hba.conf" "${APP_STATE_DIR:-}/db/pg_hba.conf" || return 1
   export APP_LIMIT_MEM_STATE="${APP_LIMIT_MEM_STATE:-10%}"
   export APP_PODMANARGS_LIMITS_PROXY
   export APP_PODMANARGS_LIMITS_FE

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Interactive installer for application production deployment (images-only; no build).
 # Deployment file: install.sh
 # Logic:
@@ -13,6 +13,12 @@
 #   menu stays even if both env files exist.
 # - Non-interactive: __cockpit_apply_restart re-runs run_deploy_init + systemctl restart without prompts (Cockpit admin panel).
 # - Non-interactive: __continue_deploy resumes deploy_full() after exec re-launch with version-matched installer.
+#
+# Changes in v0.29.26:
+# - deploy_prepare_internal_pki generates or renews the internal PKI in config/state/internal-pki and registers the internal_* Podman secrets before services start. Deploy runs it after the image pull; apply and restart, the Cockpit apply entry point, and restore run it too and pull a missing backend image.
+# - Restore skips the internal PKI when the kit synchronized from an older backup does not use INTERNAL_TLS. Wiping an installation before restore removes the internal_* Podman secrets.
+# - Kit download and restore copy the db/ directory that holds pg_hba.conf.
+# - The APP_FS_IMAGE fallback is seaweedfs:4.60, which supports ML-DSA certificates.
 #
 # Changes in v0.29.24:
 # - deploy_prepare_jwt_secret generates the HS512 keyring jwt_secret.json with gen-jwt-hs512-secret.sh, or copies it from APP_JWT_SECRET_FILE_PATH. The default Podman secret name is jwt_secret.
@@ -1987,7 +1993,7 @@ download_release_kit_archive() {
 
   local src="${staging_dir}/deploy-kit"
   local dir
-  for dir in scripts env quadlet-templates reverse-proxy state pgadmin systemd-templates; do
+  for dir in scripts env quadlet-templates reverse-proxy state db pgadmin systemd-templates; do
     if [[ -d "${src}/${dir}" ]]; then
       rm -rf "${SCRIPT_DIR}/${dir}"
       cp -a "${src}/${dir}" "${SCRIPT_DIR}/${dir}"
@@ -4082,7 +4088,7 @@ load_deploy_env() {
   export APP_PGADMIN_HOST="${APP_PGADMIN_HOST:-0.0.0.0}"
   export APP_PGADMIN_PORT="${APP_PGADMIN_PORT:-5445}"
   export APP_PGADMIN_EMAIL="${APP_PGADMIN_EMAIL:-${APP_PGADMIN_EMAIL_DEFAULT}}"
-  export APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.17}"
+  export APP_FS_IMAGE="${APP_FS_IMAGE:-docker.io/chrislusf/seaweedfs:4.60}"
   export APP_FS_S3_PORT="${APP_FS_S3_PORT:-8333}"
   export APP_FS_BUCKET="${APP_FS_BUCKET:-evi-fs}"
   export APP_FS_SECRET_NAME="${APP_FS_SECRET_NAME:-fs_credentials}"
@@ -4362,6 +4368,34 @@ deploy_prepare_encryption_secret() {
   log "OK: created/updated podman secret ${secret_name}"
 }
 
+# deploy_prepare_internal_pki generates or renews the internal PKI and registers
+# its Podman secrets. The generator runs inside APP_BE_IMAGE, so a missing image
+# is pulled first. Returns 1 on failure; callers decide how to stop.
+deploy_prepare_internal_pki() {
+  local generator="${SCRIPTS_DIR}/tls/gen-internal-pki.sh"
+  local image="${APP_BE_IMAGE:-}"
+  if [[ ! -f "${generator}" ]]; then
+    err "missing ${generator}"
+    return 1
+  fi
+  if [[ -z "${image}" ]]; then
+    err "APP_BE_IMAGE is required to prepare the internal PKI"
+    return 1
+  fi
+  if ! podman image exists "${image}"; then
+    log "pulling ${image} to prepare the internal PKI..."
+    if ! podman_pull_ghcr "${image}" >/dev/null; then
+      err "failed to pull ${image}"
+      return 1
+    fi
+  fi
+  log "preparing internal PKI..."
+  if ! bash "${generator}" "${APP_STATE_DIR:-}/internal-pki" "${image}"; then
+    err "failed to prepare the internal PKI"
+    return 1
+  fi
+}
+
 # restore_prompt_encryption_kek_if_needed asks for the original KEK when a backup omitted it.
 restore_prompt_encryption_kek_if_needed() {
   local manifest_file="$1"
@@ -4591,6 +4625,10 @@ do_apply_restart() {
     return
   fi
   load_deploy_env
+  if ! deploy_prepare_internal_pki; then
+    read -r -p "press enter to continue..."
+    return
+  fi
   log "restarting services..."
   systemctl --user daemon-reload
   systemctl --user restart db state fs be fe reverse-proxy worker 2>/dev/null || true
@@ -4689,6 +4727,10 @@ deploy_up() {
       else
         up_errors="one or more image pulls failed (see above)"
       fi
+      up_time=$(($(date +%s) - up_start))
+    elif ! deploy_prepare_internal_pki; then
+      up_status="failed"
+      up_errors="failed to prepare the internal PKI (see above)"
       up_time=$(($(date +%s) - up_start))
     else
       log "OK: images pulled."
@@ -5040,6 +5082,11 @@ wipe_existing_installation_for_restore() {
   [[ -n "${old_jwt_secret}" ]] && _secrets="${_secrets} ${old_jwt_secret}"
   [[ -n "${old_fs_secret}" ]] && _secrets="${_secrets} ${old_fs_secret}"
   [[ -n "${old_valkey_secret}" ]] && _secrets="${_secrets} ${old_valkey_secret}"
+  _secrets="${_secrets} internal_ca_crt"
+  local _svc
+  for _svc in db state fs be worker reverse_proxy pgadmin; do
+    _secrets="${_secrets} internal_${_svc}_crt internal_${_svc}_key"
+  done
   local _seen=" " _s
   for _s in ${_secrets}; do
     [[ "${_seen}" == *" ${_s} "* ]] && continue
@@ -5096,7 +5143,7 @@ _restore_sync_kit_from_archive() {
   fi
 
   local dir dname f
-  for dir in scripts env quadlet-templates reverse-proxy state pgadmin systemd-templates update update-kit; do
+  for dir in scripts env quadlet-templates reverse-proxy state db pgadmin systemd-templates update update-kit; do
     if [[ -d "${kit_src}/${dir}" ]]; then
       rm -rf "${SCRIPT_DIR}/${dir}" || return 1
       cp -a "${kit_src}/${dir}" "${SCRIPT_DIR}/${dir}" || return 1
@@ -5598,6 +5645,15 @@ execute_restore() {
   restore_prompt_encryption_kek_if_needed "${data_dir}/manifest.json"
   deploy_prepare_encryption_secret
   printf "  ${SYM_OK} registered encryption podman secret\n"
+
+  # A kit synchronized from a pre-0.29.26 backup has no internal PKI.
+  if grep -q '^Environment=INTERNAL_TLS_CA_FILE=' "${TPL_DIR}/be.container" 2>/dev/null; then
+    if ! deploy_prepare_internal_pki; then
+      restore_cleanup
+      return 1
+    fi
+    printf "  ${SYM_OK} registered internal PKI podman secrets\n"
+  fi
 
   deploy_ensure_dirs
   deploy_prepare_manual_tls_files 2>/dev/null || true
@@ -6293,6 +6349,7 @@ if [[ "${1:-}" == "__cockpit_apply_restart" ]]; then
     exit 1
   fi
   load_deploy_env
+  deploy_prepare_internal_pki || exit 1
   systemctl --user daemon-reload
   systemctl --user restart db state fs be fe reverse-proxy worker 2>/dev/null || true
   settle_pgadmin_unit keep

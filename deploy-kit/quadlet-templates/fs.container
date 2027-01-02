@@ -1,4 +1,4 @@
-# Version: 0.28.11
+# Version: 0.29.26
 # Purpose: Podman Quadlet container unit for fs store (SeaweedFS object storage / file storage).
 # Deployment file: fs.container
 # Logic: Runs SeaweedFS single-node (master+volume+filer+S3 gateway) on internal network only.
@@ -8,6 +8,11 @@
 #        Up to {{APP_FS_VOLUME_MAX}} volume files per server (-volume.max); LevelDB index reduces memory vs in-memory.
 #        -volume.preStopSeconds=1 and StopTimeout=30 flush LevelDB volume indexes before the stop timeout.
 #        Exec passes only subcommand args (no "weed" prefix): entrypoint.sh adds /usr/bin/weed automatically.
+#
+# Changes in v0.29.26:
+# - Mount the internal CA and fs key pair as Podman secrets owned by the seaweed user (uid 1000).
+# - Serve the S3 gateway over TLS with required client certificates.
+# - HealthCmd checks that the S3 port accepts TCP connections, because wget cannot present a client certificate.
 #
 # Changes in v0.28.11:
 # - Replace the quoted /bin/sh -c HealthCmd with a quote-free shell pipeline so Quadlet does not strip a trailing quote and break the healthcheck.
@@ -95,6 +100,12 @@ Volume=fs_data:/data:Z
 # S3 credentials from Podman secret (JSON config for SeaweedFS S3 identity)
 PodmanArgs=--secret={{APP_FS_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_FS_SECRET_NAME}}
 
+# Internal mTLS material (Podman secrets from scripts/tls/gen-internal-pki.sh).
+# The image entrypoint drops privileges to the seaweed user (uid 1000).
+PodmanArgs=--secret=internal_ca_crt,type=mount,target=/run/secrets/internal_ca.crt,uid=1000,mode=0444
+PodmanArgs=--secret=internal_fs_crt,type=mount,target=/run/secrets/internal_fs.crt,uid=1000,mode=0444
+PodmanArgs=--secret=internal_fs_key,type=mount,target=/run/secrets/internal_fs.key,uid=1000,mode=0400
+
 # S3 credentials surfaced as env vars for Cockpit Integration tab visibility
 # (UX parity with db.container APP_DB_PASSWORD/APP_ADMIN_DB_PASSWORD).
 # SeaweedFS does not read these — it loads credentials from the JSON above via -s3.config=.
@@ -104,11 +115,12 @@ Environment=FS_SECRET_KEY={{APP_FS_SECRET_KEY}}
 # SeaweedFS single-node: master + volume server + filer + S3 gateway in one process
 # Entrypoint /entrypoint.sh matches on first arg "server" and calls: exec /usr/bin/weed server ...
 # Do NOT prefix with "weed" — that causes "weed: unknown subcommand 'weed'" crash.
-Exec=server -filer -s3 -s3.port={{APP_FS_S3_PORT}} -s3.config=/run/secrets/{{APP_FS_SECRET_NAME}} -master.volumeSizeLimitMB=1024 -volume.index=leveldb -volume.max={{APP_FS_VOLUME_MAX}} -volume.preStopSeconds=1
+Exec=server -filer -s3 -s3.port={{APP_FS_S3_PORT}} -s3.config=/run/secrets/{{APP_FS_SECRET_NAME}} -master.volumeSizeLimitMB=1024 -volume.index=leveldb -volume.max={{APP_FS_VOLUME_MAX}} -volume.preStopSeconds=1 -s3.cert.file=/run/secrets/internal_fs.crt -s3.key.file=/run/secrets/internal_fs.key -s3.cacert.file=/run/secrets/internal_ca.crt -s3.tlsVerifyClientCert
 StopTimeout=30
 
 # Healthcheck - verify Master topology (includes Volume Server registration), Filer, and S3 gateway
-HealthCmd=(wget -qO- -T 4 http://127.0.0.1:9333/dir/status | grep -q Topology || (echo master:9333/dir/status failed && exit 1)) && (wget -qO /dev/null -T 4 http://127.0.0.1:8888/healthz || (echo filer:8888/healthz failed && exit 1)) && (wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_FS_S3_PORT}}/healthz || (echo s3:{{APP_FS_S3_PORT}}/healthz failed && exit 1)) && echo master, filer, s3 ok
+# The S3 gateway requires a client certificate, so only its TCP listener is probed.
+HealthCmd=(wget -qO- -T 4 http://127.0.0.1:9333/dir/status | grep -q Topology || (echo master:9333/dir/status failed && exit 1)) && (wget -qO /dev/null -T 4 http://127.0.0.1:8888/healthz || (echo filer:8888/healthz failed && exit 1)) && (nc -z -w 3 127.0.0.1 {{APP_FS_S3_PORT}} || (echo s3:{{APP_FS_S3_PORT}} failed && exit 1)) && echo master, filer, s3 ok
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3

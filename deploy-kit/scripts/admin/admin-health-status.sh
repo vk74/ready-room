@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Print a JSON health snapshot for the admin panel.
 # File: admin-health-status.sh
 # Logic: Default mode reports container state, live probes, host checks, and
@@ -10,6 +10,11 @@
 #        sudo -S grep with that password when the env file is not readable
 #        by the current user. Each container also reports CPU percent, memory,
 #        and a disk usage figure (volume, state directory, or container layer).
+#
+# Changes in v0.29.26:
+# - The fs S3 probe checks the TCP listener with nc, because the S3 gateway requires a client certificate.
+# - The state probe pings Valkey over TLS when the internal state certificate is mounted, and over plain TCP otherwise.
+# - The be probe runs ./api --healthcheck, which follows the internal TLS configuration of the container.
 #
 # Changes in v0.29.24:
 # - letsencrypt TLS check falls back to the ACME certificate stored in reverse-proxy (/data/caddy/certificates) when openssl s_client cannot read the peer certificate, as with OpenSSL 3.0 against the x25519mlkem768-only handshake.
@@ -109,7 +114,6 @@ pgadmin_enabled="false"
 db_name="maindb"
 s3_port="8333"
 valkey_port="6379"
-be_port="7070"
 fe_port="80"
 
 container_state="missing"
@@ -256,7 +260,6 @@ read_runtime_ports() {
   [[ -z "${db_name}" ]] && db_name="maindb"
   s3_port="$(port_or "$(read_app_key APP_FS_S3_PORT)" 8333)"
   valkey_port="$(port_or "$(read_app_key APP_VALKEY_PORT)" 6379)"
-  be_port="$(port_or "$(read_app_key APP_BE_PORT)" 7070)"
   fe_port="$(port_or "$(read_app_key APP_FE_PORT)" 80)"
 }
 
@@ -600,10 +603,10 @@ collect_probes() {
         else
           emit_probe "filer" "SeaweedFS filer" "fail" "Filer :8888/healthz failed"
         fi
-        if podman exec fs wget -qO /dev/null -T 3 "http://127.0.0.1:${s3_port}/healthz" >/dev/null 2>&1; then
-          emit_probe "s3" "SeaweedFS S3 gateway" "ok" "S3 gateway /healthz 200 OK (port ${s3_port})"
+        if podman exec fs nc -z -w 3 127.0.0.1 "${s3_port}" </dev/null >/dev/null 2>&1; then
+          emit_probe "s3" "SeaweedFS S3 gateway" "ok" "S3 gateway accepting connections (port ${s3_port})"
         else
-          emit_probe "s3" "SeaweedFS S3 gateway" "fail" "S3 gateway :${s3_port}/healthz failed"
+          emit_probe "s3" "SeaweedFS S3 gateway" "fail" "S3 gateway :${s3_port} not accepting connections"
         fi
       fi
       if [[ "${quadlet_drift}" == "true" ]]; then
@@ -627,7 +630,7 @@ collect_probes() {
     state)
       if [[ "${container_state}" != "running" ]]; then
         emit_probe "valkey_ping" "Valkey ping" "skip" "container not running"
-      elif podman exec state /bin/sh -c "valkey-cli -p ${valkey_port} ping | grep -qE 'PONG|NOAUTH'" >/dev/null 2>&1; then
+      elif podman exec state /bin/sh -c "if [ -f /run/secrets/internal_state.crt ]; then valkey-cli --tls --cert /run/secrets/internal_state.crt --key /run/secrets/internal_state.key --cacert /run/secrets/internal_ca.crt -p ${valkey_port} ping; else valkey-cli -p ${valkey_port} ping; fi | grep -qE 'PONG|NOAUTH'" >/dev/null 2>&1; then
         emit_probe "valkey_ping" "Valkey ping" "ok" "Valkey event loop responsive (port ${valkey_port})"
       else
         emit_probe "valkey_ping" "Valkey ping" "fail" "Valkey ping failed"
@@ -636,7 +639,7 @@ collect_probes() {
     be)
       if [[ "${container_state}" != "running" ]]; then
         emit_probe "api_health" "API health" "skip" "container not running"
-      elif podman exec be wget -qO- -T 3 "http://127.0.0.1:${be_port}/api/public/health" >/dev/null 2>&1; then
+      elif podman exec be ./api --healthcheck >/dev/null 2>&1; then
         emit_probe "api_health" "API health" "ok" "GET /api/public/health -> 200 OK"
       else
         emit_probe "api_health" "API health" "fail" "GET /api/public/health failed"

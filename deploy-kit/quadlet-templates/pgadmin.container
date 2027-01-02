@@ -1,10 +1,14 @@
-# Version: 0.28.12
+# Version: 0.29.26
 # Purpose: Podman Quadlet container unit for pgAdmin 4.
 # Deployment file: pgadmin.container
 # Logic: Runs pgAdmin web interface, connected to internal network.
 #        Enabled only if APP_PGADMIN_ENABLED=true.
 #        Bind address from APP_PGADMIN_HOST (0.0.0.0 = access from any computer on port APP_PGADMIN_PORT).
 #        No [Install] section: the unit is not started at boot. Cockpit starts it on demand.
+#
+# Changes in v0.29.26:
+# - Mount the internal CA and pgadmin key pair as Podman secrets owned by the pgadmin user (uid 5050).
+# - Expose /run/secrets as the pgAdmin shared storage internal-tls, which servers.json uses for the TLS files.
 #
 # Changes in v0.28.12:
 # - Drop [Install] WantedBy=default.target so pgAdmin does not start at boot.
@@ -84,6 +88,15 @@ Environment=PGADMIN_DEFAULT_PASSWORD={{APP_ADMIN_DB_PASSWORD}}
 
 # Disable master password requirement for easier access to pre-configured servers
 Environment=PGADMIN_CONFIG_MASTER_PASSWORD_REQUIRED=False
+
+# Internal mTLS material (Podman secrets from scripts/tls/gen-internal-pki.sh).
+PodmanArgs=--secret=internal_ca_crt,type=mount,target=/run/secrets/internal_ca.crt,uid=5050,mode=0444
+PodmanArgs=--secret=internal_pgadmin_crt,type=mount,target=/run/secrets/internal_pgadmin.crt,uid=5050,mode=0444
+PodmanArgs=--secret=internal_pgadmin_key,type=mount,target=/run/secrets/internal_pgadmin.key,uid=5050,mode=0400
+# In server mode pgAdmin reads TLS files only from a storage directory, so servers.json
+# names them as internal-tls:/<file>. servers.json also sets channel_binding=disable,
+# matching be and worker. Mutual TLS already authenticates both ends of the connection.
+Environment="PGADMIN_CONFIG_SHARED_STORAGE=[{'name': 'internal-tls', 'path': '/run/secrets', 'restricted_access': True}]"
 
 # Mount pre-configured servers.json for db connection (loaded on first launch only)
 Volume={{APP_STATE_DIR}}/pgadmin/servers.json:/pgadmin4/servers.json:ro,Z

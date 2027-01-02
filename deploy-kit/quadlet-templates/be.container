@@ -1,7 +1,12 @@
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Podman Quadlet container unit for evi backend API.
 # Deployment file: be.container
 # Logic: Runs backend only on internal network; exposed externally via reverse-proxy (Caddy) as /api over HTTPS.
+#
+# Changes in v0.29.26:
+# - Mount the internal CA and be key pair as Podman secrets owned by the app user (uid 100), and set INTERNAL_TLS_*.
+# - Connect to db with sslmode=verify-full, to state over rediss://, and to fs over https://.
+# - HealthCmd runs ./api --healthcheck, which probes /api/public/health over internal mTLS.
 #
 # Changes in v0.29.24:
 # - The backend reads the HS512 JWT keyring from the mounted Podman secret through JWT_SECRET_PATH (was JWT_PRIVATE_KEY_PATH).
@@ -104,7 +109,7 @@ Network={{APP_NETWORK}}
 
 # Environment (DB connectivity). Backend uses DATABASE_URL; PGHOST/PGPORT kept for compatibility.
 Environment=API_PORT={{APP_BE_PORT}}
-Environment=DATABASE_URL=postgresql://app_service:{{APP_DB_PASSWORD}}@db:{{APP_DB_PORT}}/{{APP_POSTGRES_DB}}
+Environment=DATABASE_URL=postgresql://app_service:{{APP_DB_PASSWORD}}@db:{{APP_DB_PORT}}/{{APP_POSTGRES_DB}}?sslmode=verify-full
 Environment=PGHOST=db
 Environment=PGPORT={{APP_DB_PORT}}
 Environment=PGDATABASE={{APP_POSTGRES_DB}}
@@ -123,7 +128,7 @@ Environment=CORS_ALLOWED_ORIGINS={{APP_CORS_ORIGINS}}
 Environment=TRUSTED_PROXY_CIDRS={{APP_TRUSTED_PROXY_CIDRS}}
 
 # Valkey (state) for task queues and settings cache
-Environment=VALKEY_URL=redis://:{{APP_VALKEY_PASSWORD}}@state:{{APP_VALKEY_PORT}}
+Environment=VALKEY_URL=rediss://:{{APP_VALKEY_PASSWORD}}@state:{{APP_VALKEY_PORT}}
 
 # JWT HS512 keyring from Podman secret mounted as file
 PodmanArgs=--secret={{APP_JWT_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_JWT_SECRET_NAME}}
@@ -133,15 +138,23 @@ Environment=JWT_SECRET_PATH=/run/secrets/{{APP_JWT_SECRET_NAME}}
 PodmanArgs=--secret={{APP_ENCRYPTION_KEY_SECRET_NAME}},type=mount,target=/run/secrets/{{APP_ENCRYPTION_KEY_SECRET_NAME}}
 Environment=APP_ENCRYPTION_KEY_FILE=/run/secrets/{{APP_ENCRYPTION_KEY_SECRET_NAME}}
 
+# Internal mTLS material (Podman secrets from scripts/tls/gen-internal-pki.sh).
+PodmanArgs=--secret=internal_ca_crt,type=mount,target=/run/secrets/internal_ca.crt,uid=100,mode=0444
+PodmanArgs=--secret=internal_be_crt,type=mount,target=/run/secrets/internal_be.crt,uid=100,mode=0444
+PodmanArgs=--secret=internal_be_key,type=mount,target=/run/secrets/internal_be.key,uid=100,mode=0400
+Environment=INTERNAL_TLS_CA_FILE=/run/secrets/internal_ca.crt
+Environment=INTERNAL_TLS_CERT_FILE=/run/secrets/internal_be.crt
+Environment=INTERNAL_TLS_KEY_FILE=/run/secrets/internal_be.key
+
 # File storage (SeaweedFS S3)
-Environment=FS_S3_ENDPOINT=http://fs:{{APP_FS_S3_PORT}}
+Environment=FS_S3_ENDPOINT=https://fs:{{APP_FS_S3_PORT}}
 Environment=FS_S3_PUBLIC_BASE=https://{{APP_DOMAIN}}/objects
 Environment=FS_BUCKET={{APP_FS_BUCKET}}
 Environment=FS_ACCESS_KEY={{APP_FS_ACCESS_KEY}}
 Environment=FS_SECRET_KEY={{APP_FS_SECRET_KEY}}
 
-# Healthcheck - verify backend HTTP server and DB connectivity via /api/public/health
-HealthCmd=wget -qO /dev/null -T 4 http://127.0.0.1:{{APP_BE_PORT}}/api/public/health && echo api/public/health ok || (echo be:{{APP_BE_PORT}}/api/public/health failed && exit 1)
+# Healthcheck - verify backend server and DB connectivity via /api/public/health over internal mTLS
+HealthCmd=./api --healthcheck
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3

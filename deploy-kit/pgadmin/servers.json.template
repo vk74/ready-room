@@ -7,7 +7,14 @@
       "Port": 5432,
       "MaintenanceDB": "maindb",
       "Username": "{{APP_ADMIN_DB_USERNAME}}",
-      "SSLMode": "prefer"
+      "ConnectionParameters": {
+        "sslmode": "verify-full",
+        "ssl_min_protocol_version": "TLSv1.3",
+        "sslrootcert": "internal-tls:/internal_ca.crt",
+        "sslcert": "internal-tls:/internal_pgadmin.crt",
+        "sslkey": "internal-tls:/internal_pgadmin.key",
+        "channel_binding": "disable"
+      }
     }
   }
 }

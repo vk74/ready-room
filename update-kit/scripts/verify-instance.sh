@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.26
 # Purpose: Read-only pre-update inspection of an installed instance. Checks the
 #   database schema version, migration audit, catalog baseline, app settings,
 #   env and secrets, a template-render dry-run, encryption-key format and
@@ -9,6 +9,9 @@
 #   clean or warnings are explicitly allowed. Schema drift against the
 #   reference master schema is a blocker and is printed to stdout.
 # File: verify-instance.sh
+#
+# Changes in v0.29.26:
+# - The render dry-run sends the pg_hba.conf copy made by deploy_render_quadlets() into the dry-run tree, so the live state directory is not touched. Kits older than 0.29.26 render as before.
 #
 # Changes in v0.29.24:
 # - JWT configuration accepts APP_JWT_GENERATE_KEY=true, a non-empty APP_JWT_SECRET_FILE_PATH, or the legacy APP_JWT_PRIVATE_KEY_PEM_* keys of a pre-0.29.24 install.
@@ -548,7 +551,8 @@ SQL
 # Send template writes that use the live state directory into the dry-run tree.
 # Quadlet writes use APP_QUADLET_DIR, which the caller points at the dry-run
 # directory. APP_STATE_DIR stays the live path so {{APP_STATE_DIR}} matches the
-# installed files; only the Caddyfile and pgAdmin servers.json destinations move.
+# installed files; only the Caddyfile, pgAdmin servers.json, and pg_hba.conf
+# destinations move.
 redirect_rendered_path() {
   local path="$1"
   if [[ -n "${REDIRECT_STATE_FROM:-}" && "$path" == "${REDIRECT_STATE_FROM}/"* ]]; then
@@ -569,6 +573,14 @@ install_output_redirects() {
     mkdir -p "$(dirname "$dest")"
     _render_template_file_orig "$in_file" "$dest"
   }
+
+  # Pre-0.29.26 kits have no pg_hba.conf.
+  if declare -F deploy_install_pg_hba_conf >/dev/null 2>&1; then
+    eval "$(declare -f deploy_install_pg_hba_conf | sed '1s/^deploy_install_pg_hba_conf /_install_pg_hba_conf_orig /')"
+    deploy_install_pg_hba_conf() {
+      _install_pg_hba_conf_orig "$1" "$(redirect_rendered_path "$2")"
+    }
+  fi
 
   fn="$(declare -f deploy_render_quadlets)"
   if [[ "$fn" != *'> "${pgadmin_out}"'* ]]; then
@@ -604,7 +616,7 @@ run_template_render() {
     return 1
   fi
   template="${kit_dir}/env/app.template.env"
-  mkdir -p "$out_quadlets" "${out_state}/reverse-proxy" "${out_state}/valkey" "${out_state}/pgadmin"
+  mkdir -p "$out_quadlets" "${out_state}/reverse-proxy" "${out_state}/valkey" "${out_state}/pgadmin" "${out_state}/db"
 
   (
     set +u

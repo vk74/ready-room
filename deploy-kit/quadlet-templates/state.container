@@ -1,9 +1,14 @@
-# Version: 0.28.11
+# Version: 0.29.26
 # Purpose: Podman Quadlet container unit for state store (Valkey in-memory store).
 # Deployment file: state.container
 # Logic: Runs Valkey on internal network only (no host port). Persistent: /data is
 #       the named volume state_data (AOF). Password and maxmemory are written at
 #       start into /tmp/valkey-auth.conf from the Podman secret and APP_LIMIT_MEM_STATE.
+#
+# Changes in v0.29.26:
+# - Mount the internal CA and state key pair as Podman secrets.
+# - Serve Valkey only over TLS 1.3 with required client certificates. The TLS options are command-line flags, so valkey.conf stays shared with local development.
+# - HealthCmd pings Valkey over TLS with the state certificate.
 #
 # Changes in v0.28.11:
 # - Add a quote-free HealthCmd that treats valkey-cli ping PONG or NOAUTH as healthy, without putting the password in process args.
@@ -64,15 +69,22 @@ Network={{APP_NETWORK}}
 Volume={{APP_STATE_DIR}}/valkey/valkey.conf:/etc/valkey/valkey.conf:ro,Z
 Volume=state_data:/data:Z
 
+# Internal mTLS material (Podman secrets from scripts/tls/gen-internal-pki.sh).
+# Exec starts through /bin/sh, so valkey-server keeps running as container root.
+PodmanArgs=--secret=internal_ca_crt,type=mount,target=/run/secrets/internal_ca.crt,mode=0444
+PodmanArgs=--secret=internal_state_crt,type=mount,target=/run/secrets/internal_state.crt,mode=0444
+PodmanArgs=--secret=internal_state_key,type=mount,target=/run/secrets/internal_state.key,mode=0400
+
 # Password from Podman secret (file mount). requirepass and maxmemory are written
 # to a temp include so neither appears in process args. maxmemory is 50% of the
 # APP_LIMIT_MEM_STATE container limit (default 10% of host RAM), minimum 50mb.
 PodmanArgs=--secret={{APP_VALKEY_SECRET_NAME}},type=mount,target=/run/secrets/valkey_password
 Environment=APP_LIMIT_MEM_STATE={{APP_LIMIT_MEM_STATE}}
-Exec=/bin/sh -c "pct=$(printf '%%s' \"${APP_LIMIT_MEM_STATE:-10}\" | tr -dc '0-9'); [ -z \"$pct\" ] && pct=10; maxmb=$(awk -v p=\"$pct\" '/^MemTotal:/ { m=int($2*p/100/2/1024); if (m<50) m=50; print m; exit }' /proc/meminfo); printf 'requirepass %%s\nmaxmemory %%smb\n' \"$(cat /run/secrets/valkey_password)\" \"${maxmb:-50}\" > /tmp/valkey-auth.conf && exec valkey-server /etc/valkey/valkey.conf --include /tmp/valkey-auth.conf"
+# --port 0 disables the plaintext listener from valkey.conf.
+Exec=/bin/sh -c "pct=$(printf '%%s' \"${APP_LIMIT_MEM_STATE:-10}\" | tr -dc '0-9'); [ -z \"$pct\" ] && pct=10; maxmb=$(awk -v p=\"$pct\" '/^MemTotal:/ { m=int($2*p/100/2/1024); if (m<50) m=50; print m; exit }' /proc/meminfo); printf 'requirepass %%s\nmaxmemory %%smb\n' \"$(cat /run/secrets/valkey_password)\" \"${maxmb:-50}\" > /tmp/valkey-auth.conf && exec valkey-server /etc/valkey/valkey.conf --include /tmp/valkey-auth.conf --port 0 --tls-port {{APP_VALKEY_PORT}} --tls-cert-file /run/secrets/internal_state.crt --tls-key-file /run/secrets/internal_state.key --tls-ca-cert-file /run/secrets/internal_ca.crt --tls-auth-clients yes --tls-protocols \"TLSv1.3\""
 
 # Healthcheck - verify Valkey responds on its configured port without exposing password in process args
-HealthCmd=(valkey-cli -p {{APP_VALKEY_PORT}} ping | grep -q PONG || valkey-cli -p {{APP_VALKEY_PORT}} ping | grep -q NOAUTH) && echo valkey:{{APP_VALKEY_PORT}} ok || (echo valkey:{{APP_VALKEY_PORT}} ping failed && exit 1)
+HealthCmd=(valkey-cli --tls --cert /run/secrets/internal_state.crt --key /run/secrets/internal_state.key --cacert /run/secrets/internal_ca.crt -p {{APP_VALKEY_PORT}} ping | grep -q PONG || valkey-cli --tls --cert /run/secrets/internal_state.crt --key /run/secrets/internal_state.key --cacert /run/secrets/internal_ca.crt -p {{APP_VALKEY_PORT}} ping | grep -q NOAUTH) && echo valkey:{{APP_VALKEY_PORT}} ok || (echo valkey:{{APP_VALKEY_PORT}} ping failed && exit 1)
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3
