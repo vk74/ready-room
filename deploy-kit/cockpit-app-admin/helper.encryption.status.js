@@ -1,9 +1,13 @@
-/* Version: 0.29.22
+/* Version: 0.29.25
  * Purpose: Pure encryption-status helpers for the Cockpit Password Management panel.
  * Normalizes the rotate-encryption-key.sh --status JSON, derives warning and
  * blocker banners, and describes the three rotation actions. No host calls.
  * Classic browser script; Node tests read it through module.exports.
  * File: helper.encryption.status.js
+ *
+ * Changes in v0.29.25:
+ * - normalizeEncryptionStatus keeps expires_at, operations_count, and max_operations of the active data key.
+ * - deriveEncryptionAlerts warns with dek_expired when expires_at has passed.
  *
  * Changes in v0.29.22:
  * - plaintextTotal and normalizeEncryptionStatus read plaintext_counts.pulse_private_key.
@@ -35,6 +39,14 @@ function asKeyId(value) {
   return Math.floor(n);
 }
 
+/* asPositiveInt returns a positive integer, or null for anything else. */
+function asPositiveInt(value) {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null;
+  var n = Number(value);
+  if (!isFinite(n) || n <= 0 || Math.floor(n) !== n) return null;
+  return n;
+}
+
 function plaintextTotal(counts) {
   var src = counts && typeof counts === 'object' ? counts : {};
   return asCount(src.app_settings) + asCount(src.webhook_secrets) + asCount(src.pulse_private_key);
@@ -60,6 +72,9 @@ function normalizeEncryptionStatus(raw) {
     active_key_id: asKeyId(src.active_key_id),
     staged_key_id: asKeyId(src.staged_key_id),
     retired_count: asCount(src.retired_count),
+    expires_at: asString(src.expires_at) || null,
+    operations_count: asCount(src.operations_count),
+    max_operations: asPositiveInt(src.max_operations),
     plaintext_counts: {
       app_settings: asCount(counts.app_settings),
       webhook_secrets: asCount(counts.webhook_secrets),
@@ -99,6 +114,13 @@ function deriveEncryptionAlerts(status) {
       level: 'warning',
       code: 'plaintext_counts',
       message: 'Some confidential values are still stored in plaintext (' + snap.plaintext_total + ').'
+    });
+  }
+  if (snap.expires_at !== null && Date.parse(snap.expires_at) <= Date.now()) {
+    alerts.push({
+      level: 'warning',
+      code: 'dek_expired',
+      message: 'The active data key has expired. The daily automatic rotation will replace it, or you can rotate it now.'
     });
   }
   var level = 'ok';

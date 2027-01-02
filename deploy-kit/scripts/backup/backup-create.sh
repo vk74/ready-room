@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.24
+# Version: 0.29.25
 # Purpose: Create application app data and containers backup including container images, database, file storage volume, Valkey state store volume, and configuration.
 # Deployment file: backup-create.sh
 # Logic:
@@ -15,8 +15,15 @@
 # - Compresses and optionally encrypts the data archive
 # - Generates README-RESTORE-STEP-BY-STEP.md with server info
 # - EVI version for README and manifest: from deployment package.json, then repo package.json, fallback to FE image tag
+# - With --exclude-kek and an escrow public key, writes an HPKE-sealed KEK next to the data archive
 #
-# Changes in v0.29.24:
+# Changes in v0.29.25:
+# - --escrow-pub <path-or-b64> / BACKUP_ESCROW_PUB selects an escrow public key. The default is config/escrow/kek_escrow.pub when present.
+# - When the KEK is excluded and an escrow key is set, podman exec be /app/api --seal-kek seals the KEK before the backup starts.
+#   The envelope is written to <archive>.kek-escrow.json (mode 600) next to the data archive and is never packed into an archive.
+# - manifest.json records components.kek_escrow, and README-RESTORE-STEP-BY-STEP.md explains how to recover the KEK from the envelope.
+# - A stopped be container fails the backup for an explicit escrow key and skips escrow with a warning for the default key file.
+## Changes in v0.29.24:
 # - Back up the HS512 keyring jwt_secret.json and, when present, the legacy jwt_private_key.pem. Both copies get mode 600.
 #
 # Changes in v0.29.21:
@@ -52,7 +59,7 @@
 #   README included-components line.
 #
 # Changes in v1.6.0:
- to fs: APP_FS_IMAGE -> APP_FS_IMAGE; volume  -> fs_data;
+# - Renamed assets to fs: APP_FS_IMAGE -> APP_FS_IMAGE; volume -> fs_data;
 #   backup path data/assets -> data/fs; manifest key "fs" -> "fs"; README text updated.
 #
 # Changes in v1.5.1:
@@ -122,7 +129,7 @@
 #   0 - Success
 #   1 - Database dump error
 #   2 - Archive creation error
-#   3 - Encryption error, or unencrypted backup refused because encryption keys exist
+#   3 - Encryption error, unencrypted backup refused because encryption keys exist, or KEK escrow error
 #   4 - Insufficient space error
 
 set -euo pipefail
@@ -143,7 +150,7 @@ else
 fi
 
 # Script version (printed at start of backup output)
-BACKUP_SCRIPT_VERSION="0.29.21"
+BACKUP_SCRIPT_VERSION="0.29.25"
 
 # Spinner characters
 SPINNER_CHARS="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -179,6 +186,9 @@ stop_spinner() {
 
 cleanup() {
   stop_spinner
+  if [[ -n "${KEK_ESCROW_TMP:-}" ]]; then
+    rm -f "${KEK_ESCROW_TMP}"
+  fi
   # Clean up temporary files if backup failed
   if [[ -n "${TEMP_DIR:-}" ]] && [[ -d "${TEMP_DIR}" ]]; then
     rm -rf "${TEMP_DIR}"
@@ -205,6 +215,17 @@ BACKUP_ENCRYPT="${BACKUP_ENCRYPT:-true}"
 BACKUP_PASSWORD="${BACKUP_PASSWORD:-}"
 BACKUP_PASSWORD_FILE="${BACKUP_PASSWORD_FILE:-}"
 BACKUP_EXCLUDE_KEK="${BACKUP_EXCLUDE_KEK:-false}"
+BACKUP_ESCROW_PUB="${BACKUP_ESCROW_PUB:-}"
+
+# KEK escrow state. The envelope stays in memory until it is written next to the data archive.
+ESCROW_PUB_DEFAULT_FILE="${CONFIG_DIR}/escrow/kek_escrow.pub"
+ESCROW_ALGORITHM="MLKEM1024P384-HKDFSHA512-AES256GCM"
+# Base64 length of the 1665-byte MLKEM1024-P384 public key. No file name is this long.
+ESCROW_PUB_B64_LEN=2220
+ESCROW_PUB_B64=""
+KEK_ESCROW_ENVELOPE=""
+KEK_ESCROW_ENABLED="false"
+KEK_ESCROW_TMP=""
 
 # Load environment
 load_env() {
@@ -370,6 +391,127 @@ encryption_keys_initialized() {
   count="$(printf '%s' "${count}" | tr -d '[:space:]')"
   [[ "${count}" =~ ^[0-9]+$ ]] || return 1
   [[ "${count}" -gt 0 ]]
+}
+
+trim_space() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  s="${s%"${s##*[![:space:]]}"}"
+  printf '%s' "${s}"
+}
+
+# is_escrow_pub_b64 returns 0 when $1 has the shape of an inline escrow public key.
+is_escrow_pub_b64() {
+  local LC_ALL=C
+  [[ ${#1} -eq ${ESCROW_PUB_B64_LEN} && "$1" != *[!A-Za-z0-9+/]* ]]
+}
+
+# resolve_escrow_pub sets ESCROW_PUB_B64 from a key file or inline base64.
+# A key file holds raw base64 or the keypair JSON printed by --keygen-escrow.
+# Host paths are not visible inside be, so only base64 is passed on.
+resolve_escrow_pub() {
+  local source_arg text key
+  source_arg="$(trim_space "$1")"
+
+  if is_escrow_pub_b64 "${source_arg}"; then
+    ESCROW_PUB_B64="${source_arg}"
+    return 0
+  fi
+  if [[ ! -e "${source_arg}" ]]; then
+    # A long value is likely a damaged key, so it is not echoed back.
+    if [[ ${#source_arg} -gt 255 ]]; then
+      err "escrow public key is not valid base64 for ${ESCROW_ALGORITHM} (expected ${ESCROW_PUB_B64_LEN} characters)"
+    else
+      err "escrow public key file not found: ${source_arg}"
+    fi
+    return 1
+  fi
+  if [[ ! -f "${source_arg}" || ! -r "${source_arg}" ]]; then
+    err "escrow public key path is not a readable file: ${source_arg}"
+    return 1
+  fi
+
+  text="$(trim_space "$(cat "${source_arg}")")"
+  if [[ -z "${text}" ]]; then
+    err "escrow public key file is empty: ${source_arg}"
+    return 1
+  fi
+
+  key="${text}"
+  if [[ "${text}" == "{"* ]]; then
+    command -v jq >/dev/null 2>&1 || { err "jq not found (required to read an escrow keypair JSON file)"; return 1; }
+    if ! key="$(printf '%s' "${text}" | jq -er --arg alg "${ESCROW_ALGORITHM}" '
+        select(((.version // 1) == 1) and ((.algorithm // $alg) == $alg))
+        | .public_key_b64 | strings' 2>/dev/null)"; then
+      err "escrow key file is not valid ${ESCROW_ALGORITHM} keypair JSON with public_key_b64: ${source_arg}"
+      return 1
+    fi
+    if printf '%s' "${text}" | jq -e '(.private_key_b64 // "") != ""' >/dev/null 2>&1; then
+      warn "${source_arg} also holds the escrow private key. Keep only public_key_b64 on this host and move the private key offline."
+    fi
+    key="$(trim_space "${key}")"
+  fi
+
+  if ! is_escrow_pub_b64 "${key}"; then
+    err "escrow key file does not contain a valid ${ESCROW_ALGORITHM} public key: ${source_arg}"
+    return 1
+  fi
+  ESCROW_PUB_B64="${key}"
+}
+
+# prepare_kek_escrow seals the KEK inside be, which reads it from its mounted secret.
+# Runs before any export so a bad key fails fast.
+prepare_kek_escrow() {
+  local explicit="false" envelope=""
+
+  if [[ -n "${BACKUP_ESCROW_PUB}" ]]; then
+    explicit="true"
+    resolve_escrow_pub "${BACKUP_ESCROW_PUB}" || exit 3
+  fi
+
+  if [[ "${BACKUP_EXCLUDE_KEK}" != "true" ]]; then
+    if [[ "${explicit}" == "true" ]]; then
+      warn "escrow public key ignored: KEK escrow requires --exclude-kek / BACKUP_EXCLUDE_KEK=true"
+    fi
+    return 0
+  fi
+
+  if [[ "${explicit}" != "true" ]]; then
+    [[ -e "${ESCROW_PUB_DEFAULT_FILE}" || -L "${ESCROW_PUB_DEFAULT_FILE}" ]] || return 0
+    resolve_escrow_pub "${ESCROW_PUB_DEFAULT_FILE}" || exit 3
+  fi
+
+  if ! podman container inspect be --format '{{.State.Running}}' 2>/dev/null | grep -q "true"; then
+    if [[ "${explicit}" == "true" ]]; then
+      err "be container is not running; it is required to seal the KEK for escrow"
+      exit 3
+    fi
+    # A default key must not block a backup taken while be is down.
+    warn "be container is not running; this backup will have no KEK escrow file"
+    return 0
+  fi
+
+  command -v jq >/dev/null 2>&1 || { err "jq not found (required for KEK escrow)"; exit 3; }
+  if ! envelope="$(podman exec be /app/api --seal-kek --escrow-pub "${ESCROW_PUB_B64}")"; then
+    err "failed to seal the KEK for escrow"
+    exit 3
+  fi
+  if ! printf '%s' "${envelope}" | jq -e --arg alg "${ESCROW_ALGORITHM}" '
+      .version == 1 and .algorithm == $alg
+      and ((.kek_fingerprint // "") != "") and ((.key_fingerprint // "") != "")
+      and ((.ciphertext_b64 // "") != "")' >/dev/null 2>&1; then
+    err "be returned an invalid KEK escrow envelope"
+    exit 3
+  fi
+  KEK_ESCROW_ENVELOPE="${envelope}"
+  KEK_ESCROW_ENABLED="true"
+}
+
+# stage_kek_escrow writes the envelope to a private temp file in the backup directory.
+stage_kek_escrow() {
+  KEK_ESCROW_TMP="$(mktemp "$1/.kek-escrow.XXXXXX")" || return 1
+  chmod 600 "${KEK_ESCROW_TMP}" || return 1
+  printf '%s\n' "${KEK_ESCROW_ENVELOPE}" > "${KEK_ESCROW_TMP}" || return 1
 }
 
 # Copy environment files
@@ -551,7 +693,8 @@ create_manifest() {
     "fs_volume": ${fs_volume_json},
     "state_volume": ${state_volume_json},
     "ufw": ${ufw_enabled},
-    "kek_excluded": ${BACKUP_EXCLUDE_KEK}
+    "kek_excluded": ${BACKUP_EXCLUDE_KEK},
+    "kek_escrow": ${KEK_ESCROW_ENABLED}
   }
 }
 EOF
@@ -611,6 +754,34 @@ create_readme() {
   local app_version="$2"
   local encrypted="$3"
   local backup_name="$4"
+  local escrow_name="${5:-}"
+  local escrow_contents="" escrow_note=""
+  if [[ "${KEK_ESCROW_ENABLED}" == "true" ]]; then
+    escrow_contents="
+- \`${escrow_name}\` — Sealed master encryption key (KEK escrow), stored next to the data archive"
+    escrow_note="$(cat <<ESCROWNOTE
+
+#### Recover the KEK from the escrow file
+
+\`${escrow_name}\` holds the KEK sealed to your escrow public key
+(${ESCROW_ALGORITHM}). Copy this file together with the backup archives.
+Only the matching offline escrow private key can open it.
+
+1. Start the restore and wait until install.sh asks for \`APP_ENCRYPTION_KEY\`.
+   At that point podman and the backend image are available.
+2. In a second terminal on the same server, as the same user, run:
+
+\`\`\`bash
+~/app/scripts/admin/rotate-encryption-key.sh ~/app --open-kek <escrow-private-key-file> <path-to>/${escrow_name}
+\`\`\`
+
+3. Paste the \`kek\` value from the JSON output into the install.sh prompt.
+4. Remove the escrow private key file from the server.
+ESCROWNOTE
+)"
+    escrow_note="
+${escrow_note}"
+  fi
   
   local hostname
   hostname=$(hostname 2>/dev/null || echo "unknown")
@@ -718,7 +889,7 @@ fi)
 ## Contents
 
 - \`app-v${app_version}.tar.gz\` — Installation scripts and templates
-- \`app-data-v${app_version}.tar.gz$([ "${encrypted}" = "true" ] && echo ".gpg")\` — Database, container images, secrets, certificates
+- \`app-data-v${app_version}.tar.gz$([ "${encrypted}" = "true" ] && echo ".gpg")\` — Database, container images, secrets, certificates${escrow_contents}
 
 ## Restore Steps
 
@@ -764,7 +935,7 @@ During restore, install.sh will prompt for the original 64-character hex KEK.
 Keep the offline copy of that key with this backup. Do not generate a new key:
 a new key cannot unwrap the data-encryption keys stored in `app.encryption_keys`.
 KEKNOTE
-)
+)${escrow_note}
 
 ### Step 4: Verify
 
@@ -814,6 +985,7 @@ archive_install_repo() {
     --exclude='backup-function-plan.md' \
     --exclude='app-kit-*.tar.gz' \
     --exclude='app-staging-*' \
+    --exclude='*.kek-escrow.json' \
     --transform "s|^$(basename "${DEPLOYMENT_DIR}")|app|" \
     "$(basename "${DEPLOYMENT_DIR}")" || return 1
 }
@@ -889,6 +1061,22 @@ main() {
         BACKUP_EXCLUDE_KEK="true"
         shift
         ;;
+      --escrow-pub)
+        if [[ -z "${2:-}" || "${2}" == --* ]]; then
+          err "--escrow-pub requires a file path or a base64 public key"
+          exit 3
+        fi
+        BACKUP_ESCROW_PUB="$2"
+        shift 2
+        ;;
+      --escrow-pub=*)
+        BACKUP_ESCROW_PUB="${1#--escrow-pub=}"
+        if [[ -z "${BACKUP_ESCROW_PUB}" ]]; then
+          err "--escrow-pub requires a file path or a base64 public key"
+          exit 3
+        fi
+        shift
+        ;;
       *)
         shift
         ;;
@@ -940,6 +1128,8 @@ main() {
       exit 3
     fi
   fi
+
+  prepare_kek_escrow
   
   # Create backup directory
   mkdir -p "${BACKUP_DIR}" || { err "Cannot create backup directory"; exit 2; }
@@ -1048,11 +1238,22 @@ main() {
   
   # Move data archive to backup directory
   local final_data_archive="${BACKUP_DIR}/$(basename "${data_archive}")"
+  local escrow_file="${final_data_archive}.kek-escrow.json"
+  if [[ "${KEK_ESCROW_ENABLED}" == "true" ]]; then
+    stage_kek_escrow "${BACKUP_DIR}" || { err "Cannot write KEK escrow file in ${BACKUP_DIR}"; exit 3; }
+  fi
   mv "${data_archive}" "${final_data_archive}"
+  if [[ "${KEK_ESCROW_ENABLED}" == "true" ]]; then
+    mv -f "${KEK_ESCROW_TMP}" "${escrow_file}" || { err "Cannot write ${escrow_file}"; exit 3; }
+    KEK_ESCROW_TMP=""
+  elif [[ -f "${escrow_file}" ]]; then
+    # Archive names repeat within a release. The older envelope is kept because it may be the only copy of that KEK.
+    warn "$(basename "${escrow_file}") belongs to an earlier backup; this backup has no KEK escrow"
+  fi
   
   # Generate README
   start_spinner "generating README..."
-  create_readme "${BACKUP_DIR}/README-RESTORE-STEP-BY-STEP.md" "${app_version}" "${BACKUP_ENCRYPT}" "$(basename "${BACKUP_DIR}")"
+  create_readme "${BACKUP_DIR}/README-RESTORE-STEP-BY-STEP.md" "${app_version}" "${BACKUP_ENCRYPT}" "$(basename "${BACKUP_DIR}")" "$(basename "${escrow_file}")"
   stop_spinner
   ok "generating README"
   
@@ -1075,6 +1276,11 @@ main() {
   repo_size=$(stat -c%s "${repo_archive}" 2>/dev/null || stat -f%z "${repo_archive}" 2>/dev/null || echo "0")
   data_size=$(stat -c%s "${final_data_archive}" 2>/dev/null || stat -f%z "${final_data_archive}" 2>/dev/null || echo "0")
   total_size=$((readme_size + repo_size + data_size))
+  local escrow_size=0
+  if [[ "${KEK_ESCROW_ENABLED}" == "true" ]]; then
+    escrow_size=$(stat -c%s "${escrow_file}" 2>/dev/null || stat -f%z "${escrow_file}" 2>/dev/null || echo "0")
+    total_size=$((total_size + escrow_size))
+  fi
   
   log ""
   log "${GREEN}backup completed!${NC}"
@@ -1083,6 +1289,9 @@ main() {
   log "    - README-RESTORE-STEP-BY-STEP.md  ($(format_bytes "${readme_size}"))"
   log "    - app-v${app_version}.tar.gz       ($(format_bytes "${repo_size}"))"
   log "    - $(basename "${final_data_archive}")      ($(format_bytes "${data_size}"))"
+  if [[ "${KEK_ESCROW_ENABLED}" == "true" ]]; then
+    log "    - $(basename "${escrow_file}")      ($(format_bytes "${escrow_size}"))"
+  fi
   log "  total size: $(format_bytes "${total_size}")"
   log "  time: ${minutes} min ${seconds} sec"
   log ""

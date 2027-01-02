@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 0.29.22
+# Version: 0.29.25
 # Purpose: Report, rotate, and export the application master encryption key (KEK)
 #          and data-encryption keys (DEK) for a deployment directory.
 # File: rotate-encryption-key.sh
@@ -15,6 +15,13 @@
 # - --mode all runs KEK rotation, then DEK rotation, then prints the post-incident checklist.
 # - --export-kek requires root or a sudo password on stdin, logs an audit line, and
 #   prints JSON with the current KEK.
+# - --keygen-escrow, --seal-kek, and --open-kek manage offline HPKE escrow of the KEK.
+#
+# Changes in v0.29.25:
+# - --status reports expires_at, operations_count, and max_operations of the active data key.
+# - --keygen-escrow and --seal-kek run /app/api inside be and print the keypair or envelope JSON.
+# - --open-kek recovers the KEK in a throwaway container from the be image, so it also works
+#   during restore before be starts. The private key travels over stdin into a tmpfs.
 #
 # Changes in v0.29.22:
 # - --status counts plaintext app.instance.pulse_private_key and reports
@@ -29,35 +36,75 @@
 
 set -euo pipefail
 
-DEPLOYMENT_DIR="${1:?usage: rotate-encryption-key.sh <DEPLOYMENT_DIR> --status | --mode kek|dek|all | --export-kek}"
+USAGE="usage: rotate-encryption-key.sh <DEPLOYMENT_DIR> --status | --mode kek|dek|all | --export-kek | --keygen-escrow | --seal-kek <escrow-pub-file-or-b64> | --open-kek <escrow-priv-file-or-b64> <envelope-file>"
+DEPLOYMENT_DIR="${1:?${USAGE}}"
 shift || true
 
 MODE=""
 ROTATE_MODE=""
+ESCROW_ARG=""
+ESCROW_ENVELOPE_FILE=""
+
+# Escrow commands print key material or an envelope, so they run alone.
+set_mode() {
+  if [[ -n "${MODE}" && ( "${MODE}" == escrow-* || "$1" == escrow-* ) ]]; then
+    printf 'ERROR: escrow commands cannot be combined with other commands\n' >&2
+    exit 1
+  fi
+  MODE="$1"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --status)
-      MODE="status"
+      set_mode "status"
       shift
       ;;
     --export-kek)
-      MODE="export"
+      set_mode "export"
       shift
       ;;
+    --keygen-escrow)
+      set_mode "escrow-keygen"
+      shift
+      ;;
+    --seal-kek)
+      set_mode "escrow-seal"
+      if [[ -z "${2:-}" || "${2}" == --* ]]; then
+        printf 'ERROR: --seal-kek requires <escrow-pub-file-or-b64>\n' >&2
+        exit 1
+      fi
+      ESCROW_ARG="$2"
+      shift 2
+      ;;
+    --open-kek)
+      set_mode "escrow-open"
+      if [[ -z "${2:-}" || -z "${3:-}" || "${2}" == --* || "${3}" == --* ]]; then
+        printf 'ERROR: --open-kek requires <escrow-priv-file-or-b64> <envelope-file>\n' >&2
+        exit 1
+      fi
+      ESCROW_ARG="$2"
+      ESCROW_ENVELOPE_FILE="$3"
+      shift 3
+      ;;
     --mode)
-      MODE="rotate"
+      set_mode "rotate"
       ROTATE_MODE="${2:-}"
       shift 2 || true
       ;;
     *)
-      printf 'ERROR: unknown argument: %s\n' "$1" >&2
+      if [[ "${MODE}" == "escrow-open" ]]; then
+        printf 'ERROR: unexpected argument after --open-kek\n' >&2
+      else
+        printf 'ERROR: unknown argument: %s\n' "$1" >&2
+      fi
       exit 1
       ;;
   esac
 done
 
 if [[ -z "${MODE}" ]]; then
-  printf 'ERROR: usage: rotate-encryption-key.sh <DEPLOYMENT_DIR> --status | --mode kek|dek|all | --export-kek\n' >&2
+  printf 'ERROR: %s\n' "${USAGE}" >&2
   exit 1
 fi
 if [[ "${MODE}" == "rotate" ]]; then
@@ -92,6 +139,7 @@ chmod 700 "${WORK_DIR}"
 
 cleanup() {
   unset SUDO_PASSWORD || true
+  unset ESCROW_ARG ESCROW_KEY || true
   if [[ -n "${WORK_DIR:-}" && -d "${WORK_DIR}" ]]; then
     rm -rf "${WORK_DIR}"
   fi
@@ -265,7 +313,7 @@ emit_status() {
   local active_id="" staged_id="" retired_count="0"
   local data_rows="0" matching_rows="0"
   local plain_settings="0" plain_webhooks="0" plain_instance="0"
-  local table_exists="0"
+  local table_exists="0" rekey_policy=""
 
   load_runtime_env
   kek="$(read_file_key "${SECRETS_FILE}" APP_ENCRYPTION_KEY)"
@@ -286,6 +334,7 @@ emit_status() {
     table_exists="$(psql_scalar "SELECT CASE WHEN to_regclass('app.encryption_keys') IS NULL THEN 0 ELSE 1 END")"
     if [[ "${table_exists}" == "1" ]]; then
       active_id="$(psql_scalar "SELECT COALESCE((SELECT key_id::text FROM app.encryption_keys WHERE purpose='data' AND status='active' LIMIT 1), '')")"
+      rekey_policy="$(psql_scalar "SELECT json_build_object('expires_at', to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), 'operations_count', operations_count, 'max_operations', max_operations) FROM app.encryption_keys WHERE purpose='data' AND status='active' LIMIT 1")"
       staged_id="$(psql_scalar "SELECT COALESCE((SELECT key_id::text FROM app.encryption_keys WHERE purpose='data' AND status='staged' LIMIT 1), '')")"
       retired_count="$(psql_scalar "SELECT COUNT(*) FROM app.encryption_keys WHERE purpose='data' AND status='retired'")"
       data_rows="$(psql_scalar "SELECT COUNT(*) FROM app.encryption_keys WHERE purpose='data'")"
@@ -311,6 +360,10 @@ emit_status() {
   [[ "${plain_webhooks}" =~ ^[0-9]+$ ]] || plain_webhooks="0"
   [[ "${plain_instance}" =~ ^[0-9]+$ ]] || plain_instance="0"
   [[ "${retired_count}" =~ ^[0-9]+$ ]] || retired_count="0"
+  # Empty without an active key, or on a schema older than 0.29.25.
+  if ! printf '%s' "${rekey_policy}" | jq -e 'type == "object"' >/dev/null 2>&1; then
+    rekey_policy="{}"
+  fi
 
   jq -n \
     --arg status "ok" \
@@ -324,6 +377,7 @@ emit_status() {
     --arg active_key_id "${active_id}" \
     --arg staged_key_id "${staged_id}" \
     --argjson retired_count "${retired_count}" \
+    --argjson rekey "${rekey_policy}" \
     --argjson plaintext_app_settings "${plain_settings}" \
     --argjson plaintext_webhook_secrets "${plain_webhooks}" \
     --argjson plaintext_pulse_private_key "${plain_instance}" \
@@ -339,6 +393,9 @@ emit_status() {
       active_key_id: (if $active_key_id == "" then null else ($active_key_id | tonumber) end),
       staged_key_id: (if $staged_key_id == "" then null else ($staged_key_id | tonumber) end),
       retired_count: $retired_count,
+      expires_at: ($rekey.expires_at // null),
+      operations_count: ($rekey.operations_count // 0),
+      max_operations: ($rekey.max_operations // null),
       plaintext_counts: {
         app_settings: $plaintext_app_settings,
         webhook_secrets: $plaintext_webhook_secrets,
@@ -474,7 +531,128 @@ print_incident_checklist() {
   printf '  3. Take a fresh encrypted backup.\n'
 }
 
+ESCROW_ALGORITHM="MLKEM1024P384-HKDFSHA512-AES256GCM"
+ESCROW_KEY=""
+
+escrow_die() {
+  printf 'ERROR: %s\n' "$1" >&2
+  exit 1
+}
+
+# is_escrow_b64 matches the exact base64 shape of an MLKEM1024-P384 key:
+# 2220 characters for the 1665-byte public key, 44 for the 32-byte private key.
+is_escrow_b64() {
+  local LC_ALL=C
+  local kind="$1" value="$2"
+  if [[ "${kind}" == "public" ]]; then
+    [[ ${#value} -eq 2220 && "${value}" != *[!A-Za-z0-9+/]* ]]
+  else
+    [[ ${#value} -eq 44 && "${value}" == *= && "${value%=}" != *[!A-Za-z0-9+/]* ]]
+  fi
+}
+
+# resolve_escrow_key sets ESCROW_KEY from a key file or inline base64.
+# A key file holds raw base64 or the keypair JSON printed by --keygen-escrow.
+# Errors never repeat the argument, because it may be private key material.
+resolve_escrow_key() {
+  local kind="$1" arg text key
+  arg="$(trim "$2")"
+
+  if is_escrow_b64 "${kind}" "${arg}"; then
+    ESCROW_KEY="${arg}"
+    return 0
+  fi
+  if [[ ${#arg} -ge 4096 || ! -e "${arg}" ]]; then
+    escrow_die "escrow ${kind} key: file not found and value is not a valid ${ESCROW_ALGORITHM} base64 key"
+  fi
+  if [[ ! -f "${arg}" || ! -r "${arg}" ]]; then
+    escrow_die "escrow ${kind} key path is not a readable file"
+  fi
+
+  text="$(trim "$(cat -- "${arg}")")"
+  [[ -n "${text}" ]] || escrow_die "escrow ${kind} key file is empty"
+
+  key="${text}"
+  if [[ "${text}" == "{"* ]]; then
+    key="$(printf '%s' "${text}" | jq -er --arg alg "${ESCROW_ALGORITHM}" --arg field "${kind}_key_b64" '
+      select(((.version // 1) == 1) and ((.algorithm // $alg) == $alg))
+      | .[$field] | strings' 2>/dev/null)" \
+      || escrow_die "escrow ${kind} key file is not valid ${ESCROW_ALGORITHM} keypair JSON with ${kind}_key_b64"
+    if [[ "${kind}" == "public" ]] && printf '%s' "${text}" | jq -e '(.private_key_b64 // "") != ""' >/dev/null 2>&1; then
+      printf 'WARN: this key file also holds the escrow private key. Keep the private key offline.\n' >&2
+    fi
+    key="$(trim "${key}")"
+  fi
+
+  is_escrow_b64 "${kind}" "${key}" \
+    || escrow_die "escrow ${kind} key file does not contain a valid ${ESCROW_ALGORITHM} key"
+  ESCROW_KEY="${key}"
+}
+
+require_be_running() {
+  podman container inspect be --format '{{.State.Running}}' 2>/dev/null | grep -q "true" \
+    || escrow_die "be container is not running"
+}
+
+keygen_escrow() {
+  require_be_running
+  printf 'Store this keypair offline. Only public_key_b64 belongs on the host (config/escrow/kek_escrow.pub).\n' >&2
+  podman exec be /app/api --keygen-escrow
+}
+
+# be reads the KEK from its mounted secret, so the KEK never passes through this script.
+seal_kek() {
+  resolve_escrow_key public "${ESCROW_ARG}"
+  require_be_running
+  podman exec be /app/api --seal-kek --escrow-pub "${ESCROW_KEY}"
+}
+
+# open_kek runs in a throwaway container without network or logging. Restore asks
+# for the KEK after the be image is loaded and before be starts.
+open_kek() {
+  local envelope image inner
+  resolve_escrow_key private "${ESCROW_ARG}"
+  ESCROW_ARG=""
+
+  if [[ ! -f "${ESCROW_ENVELOPE_FILE}" || ! -r "${ESCROW_ENVELOPE_FILE}" ]]; then
+    escrow_die "escrow envelope file not found or not readable"
+  fi
+  envelope="$(jq -ce 'select(type == "object")' "${ESCROW_ENVELOPE_FILE}" 2>/dev/null)" \
+    || escrow_die "escrow envelope file is not valid JSON"
+
+  image="$(read_file_key "${ENV_FILE}" APP_BE_IMAGE)"
+  if [[ -z "${image}" ]]; then
+    image="$(podman container inspect be --format '{{.Image}}' 2>/dev/null || true)"
+  fi
+  [[ -n "${image}" ]] || escrow_die "APP_BE_IMAGE is not set in ${ENV_FILE}"
+  podman image exists "${image}" || escrow_die "be image is not available locally: ${image}"
+
+  # stdin carries the private key on the first line, then the envelope.
+  # /app/api needs both as files; they live only in the container tmpfs.
+  inner='
+umask 077
+IFS= read -r priv || exit 1
+printf "%s" "${priv}" > /tmp/escrow.priv || exit 1
+unset priv
+cat > /tmp/escrow.json || exit 1
+exec /app/api --open-kek --escrow-priv /tmp/escrow.priv --escrow-file /tmp/escrow.json
+'
+  printf '%s\n%s\n' "${ESCROW_KEY}" "${envelope}" | podman run --rm -i \
+    --pull=never --network=none --log-driver=none \
+    --read-only --tmpfs /tmp --security-opt no-new-privileges \
+    --entrypoint /bin/sh "${image}" -c "${inner}"
+}
+
 case "${MODE}" in
+  escrow-keygen)
+    keygen_escrow
+    ;;
+  escrow-seal)
+    seal_kek
+    ;;
+  escrow-open)
+    open_kek
+    ;;
   status)
     emit_status
     ;;

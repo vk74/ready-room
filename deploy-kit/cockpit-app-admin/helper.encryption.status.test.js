@@ -1,6 +1,9 @@
-/* Version: 0.29.22
+/* Version: 0.29.25
  * Purpose: Table tests for encryption-status normalization, alert banners, and rotation action descriptors.
  * File: helper.encryption.status.test.js
+ *
+ * Changes in v0.29.25:
+ * - Covers expires_at, operations_count, max_operations, and the dek_expired warning.
  *
  * Changes in v0.29.22:
  * - Fixtures use plaintext_counts.pulse_private_key.
@@ -89,6 +92,54 @@ test('deriveEncryptionAlerts warns when plaintext_counts are greater than zero',
   })));
   assert.equal(alerts.level, 'warning');
   assert.equal(alerts.alerts[0].code, 'plaintext_counts');
+});
+
+test('normalizeEncryptionStatus keeps the rekey policy fields', function () {
+  var snap = normalizeEncryptionStatus(status({
+    expires_at: '2027-04-02T03:19:00Z',
+    operations_count: 42,
+    max_operations: 1000000
+  }));
+  assert.equal(snap.expires_at, '2027-04-02T03:19:00Z');
+  assert.equal(snap.operations_count, 42);
+  assert.equal(snap.max_operations, 1000000);
+  assert.deepEqual(normalizeEncryptionStatus(snap), snap);
+});
+
+test('normalizeEncryptionStatus defaults absent or invalid rekey policy fields', function () {
+  var cases = [
+    status(),
+    status({ expires_at: null, operations_count: null, max_operations: null }),
+    status({ expires_at: '', operations_count: -5, max_operations: 0 }),
+    status({ expires_at: 12345, operations_count: 'many', max_operations: -1 }),
+    status({ max_operations: 1.5 }),
+    status({ max_operations: true })
+  ];
+  cases.forEach(function (raw) {
+    var snap = normalizeEncryptionStatus(raw);
+    assert.equal(snap.expires_at, null);
+    assert.equal(snap.operations_count, 0);
+    assert.equal(snap.max_operations, null);
+  });
+});
+
+test('deriveEncryptionAlerts warns when the active data key has expired', function (t) {
+  var now = Date.parse('2027-04-02T03:19:00Z');
+  t.mock.method(Date, 'now', function () { return now; });
+
+  ['2027-04-01T00:00:00Z', '2027-04-02T03:19:00Z'].forEach(function (expiresAt) {
+    var alerts = deriveEncryptionAlerts(normalizeEncryptionStatus(status({ expires_at: expiresAt })));
+    assert.equal(alerts.level, 'warning');
+    assert.equal(alerts.alerts.length, 1);
+    assert.equal(alerts.alerts[0].level, 'warning');
+    assert.equal(alerts.alerts[0].code, 'dek_expired');
+  });
+
+  ['2027-04-02T03:19:01Z', 'not-a-date', null, undefined].forEach(function (expiresAt) {
+    var alerts = deriveEncryptionAlerts(normalizeEncryptionStatus(status({ expires_at: expiresAt })));
+    assert.equal(alerts.level, 'ok');
+    assert.equal(alerts.alerts.length, 0);
+  });
 });
 
 test('encryptionRotateActions disables rotation when the snapshot is blocked', function () {
